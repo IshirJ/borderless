@@ -2,7 +2,7 @@
 // Also the round map that is always on screen. The ground plan is sampled from the real city, so it is never wrong.
 import { fillCrew } from './crewpage.js';
 import { CITIES } from './cities.js';
-const WX0 = -7700, WX1 = 7900, WZ0 = -700, WZ1 = 7500;      // the whole world: Port Calder, New York, Miami and Los Angeles
+const WX0 = -7700, WX1 = 8400, WZ0 = -700, WZ1 = 7500;      // the whole world: Port Calder, New York, Miami and Los Angeles, the race island
 const CELL = 2, X0 = -460, X1 = 460, Z0 = -450, Z1 = 600, W = (X1 - X0) / CELL, H = (Z1 - Z0) / CELL;
 const INK = { asphalt: [92, 94, 98], stone: [58, 57, 54], grass: [62, 84, 56], sand: [176, 154, 112], water: [38, 78, 92], wood: [122, 98, 72], roof: [34, 34, 36] };
 export const PIN = { boat: ['Boat', '#7fd0e8', 'M3 14h18l-3 5H6zM11 4v8M11 4l6 7h-6'], plane: ['Plane', '#e8e2d2', 'M12 3v18M3 13l9-4 9 4M8 20l4-2 4 2'], heli: ['Helicopter', '#b9e08a', 'M4 6h16M12 6v3M7 9h8a4 4 0 0 1 0 8H9a4 4 0 0 1-2-8M15 13h6M7 20h10'], home: ['Home', '#8fce8a', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z'], store: ['Store', '#d9d4c7', 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0'], weapons: ['Weapons', '#e8a27a', 'M3 8h17v4h-7l-1 3H9l-1 5H4l2-8H3z'], station: ['Police', '#8fb8ff', 'M12 3l8 3v6c0 5-3.500 7.800-8 9-4.500-1.200-8-4-8-9V6z'],
@@ -53,6 +53,7 @@ export function createMenu(g) {
 
   // the three real cities and the bridges, from their own street plans
   function world(c, X, Y, s, reach = 1e9, m = null) {
+    g.race?.chart(c, X, Y, s, reach, m);
     for (const id in metro.cities) { const C = metro.cities[id]; if (!C.plan || (m && (m.x < C.x0 - reach || m.x > C.x1 + reach || m.z < C.z0 - reach || m.z > C.z1 + reach))) continue; c.drawImage(C.plan, X(C.x0), Y(C.z0), 2 * C.X * s, 2 * C.Z * s); }
     c.lineCap = 'butt'; for (const [col, w] of [['#17191c', 1.5], ['#8d9094', 1]]) { c.strokeStyle = col; for (const d of metro.decks) { c.lineWidth = Math.max(d.w * s, m ? 0 : 3) * w; c.beginPath(); c.moveTo(X(d.x0), Y(d.z0)); c.lineTo(X(d.x1), Y(d.z1)); c.stroke(); } }
   }
@@ -88,7 +89,7 @@ export function createMenu(g) {
     if (t === 'map') {
       big = document.createElement('canvas'); big.setAttribute('aria-label', 'Map of the world. Tap a place to set a route.'); bc = big.getContext('2d'); const side = document.createElement('div'); side.className = 'list';
       const zoom = document.createElement('div'); zoom.className = 'zoom'; for (const [s, f, n] of [['+', 1.5, 'Zoom in'], ['−', 1 / 1.5, 'Zoom out'], ['All', 0, 'Show the whole world']]) { const b = document.createElement('button'); b.textContent = s; b.setAttribute('aria-label', n); b.addEventListener('click', () => { view.k = clampK(view.k * f); if (!f) { view.x = (WX0 + WX1) / 2; view.z = (WZ0 + WZ1) / 2; } drawBig(); }); zoom.append(b); }
-      const pane = document.createElement('div'); pane.className = 'pane'; pane.append(big, zoom); body.append(pane, side); listPins(side); const m = me(); view.x = m.x; view.z = m.z; hand(big, side); requestAnimationFrame(() => { fit(); view.k = clampK(Math.max(big.width / 620, big.height / 420)); drawBig(); });
+      const pane = document.createElement('div'); pane.className = 'pane'; pane.append(big, zoom); body.append(pane, side); listPins(side); const m = me(); view.x = m.x; view.z = m.z; hand(big, side); requestAnimationFrame(() => { if (!big) return; fit(); view.k = clampK(Math.max(big.width / 620, big.height / 420)); drawBig(); });
     } else if (t === 'missions') {
       const o = missions.objective; if (o) body.append(item(missions.list.find((j) => j.id === missions.active)?.title || 'Current mission', o.text, far(o), { on: true, run: () => { setWay(o.x, o.z, 'Mission'); show('map'); } }));
       for (const j of missions.list) if (j.id !== missions.active) body.append(item(j.unlocked ? j.title : 'Locked', j.done ? 'Finished' : j.unlocked ? `Ready. Go to the marker to start, ${far(j)}.` : 'Finish the one before it.', j.unlocked ? (j.done ? 'Done' : cash(j.pay)) : '', { on: j.unlocked && !j.done && !o, dim: !j.unlocked, run: j.unlocked && !j.done ? () => { setWay(j.x, j.z, j.title); show('map'); } : null }));
@@ -99,14 +100,14 @@ export function createMenu(g) {
       const c = g.crew(); if (c.list.some((m) => !m.on && !m.backT)) body.append(item('Call everyone', 'Key B, or the Crew button. They come running from round the corner.', 'Call', { run: () => { g.toggle(); c.call(); } }));
       const again = (sel) => { const y = body.scrollTop; show('crew'); body.scrollTop = y; if (typeof sel === 'string') body.querySelector(sel)?.focus({ preventScroll: true }); };
       fillCrew(body, c, again);
-      if (c.count) for (const [id, title, note] of [['follow', 'Follow me', 'Stay close and fight whoever fights you.'], ['hold', 'Hold here', 'Stay on this spot and guard it.'], ['attack', 'Attack', 'Go after anyone hostile in sight.']]) body.append(item(title, note, c.order === id ? 'Now' : '', { on: c.order === id, run: () => { c.setOrder(id); show('crew'); } }));
+      if (c.count) for (const [id, title, note] of [['follow', 'Follow me', 'Stay close and fight whoever fights you.'], ['attack', 'Attack my target', 'Everyone on the one you look at, then the rest.'], ['hold', 'Defend here', 'Stay on this spot and guard it.'], ['ride', 'Bring a vehicle', 'One of them fetches a car, or a boat when you are in the water.']]) body.append(item(title, note, c.order === id ? 'Now' : '', { on: c.order === id, run: () => { if (id === 'ride') g.toggle(); c.setOrder(id); if (id !== 'ride') show('crew'); } }));
     } else if (t === 'heroes' || t === 'villains') { g.heroes().page(t, body, () => g.toggle());
     } else if (t === 'weapons') { g.loadout.fill(body, () => { const y = body.scrollTop; show('weapons'); body.scrollTop = y; });
     } else for (const s of g.settings()) body.append(item(s.title, s.note, s.value, { run: () => { s.run(); if (shown) show('settings'); } }));
     root.querySelector(`[data-tab=${t}]`).focus({ preventScroll: true });
   }
   function hide() { shown = false; root.classList.remove('on'); document.body.classList.remove('menu'); big = null; }
-  function listPins(side) { side.replaceChildren(); if (way.on) side.append(item('Clear route', way.name, far(way), { on: true, run: () => { way.on = false; routeNow(); listPins(side); drawBig(); } })); const m = me(); for (const [id, n] of Object.entries(CITIES).map(([id, c]) => [id, c.name])) side.append(item(n, 'Real streets. Tap to go there now.', '', { run: () => { g.toggle(); visit(id); } })); for (const p of pins().sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))) { const el = item(p.name, '', far(p), { run: () => { setWay(p.x, p.z, p.name); routeNow(); view.x = p.x; view.z = p.z; listPins(side); drawBig(); } }); el.style.setProperty('--dot', PIN[p.kind][1]); el.classList.add('pin'); side.append(el); } }
+  function listPins(side) { side.replaceChildren(); if (way.on) side.append(item('Clear route', way.name, far(way), { on: true, run: () => { way.on = false; routeNow(); listPins(side); drawBig(); } })); const m = me(); for (const [id, n] of Object.entries(CITIES).map(([id, c]) => [id, c.name])) side.append(item(n, 'Real streets. Tap to go there now.', '', { run: () => { g.toggle(); visit(id); } })); if (g.race) { const q = g.race.ride(); side.append(item(q.name, 'Race tracks and the car house. Tap to go there now.', '', { run: () => { g.toggle(); q.run(); } })); } for (const p of pins().sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))) { const el = item(p.name, '', far(p), { run: () => { setWay(p.x, p.z, p.name); routeNow(); view.x = p.x; view.z = p.z; listPins(side); drawBig(); } }); el.style.setProperty('--dot', PIN[p.kind][1]); el.classList.add('pin'); side.append(el); } }
   const clampK = (k) => Math.min(8, Math.max(big ? Math.min(big.width / (WX1 - WX0), big.height / (WZ1 - WZ0)) : .1, k));
   function fit() { if (!big) return; const r = big.parentElement.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); big.width = Math.max(50, r.width * d); big.height = Math.max(50, r.height * d); big.dpr = d; }
   function drawBig() {
@@ -115,7 +116,7 @@ export function createMenu(g) {
     const X = (x) => (x - view.x) * k + w / 2, Y = (z) => (z - view.z) * k + h / 2; c.fillStyle = '#264e5c'; c.fillRect(0, 0, w, h); c.imageSmoothingEnabled = k < 3; c.drawImage(plan, X(X0), Y(Z0), (X1 - X0) * k, (Z1 - Z0) * k); world(c, X, Y, k);
     streets(c, X, Y, k, d, w, h);
     c.font = `600 ${13 * d}px system-ui`; c.textAlign = 'center'; c.fillStyle = 'rgba(243,236,224,.62)'; c.strokeStyle = 'rgba(20,18,16,.7)'; c.lineWidth = 3 * d; if (k / d >= .6) for (const n of areas()) { c.strokeText(n.name.toUpperCase(), X(n.x), Y(n.z)); c.fillText(n.name.toUpperCase(), X(n.x), Y(n.z)); }
-    if (k / d < .6) { c.font = `700 ${15 * d}px system-ui`; c.fillStyle = '#f3ece0'; for (const [n, x, z] of [['PORT CALDER', 0, -120], ...Object.values(CITIES).map((c) => [c.name.toUpperCase(), c.x, c.z])]) { c.strokeText(n, X(x), Y(z)); c.fillText(n, X(x), Y(z)); } }
+    if (k / d < .6) { c.font = `700 ${15 * d}px system-ui`; c.fillStyle = '#f3ece0'; for (const [n, x, z] of [['PORT CALDER', 0, -120], ...Object.values(CITIES).map((c) => [c.name.toUpperCase(), c.x, c.z]), ['HALCYON ISLAND', 7000, 2400]]) { c.strokeText(n, X(x), Y(z)); c.fillText(n, X(x), Y(z)); } }
     line(c, X, Y, 5 * d); units(c, X, Y, 7 * d); const small = k / d < .35; for (const p of pins()) if (!small || ['story', 'job', 'car', 'home'].includes(p.kind)) icon(c, p.kind, X(p.x), Y(p.z), (small ? 9 : 13) * d); if (way.on) icon(c, 'way', X(way.x), Y(way.z), 16 * d); arrow(c, X(m.x), Y(m.z), Math.PI - m.h, 13 * d);
   }
   // street names, once you are close enough to read them
@@ -126,13 +127,14 @@ export function createMenu(g) {
   }
   let named = null;
   function areas() { if (named) return named; const S = {}; for (let x = -420; x <= 420; x += 20) for (let z = -400; z <= 190; z += 20) { const n = city.districtAt(x, z); if (!n) continue; const s = S[n] ||= { x: 0, z: 0, n: 0 }; s.x += x; s.z += z; s.n++; } named = Object.entries(S).filter(([, s]) => s.n > 3).map(([name, s]) => ({ name, x: s.x / s.n, z: s.z / s.n })); return named; }
+  function choose(best, x, z, side) { setWay(best ? best.x : x, best ? best.z : z, best ? best.name : city.districtAt(x, z) || 'Destination'); routeNow(); listPins(side); drawBig(); }
   // one finger drags, two fingers or the wheel zoom, a tap picks the nearest place or that exact spot
   function hand(cv, side) {
     const P = new Map(); let moved = 0, gap = 0;
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 1) moved = 0; gap = 0; });
     cv.addEventListener('pointermove', (e) => { const o = P.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; P.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
       if (P.size === 1) { view.x -= dx * cv.dpr / view.k; view.z -= dy * cv.dpr / view.k; } else { const [a, b] = [...P.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) view.k = clampK(view.k * n / gap); gap = n; } drawBig(); });
-    const up = (e) => { if (P.delete(e.pointerId) && !P.size && moved < 8 && e.type === 'pointerup') { const r = cv.getBoundingClientRect(), x = view.x + ((e.clientX - r.left) * cv.dpr - cv.width / 2) / view.k, z = view.z + ((e.clientY - r.top) * cv.dpr - cv.height / 2) / view.k; let best = null, bd = 22 * cv.dpr / view.k; for (const p of pins()) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } } setWay(best ? best.x : x, best ? best.z : z, best ? best.name : city.districtAt(x, z) || 'Destination'); routeNow(); listPins(side); drawBig(); } gap = 0; };
+    const up = (e) => { if (P.delete(e.pointerId) && !P.size && moved < 8 && e.type === 'pointerup') { const r = cv.getBoundingClientRect(), x = view.x + ((e.clientX - r.left) * cv.dpr - cv.width / 2) / view.k, z = view.z + ((e.clientY - r.top) * cv.dpr - cv.height / 2) / view.k; let best = null, bd = 22 * cv.dpr / view.k; for (const p of pins()) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } } choose(best, x, z, side); } gap = 0; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); view.k = clampK(view.k * Math.exp(-e.deltaY * .002)); drawBig(); }, { passive: false });
   }
@@ -143,5 +145,7 @@ export function createMenu(g) {
     if (way.on && Math.hypot(m.x - way.x, m.z - way.z) < 11) { way.on = false; way.path = []; say('You have arrived.', 'good'); }
     if (way.t <= 0) { way.t = 1; routeNow(); } if (t <= 0) { t = .05; drawMini(); }
   }
-  return { show, hide, tick, way, setWay, pins, get open() { return shown; }, get tab() { return tab; } };
+  /** for a controller: slide and zoom the big map; take what is in the middle */
+  const pan = (x, y, z = 1) => { if (!big?.dpr) return; view.x += x * big.dpr / view.k; view.z += y * big.dpr / view.k; view.k = clampK(view.k * z); drawBig(); }, middle = () => { if (!big?.dpr) return; let best = null, bd = 30 * big.dpr / view.k; for (const p of pins()) { const d = Math.hypot(p.x - view.x, p.z - view.z); if (d < bd) { bd = d; best = p; } } choose(best, view.x, view.z, body.querySelector('.list')); };
+  return { pan, middle, show, hide, tick, way, setWay, pins, get open() { return shown; }, get tab() { return tab; } };
 }

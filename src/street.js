@@ -402,6 +402,6 @@ export function createStreet({ scene, city, mobile = false, quality = 1, life = 
   for (const o of items) if (o.brk) city.props?.push({ kind: o.brk, x: o.x, z: o.z, box: o.box, parts: [], street: { get geometry() { return o.geo?.[0]; }, get material() { return api.material?.(o); }, pose: o,
     hide() { for (const k of items) if (k === o || (!k.box && Math.hypot(k.x - o.x, k.z - o.z) < .3 && k.y < 3)) { k.gone = true; (o.with ||= []).push(k); } tidy = true; }, show() { for (const k of o.with || []) k.gone = false; o.with = null; tidy = true; } } });
 
-  const api = { group, update, lend, resolve, clip, ready, items, cars, material: null, counts: { items: items.length, cars: cars.length, prints: prints.length, wires: wires.length / 6 } };
+  const api = { group, solid, update, lend, resolve, clip, ready, items, cars, material: null, counts: { items: items.length, cars: cars.length, prints: prints.length, wires: wires.length / 6 } };
   return api;
 }

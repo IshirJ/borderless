@@ -40,9 +40,9 @@ export function createBlast({ scene, city, life, combat, police, props, audio, m
   const api = { rigid: null, onBoom: () => {}, onPlayer: () => {}, onShake: () => {}, shotCar, ignite, explode, blowUp, update, clear, burning, puff, scorch, day, ruin: null, wind: null, crime: (k, x, z) => combat.onCrime(k, x, z), harm };
   const where = (b) => (b.own ? b.own.state : b.car);
 
-  function shotCar(c, damage) { if (c && !life.cars.includes(c)) c = life.cars.find((k) => k.spawned === c) || c; if (!c || c.wreck || c.wrecked) return; if (c.armour) damage *= damage < 60 ? c.armour[0] : c.armour[1]; c.hp = (c.hp ?? T.carHp) - damage; if (c.hp <= 0) ignite(c); }
+  function shotCar(c, damage, mate = false) { if (c && !life.cars.includes(c)) c = life.cars.find((k) => k.spawned === c) || c; if (!c || c.wreck || c.wrecked) return; if (c.armour) damage *= damage < 60 ? c.armour[0] : c.armour[1]; c.hp = (c.hp ?? T.carHp) - damage; if (c.hp <= 0) ignite(c, null, mate); }
   /** a street car, or { own: car } for the one you drive */
-  function ignite(c, own = null) { if (burning.some((b) => (own ? b.own : b.car === c))) return; burning.push({ car: c, own, t: T.burn, due: 0 }); if (c) { c.panic = 9; } }
+  function ignite(c, own = null, mate = false) { if (burning.some((b) => (own ? b.own : b.car === c))) return; burning.push({ car: c, own, mate, t: T.burn, due: 0 }); if (c) { c.panic = 9; } }
 
   /** everyone and every car within r of a spot: falling masonry */
   function harm(x, z, r, n) {

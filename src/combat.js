@@ -25,7 +25,7 @@ const T = {
   hitGap: 0.28, firstAim: 0.9,
   foe: { pistol: { every: 1.25, damage: 8, range: 28 }, smg: { every: 0.5, damage: 4, range: 24 }, bat: { every: 1.3, damage: 11, range: 1.7 }, fists: { every: 1.0, damage: 6, range: 1.4 }, rifle: { every: 0.6, damage: 6, range: 46 }, sniper: { every: 2.6, damage: 22, range: 62 }, shotgun: { every: 1.7, damage: 12, range: 17 } },
   // what your own people do to whoever they shoot at
-  crew: { pistol: 15, smg: 8, shotgun: 34, rifle: 15, sniper: 90, bat: 26, fists: 12 },
+  crew: { pistol: 29, smg: 16, shotgun: 68, rifle: 30, sniper: 130, bat: 34, fists: 16 }, crewAim: { near: .94, fall: .007, least: .4, pace: .55, reach: 1.6 },
 };
 const SIZES = { sedan: [1.85, 1.45, 4.6], van: [2.0, 2.2, 5.0], suv: [2.0, 1.85, 4.7], muscle: [1.95, 1.35, 4.8], taxi: [1.85, 1.55, 4.6], police: [1.9, 1.55, 4.7], pickup: [2.0, 1.85, 5.2], coupe: [1.9, 1.3, 4.3] };
 const POOL = { tracer: 24, flash: 8, chip: 96, hole: 64, cash: 16 };
@@ -99,7 +99,7 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
     const cap = { police: T.maxOfficers, crew: T.maxCrew, army: T.maxArmy }[kind] ?? T.maxEnemies;
     let used = 0, a = null;
     for (const o of actors) { if (o.kind !== kind) continue; if (o.active) used++; else if (!a && o.outfit === outfit && o.who === who) a = o; }
-    if (used >= cap) return null;
+    if (used >= cap) { let o = null; for (const q of actors) if (q.kind === kind && q.active && !q.alive && q.deadT < T.bodyTime - 3 && q.outfit === outfit && q.who === who && (!o || q.deadT < o.deadT)) o = q; if (!o) return null; release(o); a = o; }      // full: whoever has been lying there longest makes room
     if (!a) {
       const w = makePedestrian(people, actors.length, who ? { who } : { outfit }); scene.add(w.object3D);
       a = { kind, outfit, who, w, active: false, gen: 0, x: 0, y: 0, z: 0, h: 0, hp: 0, maxHp: 0, weapon: '', alive: false, speed: 0, cool: 0, aim: 0, deadT: 0, cash: 0, side: 1, sideT: 0, tx: 0, tz: 0 };
@@ -136,18 +136,18 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
   // one armed person against another: your crew and whoever they are fighting
   function duel(a, t, dt, clear) {
     const f = T.foe[a.weapon] || T.foe.pistol, dx = t.x - a.x, dz = t.z - a.z, d = Math.hypot(dx, dz), crew = a.kind === 'crew';
-    if (!a.alive || a.w.down || !t.active || !t.alive || !clear || d > f.range * (crew ? 1.5 : 1)) { a.aim = 0; a.w.aim?.(false, 0); return; }
+    if (!a.alive || a.w.down || !t.active || !t.alive || !clear || d > f.range * (crew ? T.crewAim.reach : 1)) { a.aim = 0; a.w.aim?.(false, 0); return; }
     if (!a.own) face(a, t.x, t.z);
     const gun = !WEAPONS[a.weapon]?.melee; if (gun) a.w.aim?.(true, 0);
     a.aim += dt; a.cool -= dt;
-    if (a.aim < (gun ? (crew ? 0.45 : T.firstAim) : 0.25) || a.cool > 0) return;
-    a.cool = f.every * (crew ? 0.75 : 1) * (0.8 + random() * 0.5); const h = Math.atan2(dx, dz), ux = dx / (d || 1), uz = dz / (d || 1), harm = crew ? T.crew[a.weapon] ?? 12 : f.damage;
+    if (a.aim < (gun ? (crew ? 0.3 : T.firstAim) : 0.25) || a.cool > 0) return;
+    a.cool = f.every * (crew ? T.crewAim.pace : 1) * (0.8 + random() * 0.5); const h = Math.atan2(dx, dz), ux = dx / (d || 1), uz = dz / (d || 1), harm = crew ? T.crew[a.weapon] ?? 12 : f.damage;
     if (!gun) { a.w.punch?.(); audio?.punch?.(); damageActor(t, harm, ux, uz, false, a); return; }
     a.w.recoil?.(); M.set(a.x + Math.sin(h) * 0.45, a.y + 1.4, a.z + Math.cos(h) * 0.45); if (!a.own) a.w.muzzle?.(M);
-    const lands = random() < clamp((crew ? 0.72 : 0.5) - d * (a.weapon === 'sniper' ? 0.002 : 0.013), 0.1, a.weapon === 'sniper' ? 0.85 : 0.62);
+    const lands = random() < (crew ? clamp(T.crewAim.near - d * (a.weapon === 'sniper' ? 0.001 : T.crewAim.fall), T.crewAim.least, 1) : clamp(0.5 - d * 0.013, 0.1, 0.62) * (1 - 0.6 * (t.low || 0)));      // ducked behind something: harder to hit
     E.set(t.x, t.y + 1.15, t.z); if (!lands) { E.x += (random() - 0.5) * 2.2; E.y += random() - 0.4; E.z += (random() - 0.5) * 2.2; }
     tracer(M, E); flash(M); audio?.shot?.(a.weapon, Math.hypot(ctx.x - a.x, ctx.z - a.z));
-    if (lands) { burst(E.x, E.y, E.z, 0, 0.5, 0, 3); damageActor(t, harm, ux, uz, false, a); } else burst(E.x, groundY(E.x, E.z) + 0.03, E.z, 0, 1, 0, 3);
+    if (lands) { burst(E.x, E.y, E.z, 0, 0.5, 0, 3); if (t.mark) t.hit(harm, ux, uz); else damageActor(t, a.weapon === 'shotgun' ? harm * clamp(1.25 - d / 32, 0.4, 1) : harm, ux, uz, false, a); } else burst(E.x, groundY(E.x, E.z) + 0.03, E.z, 0, 1, 0, 3);
   }
 
   // an enemy or officer pulls the trigger (or swings) at the player, or at one of the crew when they are the nearer trouble

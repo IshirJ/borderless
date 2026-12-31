@@ -28,7 +28,7 @@ export function patchWet(chunks) {
 export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, metro, life, audio, mobile, store = globalThis.localStorage }) {
   const S = { cloud: 0, rain: 0, mist: 0, wet: 0, night: 0, flash: 0 }, now = {}, base = { env: scene.environmentIntensity };
   const read = (k, d) => { try { return store?.getItem(k) || d; } catch { return d; } };
-  let hour = 17.4, ask = new URLSearchParams(globalThis.location?.search || ''), timeMode = ask.get('hour') || read('lowtide-hour', 'auto'), skyMode = ask.get('sky') || read('lowtide-sky', 'auto'), kind = 'clear', next = 260, strike = 6, clock = 0, first = true, sound = null; if (!HOURS[timeMode]) timeMode = 'auto'; if (skyMode !== 'auto' && !SKIES[skyMode]) skyMode = 'auto';
+  let pinned = null, hour = 17.4, ask = new URLSearchParams(globalThis.location?.search || ''), timeMode = ask.get('hour') || read('lowtide-hour', 'auto'), skyMode = ask.get('sky') || read('lowtide-sky', 'auto'), kind = 'clear', next = 260, strike = 6, clock = 0, first = true, sound = null; if (!HOURS[timeMode]) timeMode = 'auto'; if (skyMode !== 'auto' && !SKIES[skyMode]) skyMode = 'auto';
 
   /* rain and, at great speed, the dust and droplets you tear past: one cloud of lines that always surrounds the camera */
   const streaks = (count, colour, box) => {
@@ -43,7 +43,7 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
   function ribbon(n, colour, width) {
     const p = new Float32Array(n * 6), a = new Float32Array(n * 2), I = []; for (let i = 0; i < n - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('a', new THREE.BufferAttribute(a, 1)); g.setIndex(I);
     const u = { c: { value: new THREE.Color(...colour) }, t: { value: 0 } }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: 'attribute float a;varying float k;varying vec3 w;void main(){k=a;w=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'varying float k;varying vec3 w;uniform vec3 c;uniform float t;void main(){float n=.45+.55*sin(w.x*3.1+w.z*2.7+t*19.)*sin(w.x*1.3-w.z*1.9-t*13.)+.25*sin(w.x*11.+w.z*9.);gl_FragColor=vec4(c*n*mix(.35,1.6,k),k*k);}' })); m.frustumCulled = false; m.visible = false; m.renderOrder = 4; scene.add(m);
-    const pts = []; return { lay(x, y, z, sx, sz, k) { pts.unshift([x, y, z, sx * width / 2, sz * width / 2, clock, k]); if (pts.length > n) pts.pop(); }, gap() { if (pts[0]) pts[0][6] = 0; }, draw(life) { while (pts.length && clock - pts.at(-1)[5] > life) pts.pop(); m.visible = pts.length > 1; if (!m.visible) return; u.t.value = clock; for (let i = 0; i < n; i++) { const q = pts[Math.min(i, pts.length - 1)], k = i < pts.length ? clamp(1 - (clock - q[5]) / life) * q[6] : 0; const j = i * 6; p[j] = q[0] + q[3]; p[j + 1] = p[j + 4] = q[1]; p[j + 2] = q[2] + q[4]; p[j + 3] = q[0] - q[3]; p[j + 5] = q[2] - q[4]; a[i * 2] = a[i * 2 + 1] = k; } g.attributes.position.needsUpdate = g.attributes.a.needsUpdate = true; } };
+    const pts = []; return { lay(x, y, z, sx, sz, k) { pts.unshift([x, y, z, sx * width / 2, sz * width / 2, clock, k]); if (pts.length > n) pts.pop(); }, gap() { if (pts[0]) pts[0][6] = 0; }, shift(dx) { for (const q of pts) q[0] += dx; }, draw(life) { while (pts.length && clock - pts.at(-1)[5] > life) pts.pop(); m.visible = pts.length > 1; if (!m.visible) return; u.t.value = clock; for (let i = 0; i < n; i++) { const q = pts[Math.min(i, pts.length - 1)], k = i < pts.length ? clamp(1 - (clock - q[5]) / life) * q[6] : 0; const j = i * 6; p[j] = q[0] + q[3]; p[j + 1] = p[j + 4] = q[1]; p[j + 2] = q[2] + q[4]; p[j + 3] = q[0] - q[3]; p[j + 5] = q[2] - q[4]; a[i * 2] = a[i * 2 + 1] = k; } g.attributes.position.needsUpdate = g.attributes.a.needsUpdate = true; } };
   }
   const N = mobile ? 60 : 120, fire = [ribbon(N, [3.2, .95, .16], .2), ribbon(N, [3.2, .95, .16], .2)], tail = [ribbon(N, [2.6, .12, .06], .16), ribbon(N, [2.6, .12, .06], .16)]; let laid = new THREE.Vector3(1e9, 0, 0);
   // the cone of vapour and the ring that opens at the speed of sound
@@ -71,7 +71,7 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
 
   /** me: { x, y, z, vx, vy, vz, speed, inside, covered, car (its state when driving), flying, focus radius } */
   function update(dt, me) {
-    clock += dt; if (timeMode === 'auto') hour = (hour + dt / 55) % 24; else { const want = HOURS[timeMode][1]; let d = want - hour; if (d > 12) d -= 24; if (d < -12) d += 24; hour = first ? want : (hour + clamp(d, -dt * 1.6, dt * 1.6) + 24) % 24; }
+    clock += dt; if (pinned !== null) hour = pinned; else if (timeMode === 'auto') hour = (hour + dt / 55) % 24; else { const want = HOURS[timeMode][1]; let d = want - hour; if (d > 12) d -= 24; if (d < -12) d += 24; hour = first ? want : (hour + clamp(d, -dt * 1.6, dt * 1.6) + 24) % 24; }
     if (skyMode !== 'auto') kind = skyMode; else if ((next -= dt) <= 0) { next = 150 + Math.random() * 190; const L = kind === 'clear' ? ['cloudy', 'clear', 'rain', 'mist'] : ['clear', 'clear', 'rain', 'storm']; kind = L[Math.floor(Math.random() * L.length)]; }
     const W = SKIES[kind], e = first ? 1 : 1 - Math.exp(-dt * .35); for (const k of ['cloud', 'rain', 'mist']) S[k] += (W[k] - S[k]) * e; S.wet += (clamp(S.rain * 1.5) - S.wet) * (first ? 1 : 1 - Math.exp(-dt * (S.rain > S.wet ? .22 : .035)));
     let i = 1; while (i < DAY.length - 1 && DAY[i][0] < hour) i++; const A = DAY[i - 1], B = DAY[i], t = clamp((hour - A[0]) / (B[0] - A[0])), K = A.map((a, j) => lerp(a, B[j], t)), c = S.cloud, grey = (K[8] + K[9] + K[10]) / 3; S.night = clamp(1 - K[5] * 1.15);
@@ -93,7 +93,10 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
     first = false;
   }
   const save = (k, v) => { try { store?.setItem(k, v); } catch { /* private window */ } };
-  const api = { state: S, update, onSonic() {}, get hour() { return hour; }, get kind() { return kind; }, get time() { return timeMode; }, get sky() { return skyMode; },
+  /** the world is moved by dx (the endless straight): everything laid in it goes along */
+  function shift(dx) { for (const r of [...fire, ...tail]) r.shift(dx); laid.x += dx; dust.material.uniforms.off.value.x += dx; rain.material.uniforms.off.value.x += dx; ring.position.x += dx; }
+  const addLamps = (L) => { spots.push(...L); }, dropLamps = (L) => { for (let i = 0; i < spots.length; i += 3) if (spots[i] === L[0] && spots[i + 1] === L[1] && spots[i + 2] === L[2]) { spots.splice(i, L.length); break; } lampT = 0; near.length = 0; };
+  const api = { /** photo mode: hold the clock at an hour of its own, not saved; null and the old hour lets go */ pin(h, back = hour) { pinned = h; hour = h ?? back; }, state: S, update, shift, addLamps, dropLamps, onSonic() {}, get hour() { return hour; }, get kind() { return kind; }, get time() { return timeMode; }, get sky() { return skyMode; },
     setTime(m, now = false) { timeMode = m; save('lowtide-hour', m); if (now) first = true; }, setSky(m, now = false) { skyMode = m; if (m === 'auto') next = 30; save('lowtide-sky', m); if (now) first = true; } };
   return api;
 }

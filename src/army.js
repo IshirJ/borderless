@@ -154,8 +154,8 @@ export function createArmy(g, { random = Math.random } = {}) {
       return;
     }
     level3 += dt; squadT -= dt; const full = police.level >= 5; if (level3 < (full ? 4 : T.squadAfter)) return;
-    if (!truck && squad.filter((m) => m.a.alive).length < (full ? 3 : 1) && squadT <= 0 && me.alt < 40) {
-      squadT = full ? 13 : 26; const p = me.mode === 'craft' ? null : junction(); truck = (p && life?.spawnCar?.({ type: 'van', x: p.x, z: p.z, h: Math.atan2(me.x - p.x, me.z - p.z) })) || null;
+    if (!truck && squad.filter((m) => m.a.alive).length < (full || police.backup > 0 ? 3 : 1) && squadT <= 0 && me.alt < 40) {
+      squadT = (full ? 13 : 26) * (police.backup > 0 ? .5 : 1); const p = me.mode === 'craft' ? null : junction(); truck = (p && life?.spawnCar?.({ type: 'van', x: p.x, z: p.z, h: Math.atan2(me.x - p.x, me.z - p.z) })) || null;
       if (truck) { const c = life.cars.find((k) => k.spawned === truck); if (c) c.color = '#4a5139'; combat.extraCars.push(truck); truckT = 0; truck.full = true; }
       else { const q = corner(); if (q) unload(q[0], q[1], Math.atan2(me.x - q[0], me.z - q[1])); else squadT = 3; }
       say('The army is coming.', 'bad');

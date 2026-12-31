@@ -519,7 +519,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     // keep to the right, so two people can pass
     if (!L.cross && from) { const dx = to.x - from.x, dz = to.z - from.z, l = Math.hypot(dx, dz) || 1, ox = tx - dz / l * k.off, oz = tz + dx / l * k.off; if (free(ox, oz, .3) && paved(ox, oz)) { tx = ox; tz = oz; } }
     const dx = tx - k.x, dz = tz - k.z, d = Math.hypot(dx, dz);
-    let v = k.v * (L.cross ? 1.2 : 1);
+    let v = k.v * (L.cross ? 1.2 : 1) * (k.hurry || 1);
     if (d > 1e-3) { const turn = Math.atan2(dx, dz) - k.h; k.h += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9); }
     if (!L.cross && (k.x + Math.sin(k.h) * 1.1 - px) ** 2 + (k.z + Math.cos(k.h) * 1.1 - pz) ** 2 < 1.2) { k.blocked = (k.blocked || 0) + dt; if (k.blocked < 3) return 0; k.dir = -k.dir; k.at += k.dir; k.blocked = 0; return 0; }
     k.blocked = 0;
@@ -584,6 +584,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     if (k.mode === 'flee') { v = W.run; k.run -= dt; run(k, v, dt); if (k.run <= 0) { k.run = 0; goHome(k); } }
     else if (k.mode === 'fight') v = scrap(k, i, dt, px, pz);
     else if (k.mode === 'return') v = comeBack(k, dt);
+    else if (k.mode === 'act') v = api.act(k, dt);      // bystanders.js has them
     else v = stroll(k, dt, px, pz);
     if (!seen) return;
     k.w.setPose(k.x, k.z, k.h); k.owed = (k.owed || 0) + dt;
@@ -601,7 +602,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     api.metro = M;
   }
 
-  const api = { setMetro, solid, cars, walkers, nodes, nearest, gap, crush, adopt, unadopt, harm, unharm, take, wreck, pack, knock, scare, spawnCar, route, onHit: null, onFightBack: null, pavements: { spots, links },
+  const api = { setMetro, solid, cars, walkers, nodes, nearest, gap, crush, adopt, unadopt, harm, unharm, take, wreck, pack, knock, scare, spawnCar, route, onHit: null, onFightBack: null, act: (k) => { goHome(k); return 0; }, kit: { goHome, step, crumb, clearLine, paved, inView, flee }, pavements: { spots, links },
     update(dt, px, pz, cam, threat) {
       for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.extra && !c.spawned && Math.hypot(c.x - px, c.z - pz) > (town ? 230 : 170)) cars.splice(i, 1); }
       if (tick % 120 === 7 && cars.length < CAP - 8) for (const r of rare) if (Math.hypot(r[1] - px, r[2] - pz) > 220 && api.mine !== r[0] && !cars.some((c) => c.type === r[0] && !c.moving && !c.wreck)) stock(r);

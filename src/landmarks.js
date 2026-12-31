@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import { CITIES } from './cities.js';
 
-const BOX = { london: [51.4985, -0.13, 51.5165, -0.073], dubai: [25.184, 55.26, 25.206, 55.286], singapore: [1.2745, 103.845, 1.2965, 103.868], hongkong: [22.276, 114.15, 22.3, 114.179], bangalore: [12.966, 77.586, 12.986, 77.612] };
+const BOX = { london: [51.4985, -0.13, 51.5165, -0.073], dubai: [25.184, 55.26, 25.206, 55.286], singapore: [1.2745, 103.845, 1.2965, 103.868], hongkong: [22.276, 114.15, 22.3, 114.179], bangalore: [12.966, 77.586, 12.986, 77.612], midtown: [40.744, -73.996, 40.768, -73.968], beach: [25.7655, -80.145, 25.7935, -80.1265] };
 const STONE = '#b9a47c', GOLD = '#c9a227', WHITE = '#e8e6df', STEEL = '#8d969c', GLASS = '#4d6472', DARK = '#2a2d30', LEAD = '#7d868a', BLUE = '#4f7fa6';
 
 function kit() {
-  const P = [], N = [], C = [], I = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), n3 = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Matrix4();
-  const add = (g, col, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(base); n3.getNormalMatrix(m); c.set(col); const k = P.length / 3, p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(c.r, c.g, c.b); } if (g.index) for (const i of g.index.array) I.push(i + k); else for (let i = 0; i < p.count; i++) I.push(i + k); g.dispose(); };
+  const P = [], N = [], C = [], I = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), n3 = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Matrix4(); let gain = 1;
+  const add = (g, col, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(base); n3.getNormalMatrix(m); c.set(col); const k = P.length / 3, p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(c.r * gain, c.g * gain, c.b * gain); } if (g.index) for (const i of g.index.array) I.push(i + k); else for (let i = 0; i < p.count; i++) I.push(i + k); g.dispose(); };
   const K = {
+    solid: add, /** a lit box: colours over 1 shine by themselves */ glow(w, h, d, col, x, y, z) { gain = 5; add(new THREE.BoxGeometry(w, h, d), col, x, y + h / 2, z); gain = 1; },
     at(x, y, z, h = 0) { base.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h), new THREE.Vector3(1, 1, 1)); return K; },
     /** a block standing on y */ box: (w, h, d, col, x = 0, y = 0, z = 0, ry = 0) => add(new THREE.BoxGeometry(w, h, d), col, x, y + h / 2, z, 0, ry), cyl: (r0, r1, h, col, x = 0, y = 0, z = 0, s = 20) => add(new THREE.CylinderGeometry(r1, r0, h, s), col, x, y + h / 2, z),
     /** a four-sided roof or spire */ spire: (w, h, col, x = 0, y = 0, z = 0, w1 = 0) => add(new THREE.CylinderGeometry(w1 * .7071, w * .7071, h, 4, 1).rotateY(Math.PI / 4), col, x, y + h / 2, z),
@@ -35,7 +36,29 @@ function clockTower(K, w, h, col, roof, face = true) {
   K.box(w * .98, h * .055, w * .98, '#8a7752', 0, h * .715); K.spire(w * 1.12, h * .085, roof, 0, h * .77, 0, w * .62); K.box(w * .56, h * .03, w * .56, GOLD, 0, h * .855); K.spire(w * .62, h * .10, roof, 0, h * .885); K.rod([0, h * .97, 0], [0, h * 1.01, 0], .18, GOLD);
 }
 
+/** the fronts round Times Square, taken from the map: where, which way they face, how wide, how tall, from what height */
+const SCREENS = [[40.758572,-73.986019,1.07,34,46,6.5],[40.757089,-73.986383,1.067,34,46,6.5],[40.755644,-73.987457,1.068,31.3,46,6.5],[40.755465,-73.986325,-1.781,31.1,46,6.5],[40.759341,-73.984335,-2.077,28.8,46,6.5],[40.756544,-73.986795,1.056,23.7,46,6.5],[40.756331,-73.986533,-2.086,21.8,46,6.5],[40.75618,-73.986159,-1.813,34,27.5,6.5],[40.755856,-73.987303,1.065,19.5,46,6.5],[40.756166,-73.986662,-2.13,17.7,46,6.5],[40.756044,-73.986622,-0.515,17.6,46,6.5],[40.758768,-73.984765,-2.065,17.2,46,6.5],[40.759519,-73.984205,-2.077,13.4,46,6.5],[40.756618,-73.986725,1.07,13.1,46,6.5],[40.756862,-73.985876,-1.858,34,17.5,6.5],[40.757694,-73.985946,1.069,34,17.5,6.5],[40.755804,-73.986805,2.65,12.9,46,6.5],[40.759902,-73.983935,-2.076,12.6,46,6.5],[40.760077,-73.984442,-0.524,12.5,46,6.5],[40.757389,-73.986561,1.065,15.6,32.5,6.5],[40.757002,-73.986737,1.061,13.9,32.5,6.5],[40.757096,-73.986592,1.068,13.2,32.5,6.5],[40.758181,-73.985187,-2.064,34,12.5,6.5],[40.759816,-73.985078,1.281,34,12.5,6.5],[40.757595,-73.985512,-1.906,34,11.2,6.5],[40.758608,-73.985547,1.286,12.4,27.5,6.5],[40.758209,-73.9857,1.29,11.5,27.5,6.5],[40.759896,-73.984532,2.638,26.5,10.5,6.5],[40.758923,-73.984646,-2.072,19.7,12.5,6.5],[40.760058,-73.984442,-0.505,30.1,7.5,6.5],[40.757948,-73.985864,1.362,10.1,17.5,6.5],[40.758897,-73.985435,1.31,13.6,12,6.5],[40.757315,-73.985609,-1.469,10.3,11.2,6.5],[40.759402,-73.984713,1.011,10.2,10.5,6.5]];
 const BUILD = {
+  midtown(K, at) {
+    // the mast of the Empire State, on the real stack of steps below it
+    at(40.74844, -73.98566, .506); K.box(20, 10, 14, '#a9a493', 0, 329); K.cyl(6.4, 5.6, 40, '#b9bcb8', 0, 330, 0, 16); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; K.box(1.6, 44, 3.2, '#cfd1cc', Math.sin(a) * 6.6, 326, Math.cos(a) * 6.6, a); } K.cyl(7, 7, 1.4, STEEL, 0, 370, 0, 16); K.cyl(5.4, 1.4, 11, '#c9ccc8', 0, 371.4, 0, 16); K.cyl(1.3, 1.1, 24, STEEL, 0, 382, 0, 8); K.cyl(.7, .3, 38, STEEL, 0, 405, 0, 6); for (let y = 386; y < 430; y += 6) K.ring(1.6, .14, '#a33b2e', 0, y, 0, Math.PI / 2, 0, 12);
+    // the steel sunbursts of the Chrysler: seven arches on each face, each smaller than the last, and the needle
+    at(40.75162, -73.97538, .506); const W = 23; K.box(W, 29, W, '#c9c6bd', 0, 199); for (const s of [-1, 1]) { K.box(W - 6, 26, W + 2.5, '#bdbab1', 0, 199); K.box(W + 2.5, 26, W - 6, '#bdbab1', 0, 199); for (let k = -3; k <= 3; k++) { K.box(1.1, 25, .3, '#3b4148', k * 2.6, 200, s * (W / 2 + 1.3)); K.box(.3, 25, 1.1, '#3b4148', s * (W / 2 + 1.3), 200, k * 2.6); } } for (let i = 0; i < 7; i++) { const w = W * (1 - i * .125), y = 228 + i * 7.6, r = w / 2; for (const t of [0, Math.PI / 2]) { const arc = []; for (let k = 0; k <= 14; k++) { const b = k / 14 * Math.PI; arc.push([-Math.cos(b) * r, -Math.sin(b) * r * 1.35]); } const s = new THREE.Shape(arc.map(([p, q]) => new THREE.Vector2(p, -q))); K.solid(new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2), i % 2 ? '#c4cbcf' : '#aeb7bc', 0, y, 0, t);
+        for (const d of [-1, 1]) for (let k = 1; k < 8; k++) { const b = k / 8 * Math.PI, R = r * .8; K.solid(new THREE.ConeGeometry(r * .09, r * .26, 3), '#fff1c4', Math.sin(t) * d * (w / 2 + .12) - Math.cos(t) * Math.cos(b) * R, y + Math.sin(b) * R * 1.35, Math.cos(t) * d * (w / 2 + .12) + Math.sin(t) * Math.cos(b) * R, t); } } }
+    K.cyl(2.4, .15, 38, '#cfd5d8', 0, 279, 0, 8); for (const x of [-1, 1]) for (const z of [-1, 1]) K.rod([x * 11, 226, z * 11], [x * 16, 228, z * 16], .9, '#c4cbcf', 6);
+    // Times Square: walls of light over Broadway and Seventh
+    const AD = ['#ff3b5c', '#2fd3ff', '#ffd23b', '#8b5bff', '#35ff9a', '#ff8a2b', '#ff4fd0'];
+    for (const [la, lo, h, w, tall, y] of SCREENS) { at(la, lo, h); for (let i = 0, yy = y; yy < y + tall; i++) { const hh = 5 + (i * 7 + w * 3 | 0) % 7; K.box(w + .8, hh + .7, .5, DARK, 0, yy - .35, -.2); const n = Math.max(1 + (i + (w | 0)) % 2, Math.ceil(w / (7 + (i * 5 + w | 0) % 5))); for (let k = 0; k < n; k++) { const ww = w / n; K.glow(ww - .25, hh, .3, AD[(i * 3 + k * 5 + (la * 1e5 | 0)) % 7], -w / 2 + ww * (k + .5), yy, .1); const X = -w / 2 + ww * (k + .5), t = (i * 5 + k * 3) % 4, c2 = AD[(i + k * 2 + 3) % 7]; if (t === 0) { K.glow(ww * .62, hh * .2, .34, c2, X, yy + hh * .62, .1); K.glow(ww * .4, hh * .09, .34, '#101418', X, yy + hh * .42, .1); K.glow(ww * .5, hh * .09, .34, '#101418', X, yy + hh * .26, .1); } else if (t === 1) for (let j = 0; j < 5; j++) K.glow(ww * .09, hh * (.2 + .13 * ((j * 3 + i) % 5)), .34, j % 2 ? '#ffffff' : c2, X + (j - 2) * ww * .16, yy + hh * .14, .1); else if (t === 2) { K.glow(ww * .34, hh * .72, .34, c2, X - ww * .24, yy + hh * .14, .1); for (let j = 0; j < 3; j++) K.glow(ww * .36, hh * .1, .34, '#ffffff', X + ww * .2, yy + hh * (.24 + j * .2), .1); } else { K.glow(ww * .8, hh * .34, .34, '#101418', X, yy + hh * .1, .1); K.glow(ww * .56, hh * .13, .36, '#ffffff', X, yy + hh * .2, .1); K.solid(new THREE.CylinderGeometry(hh * .18, hh * .18, .34, 20).rotateX(Math.PI / 2), c2, X, yy + hh * .7, .1); } } yy += hh + .9; } }
+    // the red steps in the middle of it all
+    at(40.75900, -73.98475, .506); for (let i = 0; i < 14; i++) K.box(13, .34, 11 - i * .72, '#c8202c', 0, i * .34, -i * .36);
+    return ['Empire State', []];
+  },
+  beach(K, at) {
+    // lifeguard towers down the sand, no two painted alike
+    const P = ['#f7a6b8', '#7fd6cf', '#ffd166', '#a7c7f2', '#f58f6c', '#c9a4e3', '#9be38f'];
+    for (let i = 0; i < 15; i++) { const la = 25.7685 + i * .00168, lo = -80.13010 + (la - 25.7685) * .085; at(la, lo, 1.45); const c = P[i % 7], d = P[(i * 3 + 2) % 7]; for (const x of [-1.6, 1.6]) for (const z of [-1.6, 1.6]) K.rod([x, 0, z], [x * .8, 2.4, z * .8], .14, WHITE, 5); K.box(4.6, .2, 5.4, WHITE, 0, 2.3); K.box(3.2, 2.5, 3, c, 0, 2.5, -.4); for (let k = -3; k <= 3; k += 2) K.box(.22, 2.52, 3.04, d, k * .4, 2.5, -.4); K.box(2, .95, .1, '#2c4450', 0, 3.6, 1.13); if (i % 3 === 0) K.cyl(3, .1, 1.5, d, 0, 5, -.4, 8); else if (i % 3 === 1) K.spire(5, 1.6, d, 0, 5, -.4, .3); else K.box(4.4, .25, 4.8, d, 0, 5, -.1); for (const x of [-2.2, 2.2]) K.rod([x, 3.3, -2.4], [x, 3.3, 2.6], .06, WHITE, 4); for (let k = 0; k < 8; k++) K.box(1.1, .12, .36, WHITE, 0, .2 + k * .28, 5.6 - k * .38); K.rod([1.9, 2.5, 2.4], [1.9, 7.6, 2.4], .05, WHITE, 4); K.box(1.1, .7, .04, i % 4 ? '#ffd23b' : '#d8322f', 2.45, 6.8, 2.4); }
+    return ['South Beach', []];
+  },
   london(K, at) {
     // the wheel on the South Bank, its legs leaning back over the promenade
     at(51.50333, -.11972, 1.42, 0); wheel(K, 60, 68, 32, WHITE, '#bcd3de', () => { for (const s of [-1, 1]) K.rod([s * 20, 0, 34], [0, 68, 8], 1.5, WHITE, 10); for (const s of [-1, 1]) K.rod([s * 6, 0, 62], [0, 66, 9], .22, STEEL, 4); });
@@ -95,8 +118,11 @@ const BUILD = {
   },
 };
 
+/** a place on the map (latitude, longitude) in the world */
+export function spot(id, a, o) { const B = BOX[id], S = CITIES[id], la = (B[0] + B[2]) / 2, lo = (B[1] + B[3]) / 2; return [(o - lo) * 111320 * Math.cos(la * Math.PI / 180) + S.x, -(a - la) * 110950 + S.z]; }
 export function createLandmarks() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .08 }); mat.name = 'landmarks';
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'float lit = step(1.3, max(vColor.r, max(vColor.g, vColor.b))); diffuseColor.rgb *= mix(vColor.rgb, vec3(.04), lit);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * lit * .28;'); };
   return { mat, has: (id) => !!BUILD[id],
     /** the shape for one city, in world places, and the map buildings it stands in for: x, z, reach, and how tall they may still be to bump into (0: as they are) */
     build(id) {

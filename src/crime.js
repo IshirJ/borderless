@@ -62,7 +62,7 @@ export function createCrime(g, { jobs, places, missions }) {
   }
 
   const me = { x: 0, z: 0, mode: 'foot', speed: 0, alt: 0 };
-  const api = { loot, sites, site, me, DAY, near: null, rooms: null, get spread() { return g.weapons?.rifle.spread; } }; g.crime = api;
+  const api = { loot, sites, site, me, DAY, near: null, rooms: null, get owns() { const s = api.property.st; return s.biz.length + s.homes.length > 0; }, get spread() { return g.weapons?.rifle.spread; } }; g.crime = api;
   if (g.police && g.craft) { g.police.air = createAirPolice({ scene, city, craft: g.craft, combat: g.combat, camera: g.camera, say, audio: g.audio, night: () => g.night }); g.police.dress = g.police.air.dress; api.air = g.police.air; }
   const rooms = api.rooms = createRooms(g, places), K = { g, jobs, places, missions, rooms, crime: api, say, site, loot, me, DAY };
   api.heists = createHeists(K); api.property = createProperty(K);

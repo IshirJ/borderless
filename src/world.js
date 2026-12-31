@@ -854,7 +854,9 @@ export function createWorld(scene, { mobile = false, tex: photos = null } = {}) 
     }
   }
   const AWN = ['#2f6f74', '#b98a4e', '#5b6f54', '#8c5a44', '#3b4a55'].map(col);
+  const shades = [];      // where to stand out of the rain
   function awning(x, z, nx, nz, w, y, c) {
+    shades.push({ x, z, h: Math.atan2(nx, nz), w });
     const n = 5, rx = nz, rz = -nx, o = 1.7, dr = 0.75, g = geo('solid'), l = Math.hypot(o, dr), N = [nx * dr / l, o / l, nz * dr / l], N2 = N.map((v) => -v);
     g.quad([x + rx * w / 2 + nx * o, y - dr, z + rz * w / 2 + nz * o], [x - rx * w / 2 + nx * o, y - dr, z - rz * w / 2 + nz * o], [x - rx * w / 2, y, z - rz * w / 2], [x + rx * w / 2, y, z + rz * w / 2], N2, [0, 0, 1, 1], mul(c, 0.8));
     for (let i = 0; i < n; i++) {
@@ -1462,7 +1464,7 @@ export function createWorld(scene, { mobile = false, tex: photos = null } = {}) 
   }
   for (const k in G) for (const q in G[k]) if (Array.isArray(G[k][q])) G[k][q].length = 0;      // the building lists are copied to the graphics chip: keeping them held some 60 MB for nothing
   return {
-    boxes, blds, twins: M.twins(), props, occ, surfaceAt, lawnAt, nodes, lowAt, doors, waveAt, roofAt, stats,
+    boxes, blds, twins: M.twins(), props, occ, surfaceAt, lawnAt, nodes, lowAt, doors, waveAt, roofAt, stats, shades,
     sea: M.sea, maps: { wall: M.wall.userData.maps, ground: M.ground.userData.maps }, kits: { leaf: [IG.treeT, IG.treeC], palm: [IG.palmT, IG.palmC] }, group, heightAt: height, resolveCircle, isWater: (x, z) => height(x, z) < -0.6, districtAt,
     occ: occ.filter((o) => !o[5]),      // solid buildings only: open porches (sixth entry) shade the bake but do not stop bounced light
     house: sites.house.at, station: sites.station.at,

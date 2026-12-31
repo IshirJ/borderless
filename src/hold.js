@@ -130,7 +130,7 @@ export function createHold(g) {
     if (ok) { w.h = wrap(w.h + wrap(Math.atan2(-dx, -dz) - w.h) * (1 - Math.exp(-7 * dt))); if (P.speed < 0.5 && !M.mode) P.h = wrap(P.h + wrap(Math.atan2(dx, dz) - P.h) * (1 - Math.exp(-8 * dt))); }
     if (ok && was < T.talk.wait && talk.t >= T.talk.wait) {
       const old = met.get(w), mad = talk.rude ? (old && clock - old.t < T.talk.memory ? old.n : 0) + 1 : 0; met.set(w, { n: mad, t: clock });
-      if (!mad) { waveT = 0; w.w.poser = answer; talk.waves = true; chatter.tell(w, pickLine(SAY.back)); }
+      if (!mad) { waveT = 0; w.w.poser = answer; talk.waves = true; chatter.tell(w, chatter.news() || pickLine(SAY.back)); }
       else if (mad < 2) chatter.tell(w, pickLine(SAY.cross));
       else if (w.fighter) { chatter.tell(w, pickLine(SAY.fight)); w.trail.length = 0; w.trail.push({ x: w.x, z: w.z }); w.mode = 'fight'; w.fight = 9; w.run = 0; w.stand = 0; w.punchT = 0.6; w.hitT = -1; }
       else { chatter.tell(w, pickLine(SAY.run)); w.trail.length = 0; w.trail.push({ x: w.x, z: w.z }); w.mode = 'flee'; w.run = 5; w.h = Math.atan2(dx / d, dz / d); w.stand = 0; w.fight = 0; }

@@ -41,8 +41,9 @@ export function createJobs(scene, city, { say = () => {}, paint = () => {}, sand
   const extras = new Map();
   if (sandbox) save.money = Infinity;
 
+  let frozen = false;      // a save file was just loaded: nothing may write over it before the game starts again
   function store() {
-    if (sandbox) return false;                                         // sandbox never writes over real progress
+    if (sandbox || frozen) return false;                                         // sandbox never writes over real progress
     for (const [k, e] of extras) { try { parts[k] = e.serialize(); } catch (err) { /* keep the last good copy */ } }
     try { disk.setItem(KEY, JSON.stringify({ v: VERSION, money: save.money, runs: save.runs, coat: save.coat, x: parts })); return true; } catch (e) { return false; /* play on without saving */ }
   }
@@ -106,7 +107,7 @@ export function createJobs(scene, city, { say = () => {}, paint = () => {}, sand
   const api = {
     // another city has its own depot, respray shop and addresses; null is home
     move(set) { field = set?.stops || stops; const D = set?.depot || homeDepot, S = set?.shop || homeShop; depot.x = D.x; depot.z = D.z; shop.x = S.x; shop.z = S.z; pick.position.set(D.x, 0, D.z); spray.position.set(S.x, 0, S.z); last = null; },
-    onRun: () => {}, save, stops, store, extra, earn, spend, shop, depot,
+    onRun: () => {}, save, stops, store, freeze() { frozen = true; }, extra, earn, spend, shop, depot,
     get sandbox() { return sandbox; },
     get job() { return job; },
     get target() { return job ? job.to : fare.at || depot; },

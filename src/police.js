@@ -9,6 +9,7 @@ const T = {
   dismount: 18, blockEvery: 20,
   // who comes, by stars: each star brings heavier weapons and more armour. Two sorts per level, so a crew is mixed
   unit: { 1: [{ hp: 80, weapon: 'pistol' }], 2: [{ hp: 85, weapon: 'pistol' }, { hp: 95, weapon: 'shotgun' }], 3: [{ hp: 105, weapon: 'smg', armour: 4 }, { hp: 115, weapon: 'shotgun', armour: 4 }], 4: [{ hp: 130, weapon: 'rifle', armour: 4 }, { hp: 145, weapon: 'smg', armour: 5 }], 5: [{ hp: 180, weapon: 'rifle', armour: 5 }, { hp: 210, weapon: 'shotgun', armour: 5 }] },
+  backup: { next: 0.6, quit: 0.5, crew: 3, min: 50, max: 95 },      // with your crew beside you they send more, and faster
   vanHp: 520, vanPaint: '#262c33', bays: 3, bayNear: 150, bayGone: 200,
 };
 
@@ -61,11 +62,11 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
   const spot = { x: 0, z: 0 };
   // a junction near where you were last seen but never on top of you
   function spawnPoint() {
-    const nodes = world.nodes, near = life?.spawnCar ? T.spawnMin : 45;      // on foot they start closer, still out of sight
+    const nodes = world.nodes, more = api.backup > 0 && level >= 3, near = life?.spawnCar ? (more ? T.backup.min : T.spawnMin) : 45, far = more ? T.backup.max : T.spawnMax;      // on foot they start closer, still out of sight
     let n = 0;
     if (nodes) for (const p of nodes) {
       const d = dist(p.x, p.z, last.x, last.z);
-      if (d < near || d > (life?.spawnCar ? T.spawnMax : 75) || dist(p.x, p.z, me.x, me.z) < near) continue;
+      if (d < near || d > (life?.spawnCar ? far : 75) || dist(p.x, p.z, me.x, me.z) < near) continue;
       if (random() * ++n < 1) { spot.x = p.x; spot.z = p.z; }
     }
     // the first car comes from the station when it is close enough
@@ -85,10 +86,11 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
     if (heavy) { const c = life.cars?.find((v) => v.spawned === car); if (c) { c.color = T.vanPaint; c.hp = T.vanHp; } }
     s.heavy = heavy; car.siren?.(true);
     combat.extraCars.push(car);   // bullets stop on police cars too
-    Object.assign(s, { car, on: true, block, crew: 2, routeT: 0, stopped: false, tx: x, tz: z });
+    Object.assign(s, { car, on: true, block, crew: !block && api.backup > 0 && level >= 3 ? T.backup.crew : 2, routeT: 0, stopped: false, tx: x, tz: z });
     return s;
   }
   function removeCar(s) { if (!s.on) return; const i = combat.extraCars.indexOf(s.car); if (i >= 0) combat.extraCars.splice(i, 1); s.car.remove?.(); s.car = null; s.on = s.heavy = false; }
+  function abandon(s) { const i = combat.extraCars.indexOf(s.car), c = s.car.car; if (i >= 0) combat.extraCars.splice(i, 1); if (c) { s.car.siren?.(false); s.car.drive?.(c.x, c.z, 0); Object.assign(c, { left: true, extra: true, spawned: null, moving: false, path: null, v: 0 }); } else s.car.remove?.(); s.car = null; s.on = s.heavy = false; s.empty = 0; }
   let sort = 0;
   /** another star: those already here take the heavier weapons out of the car */
   function rearm() { const L = T.unit[level]; if (!L) return; for (const o of officers) { const a = o.actor; if (!a?.alive || a.gen !== o.gen) continue; const U = L[sort++ % L.length]; a.weapon = a.gun = U.weapon; a.hp += Math.max(0, U.hp - 80) * .5; a.armed = false; api.dress?.(a, U.armour || 0); } }
@@ -106,8 +108,8 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
   function dismount(s) {
     const x = cx(s.car), z = cz(s.car), h = s.car.h ?? s.car.state?.h ?? 0;
     while (s.crew > 0 && liveOfficers() < T.maxOfficers) {
-      const side = s.crew === 2 ? 1.6 : -1.6;
-      if (!addOfficer(x + Math.cos(h) * side, z - Math.sin(h) * side)) break;
+      const side = s.crew === 2 ? 1.6 : -1.6, b = s.crew > 2 ? -1.3 : 0;
+      if (!addOfficer(x + Math.cos(h) * side + Math.sin(h) * b, z - Math.sin(h) * side + Math.cos(h) * b)) break;
       s.crew--;
     }
   }
@@ -115,13 +117,13 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
   function dispatch(dt) {
     carT -= dt;
     if (carT > 0) return;
-    const want = level >= 3 ? T.cars[level] - 2 : T.cars[level];    // at three, two cars are kept for a roadblock
+    const more = api.backup > 0 && level >= 3, want = more ? T.maxCars : level >= 3 ? T.cars[level] - 2 : T.cars[level];    // at three, two cars are kept for a roadblock
     let chasing = 0, vans = 0; for (const s of slots) if (s.on && !s.block) { chasing++; if (s.heavy) vans++; }
     if (life?.spawnCar) {
       // the armoured van takes the place of the patrol car furthest from you
       if (level === 5 && !vans && chasing >= want) { let far = null, fd = 30; for (const s of slots) if (s.on && !s.block) { const d = dist(cx(s.car), cz(s.car), me.x, me.z); if (d > fd) { fd = d; far = s; } } if (far) { removeCar(far); chasing--; } }
       if (chasing >= want && !(level === 5 && !vans && chasing < 3)) return;
-      if (spawnPoint() && addCar(spot.x, spot.z, Math.atan2(last.x - spot.x, last.z - spot.z), false, level === 5 && !vans)) carT = T.nextCar; else carT = 1;
+      if (spawnPoint() && addCar(spot.x, spot.z, Math.atan2(last.x - spot.x, last.z - spot.z), false, level === 5 && !vans)) carT = more ? T.backup.next : T.nextCar; else carT = 1;
     } else {
       // no vehicles yet: send them on foot
       if (liveOfficers() >= Math.min(T.maxOfficers, level * 2)) return;
@@ -160,6 +162,8 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
       const x = cx(s.car), z = cz(s.car), dMe = dist(x, z, me.x, me.z);
       if (dMe > T.drop) { removeCar(s); continue; }
       const dLast = dist(x, z, last.x, last.z);
+      // everyone who came in it is gone: the car is left standing and the next one is sent
+      if (api.backup > 0 && level >= 3 && s.stopped && !s.crew) { s.empty = (s.empty || 0) + dt; if (s.empty > T.backup.quit && !officers.some((o) => o.actor?.alive && dist(o.actor.x, o.actor.z, x, z) < 14)) { abandon(s); continue; } } else s.empty = 0;
       const near = (seen ? dMe : dLast) < T.dismount && (me.speed < 7 || !seen);
       if (s.block) { if (dMe < 25 && me.speed < 7) dismount(s); continue; }
       // held up in traffic close by: out of the car and on foot
@@ -297,7 +301,7 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
     get seen() { return seen; },
     get cars() { return liveCars(); }, get units() { return slots.filter((s) => s.on).map((s) => s.car); },
     get officers() { return liveOfficers(); },
-    lastSeen: last, air: null, dress: null, busy: false, bays, get slots() { return slots; },
+    lastSeen: last, air: null, dress: null, busy: false, /** how many of your people are out: main reason to send more */ backup: 0, bays, get slots() { return slots; },
     crime, clear, set, update,
     onBusted: () => {}, onEscape: () => {},
   };

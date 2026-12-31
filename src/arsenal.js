@@ -55,7 +55,7 @@ export function createArsenal({ scene, combat, blast, player, life, city, ground
   /* ---------- rockets */
   const shell = (() => { const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: '#4c5238', roughness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: '#23251f', roughness: 0.7, side: THREE.DoubleSide }); g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 12).rotateX(Math.PI / 2), body), new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.2, 12).rotateX(Math.PI / 2).translate(0, 0, 0.34), dark)); for (let i = 0; i < 4; i++) g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.12).translate(0.08, 0, 0).rotateX(Math.PI / 2).rotateZ(i * Math.PI / 2).translate(0, 0, -0.22), dark)); return g; })();
   const rockets = Array.from({ length: T.rockets }, () => { const m = shell.clone(); m.position.set(...far); scene.add(m); return { m, on: false, t: 0, v: 0, d: new THREE.Vector3(), due: 0 }; });
-  function rocket(from, d, mate = false) { const r = rockets[nextRocket]; nextRocket = (nextRocket + 1) % rockets.length; r.on = true; r.mate = mate; r.t = T.rocketLife; r.v = 22; r.d.copy(d); r.due = 0; r.m.position.copy(from); r.m.quaternion.setFromUnitVectors(dir.set(0, 0, 1), d);
+  function rocket(from, d, mate = false, aim = null) { const r = rockets[nextRocket]; nextRocket = (nextRocket + 1) % rockets.length; r.on = true; r.mate = mate; r.aim = aim; r.t = T.rocketLife; r.v = 22; r.d.copy(d); r.due = 0; r.m.position.copy(from); r.m.quaternion.setFromUnitVectors(dir.set(0, 0, 1), d);
     for (let i = 0; i < 9; i++) blast.puff(from.x - d.x * 1.3, from.y - d.y, from.z - d.z * 1.3, { life: R(0.5, 1.3), vx: -d.x * R(2, 7) + R(-0.6, 0.6), vy: R(0, 0.8), vz: -d.z * R(2, 7) + R(-0.6, 0.6), s0: 0.35, s1: R(1, 1.9), heat: i < 3 ? 1 : 0.05 }); }
   // does this step pass through a parked boat or aircraft? Its own size, measured once: a rocket must not go off beside a small one
   const inv = new THREE.Matrix4(), ray = new THREE.Ray(), hitAt = new THREE.Vector3();
@@ -65,7 +65,7 @@ export function createArsenal({ scene, combat, blast, player, life, city, ground
   }
   function flyRockets(dt) {
     for (const r of rockets) {
-      if (!r.on) continue; r.t -= dt; r.v = Math.min(T.rocket, r.v + dt * 150); const p = r.m.position, len = r.v * dt; at.copy(p); const h = combat.cast(at, r.d, Math.max(0.42, len)), hit = h.kind && h.t <= len; let c = hit ? h.car : null, boom = hit || r.t <= 0; const go = hit ? h.t : len; p.addScaledVector(r.d, go);
+      if (!r.on) continue; r.t -= dt; r.v = Math.min(T.rocket, r.v + dt * 150); const p = r.m.position, len = r.v * dt; at.copy(p); if (r.aim) { const q = r.aim; if (!q.alive) r.aim = null; else { to.set(q.x - p.x, q.y + 1.15 - p.y, q.z - p.z); const w = to.length(), t = w / r.v; to.x += (q.vx || 0) * t; to.y += (q.vy || 0) * t; to.z += (q.vz || 0) * t; r.d.lerp(to.normalize(), Math.min(1, dt * 7)).normalize(); r.m.quaternion.setFromUnitVectors(dir.set(0, 0, 1), r.d); } } const h = combat.cast(at, r.d, Math.max(0.42, len)), hit = h.kind && h.t <= len; let c = hit ? h.car : null, boom = hit || r.t <= 0; const go = hit ? h.t : len; p.addScaledVector(r.d, go);
       r.due += go; while (r.due > 0.55) { r.due -= 0.55; blast.puff(p.x - r.d.x * r.due, p.y - r.d.y * r.due, p.z - r.d.z * r.due, Math.random() < 0.45 ? { life: 0.16, vy: 0.1, s0: 0.3, s1: 0.5, heat: 1.2 } : { life: R(0.8, 1.5), vy: 0.2, s0: 0.3, s1: R(0.8, 1.3), heat: 0 }); }
       if (!boom && craft?.list) for (const k of craft.list) { if (k.gone > 0 || k === craft.active || (k.state.x - at.x) ** 2 + (k.state.z - at.z) ** 2 > 1600) continue; const t = through(k, at, r.d, go); if (t >= 0) { p.copy(at).addScaledVector(r.d, t); boom = true; break; } }
       if (p.y < -0.2 && city.isWater(p.x, p.z)) boom = true;
@@ -91,7 +91,7 @@ export function createArsenal({ scene, combat, blast, player, life, city, ground
   }
   addEventListener('wheel', (e) => { if (on) zoom = clamp(zoom + Math.sign(e.deltaY) * 3, 5, T.near); }, { passive: true });
 
-  const api = { bottles, patches, rockets, light, view, /** for the crew: spares you and them */ mate(kind, from, to) { if (kind === 'launcher') rocket(from, to, true); else lob(from, to, true); }, cut: false, get scoped() { return on; }, get look() { return on ? zoom / 58 : 1; },
+  const api = { bottles, patches, rockets, light, view, /** for the crew: spares you and them */ mate(kind, from, to, aim) { if (kind === 'launcher') rocket(from, to, true, aim); else lob(from, to, true); }, cut: false, get scoped() { return on; }, get look() { return on ? zoom / 58 : 1; },
     update(dt) { sight(dt); flyBottles(dt); burn(dt); flyRockets(dt); },
     clear() { for (const p of patches) { p.on = false; p.m.position.set(...far); } for (const b of [...bottles, ...rockets]) { b.on = false; b.m.position.set(...far); } } };
   return api;

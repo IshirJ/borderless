@@ -350,6 +350,7 @@ export function createMissions(g, jobs, { makePedestrian = g.people ? createPede
     get active() { return mission ? mission.id : null; },
     // what you can start now comes first
     get list() { const n = next(), L = STORY.map((m) => row(m, m === n)).concat(side.map((m) => row(m, open(m)))), rank = (r) => (r.done ? 2 : r.unlocked ? 0 : 1); return side.length ? L.sort((a, b) => rank(a) - rank(b)) : L; },
+    get finished() { return STORY.every((m) => done.has(m.id)); },
     get objective() { return mission && state === 'run' ? view : null; },
     get card() { return card; },
     get step() { return mission && state !== 'brief' ? index : -1; },

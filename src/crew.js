@@ -3,35 +3,38 @@
 import * as THREE from 'three';
 import { createPedestrian } from './people.js';
 import { OUTFITS, cut, sling } from './crewkit.js';
+import { createCrewWar } from './crewwar.js';
 
 const T = {
   warp: 45, warpCar: 60, gap: 2.4, reach: 27, attackReach: 45, board: 26, boardTime: 4.5,
-  downTime: 28, reviveReach: 1.7, reviveTime: 1.8, away: 60, regenWait: 6, regen: 6, hp: 160, hold: 0.55,
+  downTime: 28, reviveReach: 1.7, reviveTime: 1.8, away: 60, regenWait: 4, regen: 10, hp: 160, hold: 0.55,
   // specials: seconds between uses, nearest and furthest target, how far friends and passers-by must be from where it lands
   special: { sniper: { rest: 3, near: 17, far: 62 }, launcher: { rest: 15, near: 13, far: 48, clear: 9.5 }, grenade: { rest: 9, near: 9, far: 32, clear: 9.5 }, molotov: { rest: 13, near: 6, far: 20, clear: 4.2 } },
-  hop: { far: 26, from: 12, rest: 0.35 }, perch: { from: 4, to: 24, low: 3.2, high: 14 }, save: 7,
+  hop: { far: 26, from: 12, rest: 0.35 }, perch: { from: 4, to: 24, low: 3.2, high: 14 }, save: 9,
+  heavy: { expert: 5, rest: 10 }, burst: 5, breath: 0.4, aid: 38, aidTime: 1.4, bar: 6, choose: 0.9,
 };
 export const MAINS = ['rifle', 'smg', 'shotgun', 'pistol'], SPECIALS = ['sniper', 'launcher', 'grenade', 'molotov'];
 export const CREW = [
   { id: 'odile', name: 'Odile Vance', first: 'Odile', role: 'Sharpshooter. Keeps count.', fit: { outfit: 'coat', main: 'smg', special: 'sniper' },
     look: { key: 'odile', body: 'ped4', top: '#b9b2a0', jacket: '#48533f', legs: '#2c3138', boots: '#3a2a1e', size: [1, 1] },
-    lines: { call: ['On my way. Two minutes, or less.', 'Already had my boots on.'], here: ['Where to?', 'I counted four exits. You?'], hold: ['I will be right here.'], follow: ['Behind you.'], attack: ['Picking one.', 'On it.'], special: ['Hold still.'], roof: ['Going up. Better view.'], save: ['Stay with me. I am coming.'], saved: ['Up. You owe me a coffee.'], fight: ['Left side!', 'I see them.', 'That one is mine.'], down: ['I am hit. Give me a hand.'], up: ['Fine. I am fine. Go.'], car: ['Drive like it is yours.'], full: ['No seat? I will catch you up.'], home: ['Kettle is on.', 'You left the light on again.'], bye: ['Call me.'], back: ['Doctor says I am boring. Good to go.'], none: ['Nobody to shoot. Shame.'] } },
+    lines: { call: ['On my way. Two minutes, or less.', 'Already had my boots on.'], here: ['Where to?', 'I counted four exits. You?'], hold: ['I will be right here.'], follow: ['Behind you.'], attack: ['Picking one.', 'On it.'], special: ['Hold still.'], roof: ['Going up. Better view.'], save: ['Stay with me. I am coming.'], saved: ['Up. You owe me a coffee.'], fight: ['Left side!', 'I see them.', 'That one is mine.'], down: ['I am hit. Give me a hand.'], up: ['Fine. I am fine. Go.'], car: ['Drive like it is yours.'], full: ['No seat? We bring our own.'], home: ['Kettle is on.', 'You left the light on again.'], bye: ['Call me.'], back: ['Doctor says I am boring. Good to go.'], none: ['Nobody to shoot. Shame.'] } },
   { id: 'bram', name: 'Bram Okafor', first: 'Bram', role: 'Heavy. Goes first.', fit: { outfit: 'plate', main: 'shotgun', special: 'launcher' },
     look: { key: 'bram', body: 'ped1', knit: '#7d2f22', boots: '#3b2b1d', gloves: '#2a2420', size: [1.04, 1.07] },
-    lines: { call: ['Say no more.', 'Finishing my sandwich. Coming.'], here: ['Big fella is here.', 'What are we lifting?'], hold: ['Rooted. Like a bollard.'], follow: ['Right behind.'], attack: ['Finally.', 'Make some room!'], special: ['Mind your ears!', 'Big one going out!'], roof: ['Up I go.'], save: ['Hold on, boss!'], saved: ['There. Good as new. Nearly.'], fight: ['Heads down!', 'Come here, you.', 'Loading!'], down: ['Ow. That was my good knee.'], up: ['Strong hands, boss. Thanks.'], car: ['I need the front. Legs.'], full: ['I do not fold that small. Go on.'], home: ['I fixed your shelf. Mostly.', 'That sofa and me are close now.'], bye: ['I am off to eat.'], back: ['Good as new. Bit stiff.'], none: ['All quiet. I hate quiet.'] } },
+    lines: { call: ['Say no more.', 'Finishing my sandwich. Coming.'], here: ['Big fella is here.', 'What are we lifting?'], hold: ['Rooted. Like a bollard.'], follow: ['Right behind.'], attack: ['Finally.', 'Make some room!'], special: ['Mind your ears!', 'Big one going out!'], roof: ['Up I go.'], save: ['Hold on, boss!'], saved: ['There. Good as new. Nearly.'], fight: ['Heads down!', 'Come here, you.', 'Loading!'], down: ['Ow. That was my good knee.'], up: ['Strong hands, boss. Thanks.'], car: ['I need the front. Legs.'], full: ['I do not fold that small. I will drive.'], home: ['I fixed your shelf. Mostly.', 'That sofa and me are close now.'], bye: ['I am off to eat.'], back: ['Good as new. Bit stiff.'], none: ['All quiet. I hate quiet.'] } },
   { id: 'teo', name: 'Teo Linde', first: 'Teo', role: 'Grenadier. Talks fast, shoots faster.', fit: { outfit: 'field', main: 'rifle', special: 'grenade' },
     look: { key: 'teo', body: 'ped10', top: '#d9d2c0', jacket: '#28545a', closed: true, cap: '#c9a54a', size: [1, 0.98] },
-    lines: { call: ['Yes! Where? Never mind, I see you.', 'Coming, coming, coming.'], here: ['Hi. Hello. Ready.', 'I ran the whole way.'], hold: ['Standing still. My worst skill.'], follow: ['Lead on.'], attack: ['Oh, good!', 'Going, going!'], special: ['Special delivery!', 'Catch!'], roof: ['Up, up, up.'], save: ['No, no, no. Coming!'], saved: ['Do not do that again. Please.'], fight: ['Reloading! No, wait, I am not.', 'Behind the wall!', 'Too close, too close!'], down: ['Not the jacket. Anyone?'], up: ['I owe you one. Two, maybe.'], car: ['I pick the station.'], full: ['I will take the bus, then.'], home: ['Can I keep my bike in here?', 'I am winning against the TV.'], bye: ['Later!'], back: ['They let me out early. I talked a lot.'], none: ['Attack who? The pigeons?'] } },
+    lines: { call: ['Yes! Where? Never mind, I see you.', 'Coming, coming, coming.'], here: ['Hi. Hello. Ready.', 'I ran the whole way.'], hold: ['Standing still. My worst skill.'], follow: ['Lead on.'], attack: ['Oh, good!', 'Going, going!'], special: ['Special delivery!', 'Catch!'], roof: ['Up, up, up.'], save: ['No, no, no. Coming!'], saved: ['Do not do that again. Please.'], fight: ['Reloading! No, wait, I am not.', 'Behind the wall!', 'Too close, too close!'], down: ['Not the jacket. Anyone?'], up: ['I owe you one. Two, maybe.'], car: ['I pick the station.'], full: ['I will bring mine, then.'], home: ['Can I keep my bike in here?', 'I am winning against the TV.'], bye: ['Later!'], back: ['They let me out early. I talked a lot.'], none: ['Attack who? The pigeons?'] } },
 ];
 const SEATS = { moto: 0, bicycle: 0, coupe: 1, muscle: 1, van: 1, pickup: 1, wedge: 1, hyper: 1, gt: 1, rod: 1, bubble: 1, desert: 1, medic: 1, truck: 1, formula: 0, scooter: 0, tank: 0 };      // passengers; everything else takes three
-const SLOTS = [[-1.15, -1.5], [1.2, -1.9], [-0.1, -3.0]];
+const SLOTS = [[-1.35, -1.2], [1.4, -1.5], [-1.9, -2.7]];
 const THICK = { coat: 0.055, plate: 0.13, field: 0.13, street: 0.03 }, JET = [0.13, -0.42, -0.16, 0.3, 0, -1, 0.1, -1, 0.1, 0, 0.2, 1], ROPE = [0.02, 0.5, 0.18, -0.6, -0.4, 0.3, 0, 1, 0.15, 1, 0, 0];
 const UP = new THREE.Vector3(0, 1, 0), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export function createCrew(g, jobs, { random = Math.random } = {}) {
   const { scene, city, life, car, player, combat, police, audio } = g, say = (...a) => g.say?.(...a);
   const me = { x: 0, z: 0, y: 0, h: 0, speed: 0, mode: 'foot', px: 0, pz: 0, vx: 0, vz: 0, was: 'foot', inside: null }, trail = [], v = new THREE.Vector3();
-  const list = CREW.map((c, i) => ({ ...c, i, fit: { ...c.fit }, weapon: c.fit.main, geared: false, special: 4 + i * 2, act: null, hop: null, hopT: 0, roof: false, air: 0, low: 0, on: false, a: null, gen: 0, state: 'off', hp: T.hp, backT: 0, h: 0, look: c.look, tx: 0, tz: 0, seeT: 0, path: null, foe: null, foeT: 0, coverT: 0, cx: 0, cz: 0, cover: false, drawn: false, seat: -1, boardT: 0, downT: 0, helpT: 0, stuckT: 0, lx: 0, lz: 0, sayT: 0, said: {}, hush: 0, hx: 0, hz: 0, home: null }));
+  const list = CREW.map((c, i) => ({ ...c, i, fit: { ...c.fit }, weapon: c.fit.main, geared: false, special: 4 + i * 2, heavyT: 2 + i * 2, shots: 0, aid: null, helper: null, aidT: 0, act: null, hop: null, hopT: 0, roof: false, air: 0, low: 0, on: false, a: null, gen: 0, state: 'off', hp: T.hp, backT: 0, h: 0, look: c.look, tx: 0, tz: 0, seeT: 0, path: null, foe: null, foeT: 0, coverT: 0, cx: 0, cz: 0, cover: false, drawn: false, seat: -1, boardT: 0, downT: 0, helpT: 0, stuckT: 0, lx: 0, lz: 0, sayT: 0, said: {}, hush: 0, hx: 0, hz: 0, home: null }));
+  const W = createCrewWar(g, me, list, { hostile: (a) => hostile(a), up: (m) => up(m), mobile: g.mobile });
   let order = 'follow', bubbleT = 0, bubbleFor = null, pressT = -1, longDone = false, hotT = 0, time = 0, idleT = 20;
 
   /* ---------- speech: one small label at a time, above whoever is talking */
@@ -104,7 +107,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
   /* ---------- never each other, never you, never somebody passing by */
   function friendInLine(m, f, wide = 0.55) {
     const a = m.a, dx = f.x - a.x, dz = f.z - a.z, d = Math.hypot(dx, dz) || 1; const near = (x, z) => { const t = ((x - a.x) * dx + (z - a.z) * dz) / d; return t > 0.2 && t < d && Math.abs((x - a.x) * dz - (z - a.z) * dx) / d < wide; };
-    if (m.roof) return false; if (me.mode === 'foot' && !me.flying && near(me.x, me.z)) return true; for (const q of list) if (q !== m && up(q) && !q.roof && !q.hop && q.state !== 'ride' && near(q.a.x, q.a.z)) return true; return false;
+    if (m.roof) return false; if (me.mode === 'foot' && !me.flying && near(me.x, me.z)) return 1; for (const q of list) if (q !== m && up(q) && !q.roof && !q.hop && q.state !== 'ride' && near(q.a.x, q.a.z)) return m.blockT > 0.8 ? 0 : 2; return 0;
   }
   function safeAt(x, z, r) { if (Math.hypot(me.x - x, me.z - z) < r) return false; for (const q of list) if (q.a?.active && Math.hypot(q.a.x - x, q.a.z - z) < r) return false; for (const w of life?.walkers || []) if (!w.dead && !w.idle && Math.hypot(w.x - x, w.z - z) < r * 0.8) return false; return true; }
   function crowd(f) { let n = 0; for (const o of combat.actors) if (hostile(o) && Math.hypot(o.x - f.x, o.z - f.z) < 6) n++; return n; }
@@ -114,16 +117,20 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     if (k === 'sniper') return m.clear && !friendInLine(m, f); if (!safeAt(f.x, f.z, S.clear)) return false; if (friendInLine(m, f, 1.3)) return false;
     if (k === 'launcher') return m.clear && (crowd(f) > 1 || f.hp > 70 || random() < 0.35); if (k === 'grenade') return crowd(f) > 1 || !m.clear || random() < 0.3; return m.clear;
   }
-  function begin(m, f) { const k = m.fit.special; m.act = { k, t: 0, f, done: false, gun: k === 'grenade' && m.fit.main !== 'pistol' }; m.low = 0; if (!m.act.gun) wield(m, k); }
+  // a rocket for a tank, a helicopter or a boat: any of them carries one, the heavy has more
+  function rocketFor(m, f) { if (!f.mark || !(W.heavy(f) || f.heavy) || m.heavyT > 0 || !m.clear || W.clock - f.rocketT < W.T.gap) return false; const d = Math.hypot(f.x - m.a.x, f.z - m.a.z); return d > 9 && d < 125 && blastOk(m, f); }
+  function blastOk(m, f) { if (f.kind === 'air' && f.y > 9) return true; return safeAt(f.x, f.z, 6.5) && !friendInLine(m, f, 1); }
+  function sent(m, f) { f.rocketT = W.clock; m.heavyT = (m.fit.special === 'launcher' ? T.heavy.expert : T.heavy.rest) * (0.9 + random() * 0.3); m.used = (m.used || 0) + 1; }
+  function begin(m, f, k = m.fit.special) { if (W.heavy(f) || f.heavy) f.rocketT = W.clock; m.act = { k, big: W.heavy(f) || !!f.heavy && k !== m.fit.special, t: 0, f, done: false, gun: k === 'grenade' && m.fit.main !== 'pistol' }; m.low = 0; if (!m.act.gun) wield(m, k); }
   function special(m, dt) {      // raise it, let go, put it away
-    const s = m.act, a = m.a, f = s.f; s.t += dt; a.h = Math.atan2(f.x - a.x, f.z - a.z); const thrown = s.k === 'molotov' || (s.k === 'grenade' && !s.gun), ready = thrown ? 0.45 : 0.95; a.w.aim?.(!thrown, 0.02);
+    const s = m.act, a = m.a, f = s.f; s.t += dt; a.h = Math.atan2(f.x - a.x, f.z - a.z); const thrown = s.k === 'molotov' || (s.k === 'grenade' && !s.gun), ready = thrown ? 0.45 : 0.7; a.w.aim?.(!thrown, 0.02);
     if (!s.done && s.t >= ready) {
-      s.done = true; const S = T.special[s.k]; if (hostile(f) && safeAt(f.x, f.z, S.clear) && !friendInLine(m, f, 1.3)) {
-        const si = Math.sin(a.h), c = Math.cos(a.h); hv.set(a.x + si * 0.6, a.y + 1.5, a.z + c * 0.6); if (s.k === 'launcher') { hd.set(f.x, f.y + 0.9, f.z).sub(hv).normalize(); g.arsenal?.mate('launcher', hv, hd); a.w.recoil?.(); } else if (s.k === 'grenade') { if (s.gun) a.w.recoil?.(); else a.w.punch?.(); combat.toss(hv, f); } else { a.w.punch?.(); g.arsenal?.mate('molotov', hv, hd.set(f.x, f.y, f.z)); }
-        audio?.shot?.(s.k === 'launcher' ? 'shotgun' : 'pistol', Math.hypot(me.x - a.x, me.z - a.z)); m.special = S.rest * (0.85 + random() * 0.4); m.used = (m.used || 0) + 1; talk(m, 'special');
+      s.done = true; const S = T.special[s.k]; if (W.live(f) && (s.big ? blastOk(m, f) : safeAt(f.x, f.z, S.clear) && !friendInLine(m, f, 1.3))) {
+        const si = Math.sin(a.h), c = Math.cos(a.h); hv.set(a.x + si * 0.6, a.y + 1.5, a.z + c * 0.6); if (s.k === 'launcher') { hd.set(f.x, f.y + (f.mark ? 1.15 : 0.9), f.z).sub(hv).normalize(); g.arsenal?.mate('launcher', hv, hd, f.mark ? f : null); a.w.recoil?.(); } else if (s.k === 'grenade') { if (s.gun) a.w.recoil?.(); else a.w.punch?.(); combat.toss(hv, f); } else { a.w.punch?.(); g.arsenal?.mate('molotov', hv, hd.set(f.x, f.y, f.z)); }
+        audio?.shot?.(s.k === 'launcher' ? 'shotgun' : 'pistol', Math.hypot(me.x - a.x, me.z - a.z)); if (s.big) sent(m, f); else { m.special = S.rest * (0.85 + random() * 0.4); m.used = (m.used || 0) + 1; } talk(m, 'special');
       } else m.special = 2;
     }
-    if (s.t > ready + 0.7) { m.act = null; wield(m, m.fit.main); }
+    if (s.t > ready + 0.45) { m.act = null; wield(m, m.fit.main); }
   }
 
   /* ---------- bodies */
@@ -132,7 +139,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     const a = combat.spawnActor({ kind: 'crew', outfit: m.id, who: m.look, x, z, hp: T.hp, weapon: m.weapon }); if (!a) return null; a.fly = null; m.hop = null; m.roof = false; m.act = null; m.air = 0; a.w.under = undefined;
     m.a = a; m.gen = a.gen; a.hp = m.hp = Math.max(40, m.hp); a.mate = m; a.w.hold?.('none'); a.w.sit?.(0); m.drawn = false; m.h = a.h; m.foe = null; m.cover = false; m.lx = x; m.lz = z; m.stuckT = 0; if (a.w.kit) a.w.poser = pose(m); dress(m); return a;
   }
-  function drop(m) { if (m.a) { m.a.w.sit?.(0); m.a.own = false; if (m.a.gen === m.gen) combat.release(m.a); m.a = null; } }
+  function drop(m) { if (m.aid) { m.aid.helper = null; m.aid = null; } if (m.a) { m.a.w.sit?.(0); m.a.own = false; if (m.a.gen === m.gen) combat.release(m.a); m.a = null; } }
   const up = (m) => m.a && m.a.active && m.a.alive;
   function draw(m, on) { if (m.drawn === on || !m.a) return; m.drawn = on; m.a.w.hold?.(on ? m.weapon : 'none'); if (on) tube(m); arm(m); if (!on) { m.low = 0; m.a.w.crouch?.(0); } if (!on) m.a.w.aim?.(false, 0); }
 
@@ -157,29 +164,37 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     jobs.store?.(); return n;
   }
   function dismiss(id) {
-    let n = 0; for (const m of list) { if (!m.on || (id && m.id !== id)) continue; n++; m.on = false; if (up(m) && m.state !== 'ride' && m.state !== 'home') { talk(m, 'bye', { force: n === 1 }); m.state = 'leaving'; m.leaveT = 9; draw(m, false); } else if (m.state !== 'home') { drop(m); m.state = 'off'; } }
+    let n = 0; for (const m of list) { if (!m.on || (id && m.id !== id)) continue; n++; m.on = false; if (up(m) && m.state !== 'ride' && m.state !== 'own' && m.state !== 'home') { talk(m, 'bye', { force: n === 1 }); m.state = 'leaving'; m.leaveT = 9; draw(m, false); } else if (m.state !== 'home') { drop(m); m.state = 'off'; } }
     if (n) say(id ? `${list.find((m) => m.id === id).first} is heading home.` : 'The crew is heading home.'); jobs.store?.(); return n;
   }
-  const NAMES = { follow: 'Follow me', hold: 'Hold here', attack: 'Attack' };
+  const NAMES = { follow: 'Follow me', attack: 'Attack my target', hold: 'Defend here', ride: 'Bring a vehicle' }, WHAT = { tank: 'the tank', air: 'the helicopter', boat: 'the boat', car: 'that car' };
   function setOrder(o) {
-    if (!NAMES[o]) return; order = o; const L = list.filter((m) => m.on && up(m)); for (const m of L) { m.hx = m.a.x; m.hz = m.a.z; m.foeT = 0; m.coverT = 0; }
-    const s = L[Math.floor(random() * L.length)]; if (s) { const none = o === 'attack' && !L.some((m) => findFoe(m, T.attackReach)); s.hush = 0; bubbleT = 0; talk(s, none ? 'none' : o); }
-    say(`Crew: ${NAMES[o].toLowerCase()}.`); jobs.store?.();
+    if (!NAMES[o]) return; if (o === 'ride') return bring();
+    const target = o === 'attack' ? W.point() : null; if (o !== 'attack') W.given = null; order = o; const L = list.filter((m) => m.on && up(m)); for (const m of L) { m.hx = m.a.x; m.hz = m.a.z; m.foeT = 0; m.coverT = 0; }
+    const s = L[Math.floor(random() * L.length)]; if (s) { const none = o === 'attack' && !target && !L.some((m) => findFoe(m, T.attackReach)); s.hush = 0; bubbleT = 0; talk(s, none ? 'none' : o); }
+    say(target ? `Crew: take out ${target.mark ? WHAT[target.kind] : 'that one'}.` : `Crew: ${o === 'attack' ? 'attack' : NAMES[o].toLowerCase()}.`); jobs.store?.();
   }
-  function tap() { if (!list.some((m) => m.on)) { if (me.inside && me.inside.kind !== 'safehouse') return say('Step outside first.'); return call(); } const k = ['follow', 'hold', 'attack']; setOrder(k[(k.indexOf(order) + 1) % 3]); }
+  function tap() { if (!list.some((m) => m.on)) { if (me.inside && me.inside.kind !== 'safehouse') return say('Step outside first.'); return call(); } openBar(); }
+  function bring() {      // the nearest one fetches it; the others stay with you
+    if (me.inside) return say('Step outside first.'); if (me.mode !== 'foot' || me.flying) return say('Stand somewhere first, then ask for a vehicle.'); const L = list.filter((m) => m.on && up(m) && m.state === 'with' && !m.a.w.down && !m.hop); if (!L.length) return say('Nobody is free to fetch one.');
+    const m = L.sort((p, q) => (p === savior) - (q === savior) || q.i - p.i)[0]; if (!W.start(me.wet ? 'boat' : 'car', true)) return say('No way to get one here.'); m.hush = 0; bubbleT = 0; bubble(m, 'Give me a moment.', m.first); m.fetch = 1.4; say(`${m.first} is fetching ${me.wet ? 'a boat' : 'a car'}.`, 'good');
+  }
+  /* ---------- four orders in a row under the top buttons: tap one, or step through them with B */
+  const bar = document.createElement('div'), KEYS = Object.keys(NAMES); let barT = 0, at = 0, pickT = 0; bar.id = 'crewBar'; bar.hidden = true; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Orders for the crew');
+  { const css = document.createElement('style'); css.textContent = `#crewBar{position:fixed;z-index:6;right:calc(var(--sr) + 228px);top:calc(var(--st) + 56px);display:grid;grid-template-columns:repeat(2,minmax(128px,auto));gap:8px}#crewBar[hidden]{display:none}#crewBar button{min-height:48px;padding:0 16px;border-radius:999px;background:rgba(20,23,27,.86);color:#f3ece0;font-size:14px;font-weight:600;border:2px solid transparent;touch-action:manipulation}#crewBar button.now{color:#ffb27a}#crewBar button.at{border-color:#ffb27a}@media (orientation:portrait){#crewBar{right:var(--sr);top:calc(var(--st) + 184px)}}.menu #crewBar{display:none}`; document.head.append(css); }
+  for (const k of KEYS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = NAMES[k]; b.dataset.order = k; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); }); b.addEventListener('click', () => { closeBar(); setOrder(k); }); bar.append(b); } document.body.append(bar);
+  function openBar() { const thumb = g.mobile && !document.body.hasAttribute('data-pad'); if (barT > 0) { if (thumb) return closeBar(); at = (at + 1) % KEYS.length; pickT = T.choose; } else { at = thumb ? -1 : KEYS.indexOf(order); if (!thumb) { at = (at + 1) % KEYS.length; pickT = T.choose; } bar.hidden = false; } barT = T.bar; [...bar.children].forEach((b, i) => { b.classList.toggle('now', KEYS[i] === order); b.classList.toggle('at', i === at); }); audio?.click?.(); }
+  function closeBar() { barT = pickT = 0; bar.hidden = true; }
+  function tendBar(dt) { if (barT <= 0) return; if (pickT > 0 && (pickT -= dt) <= 0) { const k = KEYS[at]; closeBar(); setOrder(k); return; } if ((barT -= dt) <= 0) closeBar(); }
   function press() { pressT = 0; longDone = false; } function release() { if (pressT >= 0 && !longDone) tap(); pressT = -1; } function cancel() { pressT = -1; }
 
   /* ---------- who to shoot at */
   const hostile = (a) => a.active && a.alive && !a.w.down && a.kind !== 'crew' && (a.kind === 'enemy' ? !a.passive : a.kind === 'police' ? police.level >= 2 : !a.calm);
-  function findFoe(m, reach) {
-    let best = null, bs = 1e9; const a = m.a; if (!a) return null;
-    for (const o of combat.actors) { if (!hostile(o)) continue; const d = Math.hypot(o.x - a.x, o.z - a.z), dm = Math.hypot(o.x - me.x, o.z - me.z); if (Math.min(d, dm) > reach) continue; const s = d + (o === m.foe ? -4 : 0) + (o.tgt === a ? -5 : 0) + (list.some((q) => q !== m && q.foe === o) ? 5 : 0); if (s < bs) { bs = s; best = o; } }
-    return best;
-  }
+  function findFoe(m, reach) { return m.a ? W.pick(m, reach) : null; }
   // the other side picks: you, or one of yours when that one is nearer or is the one shooting at them
   combat.aimFor = (a) => {
     a.tgtT = (a.tgtT ?? 0) - 1 / 60; if (a.tgtT <= 0 || (a.tgt && !a.tgt.alive)) {
-      a.tgtT = 0.5 + random() * 0.6; a.tgt = null; let bd = Math.hypot(me.x - a.x, me.z - a.z) * (me.mode === 'foot' ? 0.85 : 1.2);
+      a.tgtT = 0.5 + random() * 0.6; a.tgt = null; let bd = Math.hypot(me.x - a.x, me.z - a.z) * (me.mode === 'foot' ? 0.7 : 1.2);
       for (const m of list) { const o = m.a; if (!m.on || !up(m) || o.own || o.w.down) continue; const d = Math.hypot(o.x - a.x, o.z - a.z) * (a.foe === o ? 0.55 : 1); if (d < bd && d < 40 && combat.sight(a.x, a.z, o.x, o.z)) { bd = d; a.tgt = o; } }
     }
     return a.tgt;
@@ -189,12 +204,15 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
 
   // a place with something solid beside it, a view of the target and room to breathe
   function findCover(m, f) {
-    let best = -1e9; const a = m.a, want = m.fit.special === 'sniper' ? 24 : m.weapon === 'shotgun' ? 7 : m.weapon === 'smg' ? 11 : 15, cx = order === 'hold' ? m.hx : order === 'attack' ? a.x : me.x, cz = order === 'hold' ? m.hz : order === 'attack' ? a.z : me.z, leash = order === 'hold' ? 5 : order === 'attack' ? 30 : 13;
+    let best = -1e9; const a = m.a, want = m.fit.special === 'sniper' ? 24 : m.weapon === 'shotgun' ? 7 : m.weapon === 'smg' ? 11 : 15, cx = order === 'hold' ? m.hx : order === 'attack' ? a.x : me.x, cz = order === 'hold' ? m.hz : order === 'attack' ? a.z : me.z, leash = order === 'hold' ? 5 : order === 'attack' ? 30 : 17;
     m.cx = a.x; m.cz = a.z; m.cover = false;
     for (let i = 0; i < 14; i++) {
       const t = random() * 6.283, r = i ? 1.5 + random() * 7 : 0, x = a.x + Math.sin(t) * r, z = a.z + Math.cos(t) * r; if (city.isWater(x, z) || Math.hypot(x - cx, z - cz) > leash || combat_(x, z, 0.4)) continue;
       const d = Math.hypot(f.x - x, f.z - z), near = combat_(x, z, 1.1) || nearCar(x, z); let s = (near ? 5 : 0) - Math.abs(d - want) * 0.5 - r * 0.25; if (!combat.sight(x, z, f.x, f.z)) s -= 7;
       for (const q of list) if (q !== m && up(q) && Math.hypot((q.cover ? q.cx : q.a.x) - x, (q.cover ? q.cz : q.a.z) - z) < 1.8) s -= 4; if (Math.hypot(x - me.x, z - me.z) < 1.4) s -= 5;
+      // one goes at them from the front, the others from the sides
+      if (order !== 'hold' && !f.mark) { const o = wrap(Math.atan2(x - f.x, z - f.z) - Math.atan2(me.x - f.x, me.z - f.z)), side = m.i === 1 ? 0 : m.i ? -1 : 1; s += side ? 3.5 * clamp(o * side, 0, 1) : -2 * Math.abs(o); }
+      const fx = x - me.x, fz = z - me.z, ah = fx * Math.sin(g.view()) + fz * Math.cos(g.view()); if (ah > 0 && Math.abs(fx * Math.cos(g.view()) - fz * Math.sin(g.view())) < 1.2) s -= 6;      // out of your line of fire
       if (s > best) { best = s; m.cx = x; m.cz = z; m.cover = near; }
     }
   }
@@ -232,6 +250,10 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     const a = m.a; for (const q of list) if (q.i > m.i && up(q) && !q.a.own) { const dx = q.a.x - a.x, dz = q.a.z - a.z, d = Math.hypot(dx, dz); if (d < 0.75) { const k = (0.75 - d) * 4 * dt, ux = d > 1e-3 ? dx / d : 1, uz = d > 1e-3 ? dz / d : 0; shift(a, -ux * k, -uz * k); shift(q.a, ux * k, uz * k); } }
     if (me.mode === 'foot') { const dx = a.x - me.x, dz = a.z - me.z, d = Math.hypot(dx, dz); if (d < 0.8) { const k = (0.8 - d) * 6 * dt, sx = Math.cos(me.h), sz = -Math.sin(me.h), side = dx * sx + dz * sz < 0 ? -1 : 1; shift(a, (d > 0.1 ? dx / d : 0) * k + sx * side * k, (d > 0.1 ? dz / d : 0) * k + sz * side * k); } }
   }
+  function clearLane(m, dt) {      // you are shooting: nobody stands in front of you
+    if (me.mode !== 'foot' || me.flying) return; const a = m.a, h = g.view(), s = Math.sin(h), c = Math.cos(h), dx = a.x - me.x, dz = a.z - me.z, on = dx * s + dz * c, off = dx * c - dz * s; if (Math.abs(off) > 1 || (on < 0 ? on < -5.5 || g.game.view !== 'third' : on < 0.2 || on > 22 || hotT <= 0)) return;      // in front of your gun, or between you and the camera
+    const k = (off < 0 ? -1 : 1) * dt * 3.2; shift(a, c * k, -s * k); if (Math.hypot(m.cx - a.x, m.cz - a.z) < 1.5) { m.cx = a.x; m.cz = a.z; }
+  }
   function shift(a, x, z) { const r = city.resolveCircle(a.x + x, a.z + z, 0.3); if (!city.isWater(r.x, r.z)) { a.x = r.x; a.z = r.z; } }
 
   /* ---------- the car: seats, and somebody at the wheel when seen from outside */
@@ -250,7 +272,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
   function board(m) { const n = SEATS[car.type] ?? 3, used = new Set(list.filter((q) => q.state === 'ride').map((q) => q.seat)); for (let i = 1; i <= n; i++) if (!used.has(i)) { m.seat = i; m.state = 'ride'; m.act = null; wield(m, m.fit.main); m.low = 0; m.a.w.crouch?.(0); arm(m); m.a.own = true; m.a.w.aim?.(false, 0); draw(m, false); audio?.door?.(true); return true; } return false; }
   function alight(m, n) {
     const h = car.state.h, side = m.seat === 1 || m.seat === 3 ? -1 : 1, z = m.seat > 1 ? -0.8 : 0.2, x = side * (1.75 + (side > 0 && me.mode === 'foot' ? 0.5 : 0)), s = Math.sin(h), c = Math.cos(h), r = city.resolveCircle(car.state.x + x * c + z * s, car.state.z - x * s + z * c, 0.35);
-    const a = m.a; a.own = false; a.w.sit?.(0); a.x = r.x; a.z = r.z; a.h = m.h = h; m.seat = -1; m.state = 'with'; arm(m); m.lx = a.x; m.lz = a.z; m.settled = false; if (city.isWater(a.x, a.z) && outOfView()) { a.x = spot.x; a.z = spot.z; }
+    const a = m.a; a.own = false; a.w.sit?.(0); a.x = r.x; a.z = r.z; a.h = m.h = h; m.seat = -1; m.state = 'with'; wield(m, m.fit.main); arm(m); m.lx = a.x; m.lz = a.z; m.settled = false; if (city.isWater(a.x, a.z) && outOfView()) { a.x = spot.x; a.z = spot.z; }
   }
 
   /* ---------- at home: everyone is about the house, called or not */
@@ -267,39 +289,73 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     m.homeT -= dt; if (m.homeT <= 0 && d < 4.5) { m.homeT = 14 + random() * 14; m.hush = 0; talk(m, 'home'); }
   }
 
+  /** fire, in bursts: a few rounds, a breath (behind cover), again */
+  function shoot(m, f, dt, clear, cover) { const a = m.a, c = a.cool; combat.duel(a, f, dt, clear); if (a.cool > c && ++m.shots >= T.burst) { m.shots = 0; a.cool += cover ? T.breath : T.breath * 0.4; } }
+  /** one of yours is down: go there, kneel, get them up */
+  function helping(m, dt) {
+    const q = m.aid, a = m.a; if (!q.a?.active || q.state !== 'down' || q.a.w.object3D.visible === false) { m.aid = null; m.busy = false; return; } const d = Math.hypot(q.a.x - a.x, q.a.z - a.z); if (d > 1.2) { m.aidT = 0; go(m, q.a.x, q.a.z, 6.8, dt); if (m.foe && m.clear) { draw(m, true); shoot(m, m.foe, dt, !friendInLine(m, m.foe), false); } else a.w.aim?.(false, 0); return; }
+    a.w.aim?.(false, 0); a.h = Math.atan2(q.a.x - a.x, q.a.z - a.z); m.low += (1 - m.low) * (1 - Math.exp(-dt * 8)); a.w.crouch?.(m.low); m.busy = true; if ((m.aidT += dt) > T.aidTime) { m.aid = q.helper = null; m.busy = false; m.revived = (m.revived || 0) + 1; rise(q); }
+  }
+  function rise(m) { const a = m.a; a.alive = true; a.hp = m.hp = 90; a.deadT = 0; a.w.rise?.(); m.state = 'with'; m.on = true; m.hush = 0; bubbleT = 0; talk(m, 'up'); m.foe = null; m.drawn = true; m.lx = a.x; m.lz = a.z; }
+  function sendHelp(m) { if (m.helper) { const q = m.helper; if (q.aid === m && up(q) && !q.a.w.down && q.on) return; if (q.aid === m) q.aid = null; m.helper = null; } let b = null, bd = T.aid; for (const q of list) { if (q === m || q.aid || q === savior || !q.on || q.state !== 'with' || !up(q) || q.a.w.down || q.hop || q.act || q.roof) continue; const d = Math.hypot(q.a.x - m.a.x, q.a.z - m.a.z); if (d < bd) { bd = d; b = q; } } if (b) { b.aid = m; b.aidT = 0; m.helper = b; } }
+
+  /* ---------- in a vehicle: yours, or the one they bring */
+  function gunner(m, dt, heading, high) {      // picks, turns, fires; returns the way they face against the vehicle
+    const a = m.a; m.foeT -= dt; m.heavyT -= dt; if (m.foe && !W.live(m.foe)) { m.foe = null; m.foeT = 0; } if (m.foeT <= 0) { m.foeT = 0.3 + random() * 0.1; m.foe = W.pick(m, T.attackReach + 25, high); m.clear = !!m.foe && W.pick.clear; } const f = m.foe; let turn = 0;
+    if (f) { wield(m, 'rifle'); draw(m, true); hotT = 4; turn = clamp(wrap(Math.atan2(f.x - a.x, f.z - a.z) - heading), -1.25, 1.25); if (rocketFor(m, f)) { hv.set(a.x, a.y + 1.9, a.z); hd.set(f.x, f.y + 1.15, f.z).sub(hv).normalize(); hv.addScaledVector(hd, 2.4); g.arsenal?.mate('launcher', hv, hd, f); audio?.shot?.('shotgun', Math.hypot(me.x - a.x, me.z - a.z)); sent(m, f); a.lastShot = undefined; } } else { draw(m, false); a.w.aim?.(false, 0); }
+    m.turn = (m.turn || 0) + (turn - (m.turn || 0)) * Math.min(1, dt * 6); return f;
+  }
+  function own(m) {      // into their own vehicle, wherever it is now
+    if (!m.a || !m.a.active || m.a.gen !== m.gen) { if (!body(m, W.ride.x, W.ride.z)) return false; } const used = new Set(list.filter((q) => q.state === 'own').map((q) => q.seat)); m.seat = [0, 1, 2].find((n) => !used.has(n)); m.state = 'own'; m.act = m.hop = m.aid = null; m.roof = false; m.a.fly = null; m.a.w.under = undefined; m.low = 0; m.a.w.crouch?.(0); m.a.own = true; m.a.w.aim?.(false, 0); draw(m, false); m.foeT = random() * 0.2; return true;
+  }
+  function out(m, near = false) {      // and out of it again: beside the car, down a line from the helicopter, ashore from the boat
+    const a = m.a, k = W.ride.kind; a.own = false; a.w.sit?.(0); m.seat = -1; m.state = 'with'; wield(m, m.fit.main); m.settled = false; m.turn = 0; arm(m); const air = k === 'heli'; if (air) { a.fly = a.y; const p = landing(m) || foot(m); if (p) { hop(m, p[0], p.length > 2 ? p[1] : city.heightAt(p[0], p[1]), p[p.length - 1], true); return; } }
+    a.fly = null; const s = Math.sin(W.ride.h), c = Math.cos(W.ride.h), side = m.i % 2 ? 1.8 : -1.8, q = city.resolveCircle(a.x + c * side, a.z - s * side, 0.35); a.x = q.x; a.z = q.z; if ((k !== 'car' || near || city.isWater(a.x, a.z)) && outOfView()) { a.x = spot.x; a.z = spot.z; } a.y = city.heightAt(a.x, a.z); m.lx = a.x; m.lz = a.z;
+  }
+  function riding(m, dt) {
+    const Q = W.ride; if (!Q.kind || Q.phase === 'away') { out(m, true); return; } const d = Math.hypot(Q.x - me.x, Q.z - me.z), foot0 = me.mode === 'foot' && !me.flying;
+    if (Q.gift) { if (Q.there || d < 9 && Q.v < 2) { Q.done = true; out(m); return; } } else if (foot0 && (Q.kind === 'car' ? d < T.board && Q.v < 3 : Q.kind === 'heli' ? d < 48 && Q.v < 30 : !me.wet)) { out(m); return; }
+    else if (me.mode === 'car' && Q.kind === 'heli' && me.speed < 3 && d < 48) { out(m); return; }
+    const f = gunner(m, dt, Q.h, Q.kind === 'heli'); W.sit(m, m.seat, m.turn || 0, dt); if (f) combat.duel(m.a, f, dt, m.clear);
+  }
+
   /* ---------- one member, one frame */
   function mind(m, n, dt) {
     const a = m.a; if (!a || !a.active) { m.a = null; return; }
-    m.foeT -= dt; if (m.foeT <= 0) { m.foeT = 0.35 + random() * 0.15; const f = findFoe(m, order === 'attack' ? T.attackReach : T.reach); if (f && !m.foe) { m.coverT = 0; if (hotT <= 0) talk(m, 'fight'); } m.foe = f; if (f) m.clear = combat.sight(a.x, a.z, f.x, f.z); }
-    if (m.foe && !hostile(m.foe)) m.foe = null;
+    m.foeT -= dt; if (m.foe && !W.live(m.foe)) { m.foe = null; m.foeT = Math.min(m.foeT, 0.08); } if (m.foeT <= 0) { m.foeT = 0.25 + random() * 0.12; const f = findFoe(m, order === 'attack' ? T.attackReach + 15 : T.attackReach); if (f && !m.foe) { m.coverT = 0; if (hotT <= 0) talk(m, 'fight'); } m.foe = f; if (f) m.clear = W.pick.clear; }
     const f = m.foe; a.calm = (a.calm ?? 0) + dt; m.hp = a.hp; if (a.calm > T.regenWait && a.hp < T.hp) a.hp = Math.min(T.hp, a.hp + T.regen * dt);
-    const dm = Math.hypot(me.x - a.x, me.z - a.z), suited = !!g.suit?.on; m.special -= dt; m.hopT -= dt; if (suited !== !!m.boosted) boost(m);
+    const dm = Math.hypot(me.x - a.x, me.z - a.z), suited = !!g.suit?.on; m.special -= dt; m.heavyT -= dt; m.hopT -= dt; m.avoidT = (m.avoidT || 0) - dt; a.low = m.low; if (suited !== !!m.boosted) boost(m);
     if (m.act) { special(m, dt); hotT = 4; return; }
+    if (m.fetch > 0) { m.fetch -= dt; if (W.ride.gift && m.fetch <= 0) { own(m); return; } if (W.ride.gift) { go(m, W.ride.x, W.ride.z, 5.5, dt); return; } }
+    if (m.aid) return helping(m, dt);
     if (m.roof && f) m.clear = m.foeT > 0.3 ? lineTo(a.x, a.y, a.z, f) : m.clear;
     // left behind while you fly: jump after you, over the roofs if need be
     if (suited && order !== 'hold' && m.hopT <= 0 && (dm > T.hop.from || Math.abs((me.y || 0) - a.y) > 3 && !me.flying) && !(f && m.clear && dm < 30)) { const to = landing(m); if (to) { hop(m, ...to); return; } }
     if (m.roof) {      // up there: shoot, and come down when it is over, too close or getting hot
-      const d = f ? Math.hypot(f.x - a.x, f.z - a.z) : 0; if (f && m.fit.special === 'sniper') wield(m, 'sniper'); m.roofT = f && m.clear && a.hp > T.hp * 0.35 && dm < 60 ? 0 : (m.roofT || 0) + dt; if (f) { hotT = 4; draw(m, true); combat.duel(a, f, dt, m.clear); if (m.clear) a.h = Math.atan2(f.x - a.x, f.z - a.z); } else { a.w.aim?.(false, 0); }
+      const d = f ? Math.hypot(f.x - a.x, f.z - a.z) : 0; if (f && m.fit.special === 'sniper') wield(m, 'sniper'); m.roofT = f && m.clear && a.hp > T.hp * 0.35 && dm < 60 ? 0 : (m.roofT || 0) + dt; if (f) { hotT = 4; draw(m, true); if (rocketFor(m, f)) { begin(m, f, 'launcher'); return; } combat.duel(a, f, dt, m.clear); if (m.clear) a.h = Math.atan2(f.x - a.x, f.z - a.z); } else { a.w.aim?.(false, 0); }
       if (m.roofT > 1.6 && !(suited && dm < T.hop.from) && m.hopT <= 0) { const p = foot(m); if (p) { m.roofT = 0; m.perchT = 9; wield(m, m.fit.main); hop(m, p[0], city.heightAt(p[0], p[1]), p[1], !suited); } } return;
     }
-    if (f && order !== 'attack' && m.fit.special === 'sniper' && m.hopT <= 0 && (m.perchT = (m.perchT || 0) - dt) <= 0) { m.perchT = 2.5; const p = order === 'hold' ? null : perch(m, f); if (p) { draw(m, true); talk(m, 'roof'); hop(m, ...p, !suited); return; } }
-    if (f && chance(m, f)) { if (m.fit.special === 'sniper') { if (m.weapon !== 'sniper') { draw(m, true); wield(m, 'sniper'); m.special = 0.5; } } else { draw(m, true); begin(m, f); return; } }
+    if (f && !f.mark && order !== 'attack' && m.fit.special === 'sniper' && m.hopT <= 0 && (m.perchT = (m.perchT || 0) - dt) <= 0) { m.perchT = 2.5; const p = order === 'hold' ? null : perch(m, f); if (p) { draw(m, true); talk(m, 'roof'); hop(m, ...p, !suited); return; } }
+    if (f && rocketFor(m, f)) { draw(m, true); begin(m, f, 'launcher'); return; }
+    if (f && !(f.mark && f.kind !== 'car') && chance(m, f)) { if (m.fit.special === 'sniper') { if (m.weapon !== 'sniper') { draw(m, true); wield(m, 'sniper'); m.special = 0.5; } } else { draw(m, true); begin(m, f); return; } }
     if (m.weapon === 'sniper' && (!f || Math.hypot(f.x - a.x, f.z - a.z) < T.special.sniper.near - 3)) { wield(m, m.fit.main); m.special = T.special.sniper.rest; }
-    if (f && !(order === 'follow' && dm > 24)) {
+    if (f && m.weapon !== 'sniper') { const d = Math.hypot(f.x - a.x, f.z - a.z), short = m.fit.main === 'shotgun' ? 25 : m.fit.main === 'smg' ? 36 : 0; if (short) wield(m, d > short + (m.weapon === 'pistol' ? -2 : 1) ? 'pistol' : m.fit.main); }      // too far for this one: the pistol reaches further
+    if (f && !(order !== 'hold' && order !== 'attack' && dm > 24)) {
       hotT = 4; draw(m, true); m.settled = false; if (random() < dt * 0.12) talk(m, 'fight');
       m.coverT -= dt; if (m.coverT <= 0) { m.coverT = 2.2 + random() * 1.6; findCover(m, f); }
       const d = Math.hypot(f.x - a.x, f.z - a.z), dc = Math.hypot(m.cx - a.x, m.cz - a.z);
       if (order === 'attack' && (d > 22 || !m.clear)) go(m, f.x, f.z, 5, dt); else if (dc > 0.4) go(m, m.cx, m.cz, 4.4, dt); else if (!m.clear && order !== 'hold') go(m, f.x, f.z, 3, dt);
-      const line = friendInLine(m, f); if (line && a.speed < 0.1) { const s = m.i % 2 ? 1 : -1, t = Math.atan2(f.x - a.x, f.z - a.z) + s * 1.57; go(m, a.x + Math.sin(t) * 2, a.z + Math.cos(t) * 2, 2.6, dt); m.coverT = Math.min(m.coverT, 0.6); }      // somebody in the way: hold fire and step aside
-      combat.duel(a, f, dt, m.clear && !line); if (a.speed < 0.1 && m.clear) a.h = Math.atan2(f.x - a.x, f.z - a.z);
-      const duck = m.cover && dc < 0.6 && a.speed < 0.1 && a.cool > 0.35 ? 1 : 0; m.low += (duck - m.low) * (1 - Math.exp(-dt * 9)); a.w.crouch?.(m.low);      // behind something: up to shoot, down again
+      const line = friendInLine(m, f); m.blockT = line ? (m.blockT || 0) + dt : Math.max(0, (m.blockT || 0) - dt * 0.4); if (line === 1 && m.blockT > 1.2) { m.foeT = 0; m.avoid = f; m.avoidT = 2; } m.blind = m.clear ? 0 : (m.blind || 0) + dt; if ((line || m.blind > 1.1) && a.speed < 0.1) { const s = (m.i % 2 ? 1 : -1) * ((m.blockT + m.blind) % 2.6 > 1.3 ? -1 : 1), t = Math.atan2(f.x - a.x, f.z - a.z) + s * 1.57; go(m, a.x + Math.sin(t) * 2, a.z + Math.cos(t) * 2, 2.6, dt); m.coverT = Math.min(m.coverT, 0.6); }      // somebody in the way: hold fire and step aside
+      shoot(m, f, dt, m.clear && !line, m.cover && dc < 0.6); if (a.speed < 0.1 && m.clear) a.h = Math.atan2(f.x - a.x, f.z - a.z);
+      const duck = m.cover && dc < 0.6 && a.speed < 0.1 && a.cool > 0.45 ? 1 : 0; m.low += (duck - m.low) * (1 - Math.exp(-dt * 9)); a.w.crouch?.(m.low);      // behind something: up to shoot, down again
     } else {
       if (m.low > 0.01) { m.low *= Math.exp(-dt * 9); a.w.crouch?.(m.low); }
-      if (hotT <= 0) draw(m, false); a.aim = 0; a.w.aim?.(false, 0);
+      if (!f || !m.clear) { if (hotT <= 0) draw(m, false); a.aim = 0; a.w.aim?.(false, 0); }
       if (order === 'hold') { if (Math.hypot(m.hx - a.x, m.hz - a.z) > 0.8) go(m, m.hx, m.hz, 2.4, dt); }
       else follow(m, dt, n);
+      if (f && m.clear) { hotT = 4; draw(m, true); shoot(m, f, dt, !friendInLine(m, f), false); }      // catching up, and shooting on the way
     }
-    spread(m, dt);
+    spread(m, dt); clearLane(m, dt);
     // hopelessly behind: arrive from somewhere you are not looking
     if (order !== 'hold' || dm > 160) { m.stuckT += dt; if (Math.hypot(a.x - m.lx, a.z - m.lz) > 1 || dm < 7) { m.lx = a.x; m.lz = a.z; m.stuckT = 0; } if ((dm > (suited ? 130 : T.warp) || (m.stuckT > 4 && dm > 9)) && outOfView()) { a.x = m.lx = spot.x; a.z = m.lz = spot.z; m.stuckT = 0; m.seeT = 0; if (order === 'hold') order = 'follow'; if (suited) { a.y = city.heightAt(a.x, a.z) + 22; hop(m, a.x, a.y - 22, a.z); } } }
   }
@@ -325,8 +381,9 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
 
   function update(dt, ctx, camera) {
     if (!(dt > 0)) return; dt = Math.min(dt, 0.1); time += dt; bubbleT = Math.max(0, bubbleT); hotT -= dt;
+    police.backup = list.reduce((n, m) => n + (m.on && m.state !== 'home'), 0);
     if (pressT >= 0 && !longDone && (pressT += dt) > T.hold) { longDone = true; if (list.some((m) => m.on)) dismiss(); }
-    const jump = Math.hypot(ctx.x - me.px, ctx.z - me.pz); me.x = ctx.x; me.z = ctx.z; me.mode = ctx.mode; me.inside = g.places.inside; me.y = g.player.state.y; me.flying = !!g.flying(); if (!ctx.dead) savior = null;
+    const jump = Math.hypot(ctx.x - me.px, ctx.z - me.pz); me.x = ctx.x; me.z = ctx.z; me.mode = ctx.mode; me.inside = g.places.inside; me.y = g.player.state.y; me.flying = !!g.flying(); if (ctx.mode === 'craft' && g.craft?.active) me.y = g.craft.active.state.y; me.high = me.y - city.heightAt(ctx.x, ctx.z); me.wet = city.isWater(ctx.x, ctx.z); me.hot = hotT > 0; if (!ctx.dead) savior = null;
     const vx = (ctx.x - me.px) / dt, vz = (ctx.z - me.pz) / dt; if (jump < 3) { const k = Math.min(1, dt * 7); me.vx += (vx - me.vx) * k; me.vz += (vz - me.vz) * k; } else me.vx = me.vz = 0; me.px = ctx.x; me.pz = ctx.z; me.speed = Math.hypot(me.vx, me.vz); if (me.speed > 0.7) me.h += wrap(Math.atan2(me.vx, me.vz) - me.h) * Math.min(1, dt * 4);
     if (jump > 20) trail.length = 0; const last = trail[trail.length - 1]; if (me.mode === 'foot' && !me.inside && (!last || Math.hypot(last.x - me.x, last.z - me.z) > 1.2)) { trail.push({ x: me.x, z: me.z }); if (trail.length > 70) trail.shift(); }
     for (const m of list) { m.hush -= dt; if (m.backT > 0 && (m.backT -= dt) <= 0) { m.backT = 0; say(`${m.first} is out of the clinic. "${m.lines.back[0]}"`, 'good'); } }
@@ -338,25 +395,30 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
       return;
     }
     if (atHome) homeOut();
+    W.update(dt); tendBar(dt); const Q = W.ride;
 
     const inCar = me.mode === 'car', craft = me.mode === 'craft', high = !inCar && !craft && !g.suit?.on && g.player.state.y - city.heightAt(me.x, me.z) > 4;
     if (inCar && me.was !== 'car') { let left = SEATS[car.type] ?? 3, told = false; for (const m of list) if (m.on && up(m) && (m.state === 'with' || m.state === 'coming')) { if (Math.hypot(m.a.x - me.x, m.a.z - me.z) < T.board && order !== 'hold' && left-- > 0) { m.state = 'board'; m.boardT = 0; } else if (left <= 0 && !told && order !== 'hold') { told = true; talk(m, 'full', { force: true }); } } }
     if (!inCar && me.was === 'car') { let n = 0; for (const m of list) if (m.state === 'ride') alight(m, n++); else if (m.state === 'board') m.state = 'with'; }
     me.was = me.mode; driver(inCar && !car.bike && g.game.view === 'third' && !ctx.dead && Math.abs(camera.position.x - car.state.x) < 40);
 
+    // somebody has no seat, or you are off the ground: they bring their own
+    const seated = SEATS[car.type] ?? 3, short = list.some((m) => m.on && m.state !== 'ride' && m.state !== 'down' && m.state !== 'leaving' && m.backT <= 0) && (seated < list.filter((m) => m.on).length || me.speed > 5), call0 = order !== 'hold' && !ctx.dead ? W.wants(dt, short) : ''; if (call0 && !(Q.gift && Q.phase === 'on' && call0 === 'car') && (Q.kind !== call0 || Q.phase === 'away')) W.start(call0);
+    if (Q.kind && Q.phase === 'on' && !list.some((m) => m.state === 'own') && (Q.done || !call0 && W.clock > (Q.idle ||= W.clock + 3))) { if (Q.done) { say(Q.kind === 'boat' ? 'Your boat is here.' : 'Your ride is here.', 'good'); Q.done = false; } Q.idle = 0; W.stop(); } else if (list.some((m) => m.state === 'own')) Q.idle = 0;
     let n = 0;
     for (const m of list) {
       if (m.state === 'leaving') { const a = m.a; if (!up(m) || (m.leaveT -= dt) <= 0 || Math.hypot(a.x - me.x, a.z - me.z) > 40) { drop(m); m.state = 'off'; continue; } a.w.aim?.(false, 0); const t = Math.atan2(a.x - me.x, a.z - me.z); go(m, a.x + Math.sin(t) * 5, a.z + Math.cos(t) * 5, 3.4, dt); smoothTurn(m, dt); continue; }
       if (m.state === 'down') {
-        const a = m.a; if (!a?.active) { hospital(m); continue; } m.downT -= dt; const near = !inCar && !craft && Math.hypot(a.x - me.x, a.z - me.z) < T.reviveReach; m.helpT = near ? m.helpT + dt : Math.max(0, m.helpT - dt * 2);
-        if (m.helpT > T.reviveTime) { a.alive = true; a.hp = m.hp = 70; a.deadT = 0; a.w.rise?.(); m.state = 'with'; m.on = true; m.hush = 0; bubbleT = 0; talk(m, 'up'); m.foe = null; m.drawn = true; m.lx = a.x; m.lz = a.z; }
+        const a = m.a; if (!a?.active) { hospital(m); continue; } m.downT -= dt; sendHelp(m); const near = !inCar && !craft && Math.hypot(a.x - me.x, a.z - me.z) < T.reviveReach; m.helpT = near ? m.helpT + dt : Math.max(0, m.helpT - dt * 2);
+        if (m.helpT > T.reviveTime) { if (m.helper) m.helper.aid = m.helper = null; rise(m); }
         else if (m.downT <= 0 || Math.hypot(a.x - me.x, a.z - me.z) > 120) hospital(m); continue;
       }
       if (!m.on) continue; n++;
+      if (m.state === 'own') { if (m.a?.active) riding(m, dt); else m.state = 'coming'; continue; }
+      if (Q.phase === 'on' && Q.kind && !Q.gift && m.state !== 'ride' && (call0 === Q.kind || craft) && !(m.a?.w.down)) { const a = m.a, away = !a?.active || Math.hypot(a.x - me.x, a.z - me.z) > 20 || Math.hypot(Q.x - a.x, Q.z - a.z) < (Q.kind === 'car' ? 4 : 14) || craft; if (away && own(m)) { riding(m, dt); continue; } if (Q.kind === 'car' && a && up(m) && m.state === 'with' && !m.hop && !m.roof && !a.w.down && Math.hypot(Q.x - a.x, Q.z - a.z) < 60) { a.w.aim?.(false, 0); go(m, Q.x, Q.z, 6.5, dt); smoothTurn(m, dt); continue; } }
       if (craft || high && !up(m)) { if (m.a && m.state !== 'down') { drop(m); } m.state = 'coming'; m.wait = 1.2 + n * 0.6; continue; }
       if (m.state === 'ride') { if (!inCar) { alight(m, n); continue; } const a = m.a; if (!a?.active) { m.state = 'coming'; m.wait = 2; continue; }
-        m.foeT -= dt; if (m.foeT <= 0) { m.foeT = 0.4; a.x = car.state.x; a.z = car.state.z; m.foe = findFoe(m, T.reach); m.clear = m.foe && combat.sight(a.x, a.z, m.foe.x, m.foe.z); } const f = m.foe && hostile(m.foe) ? m.foe : null; let turn = 0;
-        if (f) { draw(m, true); turn = clamp(wrap(Math.atan2(f.x - a.x, f.z - a.z) - car.state.h), -0.8, 0.8); } else { draw(m, false); a.w.aim?.(false, 0); } m.turn = (m.turn || 0) + (turn - (m.turn || 0)) * Math.min(1, dt * 6);
+        const f = gunner(m, dt, car.state.h, false);
         a.w.object3D.visible = true; place(a.w, m.seat, m.turn, dt); a.x = a.w.object3D.position.x; a.z = a.w.object3D.position.z; a.y = seatY() - 0.35; if (f) combat.duel(a, f, dt, m.clear); continue; }
       if (!m.a || !m.a.active) {      // on the way: they turn up a moment later, from out of sight
         m.state = 'coming'; m.wait = (m.wait ?? 0) - dt; if (m.wait > 0) continue; if (inCar && me.speed > 3) continue;
@@ -385,6 +447,6 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     if (!o || typeof o !== 'object') return; if (NAMES[o.order]) order = o.order === 'hold' ? 'follow' : o.order;
     for (const m of list) { const f = o.fits?.[m.id]; if (f) { if (OUTFITS[f.outfit]) m.fit.outfit = f.outfit; if (MAINS.includes(f.main)) m.fit.main = f.main; if (SPECIALS.includes(f.special)) m.fit.special = f.special; m.weapon = m.fit.main; } const b = o.away?.[m.id]; m.backT = Number.isFinite(b) ? clamp(b, 0, T.away) : 0; if (Array.isArray(o.on) && o.on.includes(m.id) && !m.backT) { m.on = m.geared = true; m.state = 'coming'; m.wait = 1.5 + m.i * 0.6; } }
   });
-  return { list, equip, saving, outfits: OUTFITS, mains: MAINS, specials: SPECIALS, /** memory the outfits take */ get bytes() { return list.reduce((t, m) => t + (m.size || 0) + (m.extra || 0), 0); }, hop, perch, call, dismiss, setOrder, tap, press, release, cancel, update, bubble, bubbleHide() { bubbleT = 0; el.style.opacity = 0; }, get order() { return order; }, get count() { return list.filter((m) => m.on).length; }, orders: NAMES, get text() { return bubbleFor ? el.textContent : ''; },
-    status: (m) => (m.backT > 0 ? `At the clinic, ${Math.ceil(m.backT)} s` : m.state === 'down' ? 'Down. Go and help.' : !m.on ? 'At home' : m.state === 'ride' ? 'In the car' : m.state === 'coming' ? 'On the way' : `With you, ${Math.round(clamp((m.a?.hp ?? m.hp) / T.hp, 0, 1) * 100)}%`) };
+  return { list, equip, saving, outfits: OUTFITS, mains: MAINS, specials: SPECIALS, /** memory the outfits take */ get bytes() { return list.reduce((t, m) => t + (m.size || 0) + (m.extra || 0), 0); }, hop, perch, war: W, call, dismiss, setOrder, tap, press, release, cancel, update, bubble, bubbleHide() { bubbleT = 0; el.style.opacity = 0; }, get order() { return order; }, get count() { return list.filter((m) => m.on).length; }, orders: NAMES, get text() { return bubbleFor ? el.textContent : ''; },
+    status: (m) => (m.backT > 0 ? `At the clinic, ${Math.ceil(m.backT)} s` : m.state === 'down' ? 'Down. Go and help.' : !m.on ? 'At home' : m.state === 'ride' ? 'In the car' : m.state === 'own' ? { car: 'In their own car', heli: 'In their helicopter', boat: 'In their boat' }[W.ride.kind] || 'With you' : m.state === 'coming' ? 'On the way' : `With you, ${Math.round(clamp((m.a?.hp ?? m.hp) / T.hp, 0, 1) * 100)}%`) };
 }

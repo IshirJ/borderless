@@ -123,13 +123,13 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   function flat(g, ax, az, bx, bz, w, y, col, y2 = y) { const L = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / L * w / 2, nz = -(bx - ax) / L * w / 2, k = g.p.length / 3; g.p.push(ax + nx, y, az + nz, bx + nx, y2, bz + nz, bx - nx, y2, bz - nz, ax - nx, y, az - nz); for (let i = 0; i < 4; i++) { g.n.push(0, 1, 0); g.c.push(...col); } g.i.push(k, k + 2, k + 1, k, k + 3, k + 2); }
 
   const colour = new THREE.Color(), rgb = (h) => { colour.set(h); return [colour.r, colour.g, colour.b]; };
-  const TONES = { nyc: ['#8d4f3c', '#a5735a', '#b79a7c', '#c9b799', '#8a7a6a', '#6f4436', '#b0a79a', '#d2c6b0'], miami: ['#efe6d8', '#f1d9c6', '#d9e4e0', '#f3e7c4', '#e7c7bb', '#cfdbe2', '#f5f1ea', '#dcd3c4'], la: ['#cbb79a', '#d9c9ac', '#b79f86', '#e2d7c3', '#a98a72', '#c4bcb0', '#e8dcc6', '#9c6b54'] };
+  const TONES = { nyc: ['#8d4f3c', '#a5735a', '#b79a7c', '#c9b799', '#8a7a6a', '#6f4436', '#b0a79a', '#d2c6b0'], miami: ['#efe6d8', '#f1d9c6', '#d9e4e0', '#f3e7c4', '#e7c7bb', '#cfdbe2', '#f5f1ea', '#dcd3c4'], la: ['#cbb79a', '#d9c9ac', '#b79f86', '#e2d7c3', '#a98a72', '#c4bcb0', '#e8dcc6', '#9c6b54'] }; TONES.midtown = TONES.nyc;
   function styleOf(id, b, i) {
     const [, H, , tint, mat, year, use] = b, h = H / 10, r = hash(i, 3), A = CITIES[id], tone = (A.tones || TONES[id])[Math.floor(hash(i, 9) * 8)]; let st, layer = 1, fh = 3.6;
     if (use === 3) st = 4; else if (mat === 1) st = 0; else if (mat === 2) { st = 1; layer = 6; } else if (mat === 3) { st = 1; layer = 5; }
     else if (A.tones) { if (h > 45) st = r < A.tall ? 0 : r < A.tall + A.deck || use === 1 ? 3 : 2; else if (h > 24) st = r < A.deck ? 3 : r < .6 ? 1 : r < .85 ? 2 : 0; else st = 1; if (st === 1) { const q = hash(i, 13); layer = q < A.brick ? 6 : q < A.brick + A.stone ? 5 : q < .85 ? 1 : 7; } }
     else if (h > 70) { if (year && year < 1948) { st = 1; layer = 5; } else st = id === 'miami' && use === 1 ? 3 : r < .62 ? 0 : 2; }
-    else if (id === 'miami') st = r < .5 ? 3 : r < .75 ? 1 : 2; else if (h < 32) { st = 1; layer = id === 'nyc' ? (r < .7 ? 6 : 7) : r < .35 ? 6 : r < .7 ? 1 : 7; } else st = r < .6 ? 1 : r < .8 ? 2 : 0;
+    else if (id === 'miami') st = r < .5 ? 3 : r < .75 ? 1 : 2; else if (h < 32) { st = 1; layer = id === 'nyc' || id === 'midtown' ? (r < .7 ? 6 : 7) : r < .35 ? 6 : r < .7 ? 1 : 7; } else st = r < .6 ? 1 : r < .8 ? 2 : 0;
     if (!A.tones && st === 1 && layer === 1 && r > .55) layer = 5; if (st === 0) fh = 4; if (st === 3) fh = 3.2;
     let c = rgb(tint || (layer === 6 && st === 1 ? ['#8d4a38', '#7c4334', '#9a5a43', '#a8705a'][Math.floor(r * 40) % 4] : tone)); const l = Math.max(...c); if (l > .7) c = c.map((v) => v * .7 / l); if (l < .06) c = c.map((v) => v + .06);
     return [c, [st, r, fh, layer]];
@@ -143,7 +143,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   }
   const AWN = ['#7b1f1c', '#1d4a3a', '#22385c', '#6d5a2c', '#2c2c2e', '#7a3f1b'].map((h) => new THREE.Color(h)).map((c) => [c.r, c.g, c.b]), IRON = [.045, .048, .05];
   async function furnish(C, D, chunk, order, done) {
-    C.doorSites = []; const nyc = C.id === 'nyc';
+    C.doorSites = []; const nyc = C.id === 'nyc' || C.id === 'midtown';
     for (const i of order) { const b = C.blds[i]; num = b.g.id; if (b.lo > 1 || b.h < 7 || C.hidden.has(i)) { await done(i); continue; } const P = b.P, st = D.buildings[i][4];
       for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length], L = Math.hypot(q.x - p.x, q.y - p.y); if (L < 6) continue; const tx = (q.x - p.x) / L, tz = (q.y - p.y) / L, nx = tz, nz = -tx, mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2, ox = mx + nx * 3, oz = mz + nz * 3, rd = road(C, ox, oz); if (rd < .2 || rd > 9 || sea(C, ox, oz) < 1) continue; const h = Math.atan2(nx, nz), g = chunk(mx, mz).near, r = hash(i, k + 60);
         if (b.h > 9 && L > 8) C.doorSites.push({ x: mx, z: mz, nx, nz, tx, tz, h, L, b, rd });
@@ -153,6 +153,12 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
         if (nyc && b.h > 11 && b.h < 34 && r < .3 && L < 40) { const fh = 3.6, o = (hash(i, k + 5) - .5) * (L - 5), cx = mx + tx * o + nx * .62, cz = mz + tz * o + nz * .62; for (let y = 4.6 + fh, f = 0; y < b.h - 2; y += fh, f++) { bit(g, cx, y, cz, 3.6, .06, 1.1, h, IRON); for (const hh of [.5, 1]) bit(g, cx + nx * .53, y + hh, cz + nz * .53, 3.6, .035, .035, h, IRON); for (const e of [-1.78, 1.78]) { bit(g, cx + tx * e, y + .5, cz + tz * e, .035, .035, 1.1, h, IRON); bit(g, cx + tx * e, y + 1, cz + tz * e, .035, .035, 1.1, h, IRON); bit(g, cx + tx * e + nx * .53, y, cz + tz * e + nz * .53, .045, 1.04, .045, h, IRON); } for (let s = 0; s < 6; s++) { const u = (s + .5) / 6, e = (f % 2 ? 1 : -1) * (1.5 - u * 2.6); bit(g, cx + tx * e + nx * .12, y - fh + u * fh, cz + tz * e + nz * .12, .34, .035, .5, h, IRON); } } }
         if (st !== 1 && b.h > 14 && r > .3) for (let y = 8, f = 0; y < Math.min(b.h - 3, 40); y += 3.6, f++) for (let e = 0; e < L / 9; e++) if (hash(i + e * 7, f + k) > .72) { const o = (hash(i + e, f) - .5) * (L - 2); bit(g, mx + tx * o + nx * .22, y, mz + tz * o + nz * .22, .62, .42, .5, h, [.42, .42, .40]); }      // window air conditioners
       } num = 0; await done(i); }
+  }
+  /** every wall that stands on a street: where doors can be */
+  async function wallsOf(C) {
+    const out = []; for (let i = 0; i < C.blds.length; i++) { if (i % 150 === 149) await rest(); const b = C.blds[i]; if (b.lo > 1 || b.h < 4 || C.hidden.has(i)) continue; const P = b.P;
+      for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length], L = Math.hypot(q.x - p.x, q.y - p.y); if (L < 3.4) continue; const tx = (q.x - p.x) / L, tz = (q.y - p.y) / L, nx = tz, nz = -tx, x = (p.x + q.x) / 2, z = (p.y + q.y) / 2, rd = road(C, x + nx * 3, z + nz * 3); if (rd < .2 || rd > 12 || sea(C, x + nx * 3, z + nz * 3) < 1) continue; out.push({ x, z, nx, nz, tx, tz, h: Math.atan2(nx, nz), L, b, rd }); } }
+    return out;
   }
   const chunk0 = (C) => C.chunkOf;
   function street(C, chunk) {
@@ -201,7 +207,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
     C.groups = houses(D.buildings, wx, wz, C); if (famous) C.blds.forEach((b, i) => { for (const [x, z, R, top] of famous.clear) if (Math.hypot(b.cx - x, b.cz - z) < R) { hidden.add(i); if (top && b.h > top) { if (b.lo >= top) b.lo = b.h = top; else b.h = top; } } });
     for (const i of order) {
       const b = D.buildings[i], P = []; for (let k = 0; k < b[0].length; k += 2) P.push(new THREE.Vector2(wx(b[0][k]), wz(b[0][k + 1]))); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, cx = 0, cz = 0; for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.y); z1 = Math.max(z1, p.y); cx += p.x / P.length; cz += p.y / P.length; }
-      const h = b[1] / 10, lo = b[2] / 10, B = C.blds[i], [col, st] = styleOf(id, b, i), cell = chunk(cx, cz), g = cell.wall, H = h - lo, span = Math.min(x1 - x0, z1 - z0); num = B.g.id; B.col = colour.setRGB(...col).getHex(); B.st = st;
+      const h = b[1] / 10, lo = b[2] / 10, B = C.blds[i], [col, st] = styleOf(id, b, i), cell = chunk(cx, cz), g = cell.wall, H = h - lo, span = Math.min(x1 - x0, z1 - z0); num = B.g.id; B.col = colour.setRGB(...col).getHex(); B.st = st; B.use = b[6] || 0; B.i = i;
       for (let a = Math.floor(x0 / CELL); a <= Math.floor(x1 / CELL); a++) for (let c = Math.floor(z0 / CELL); c <= Math.floor(z1 / CELL); c++) { const k = a * 65536 + c; let l = C.grid.get(k); if (!l) C.grid.set(k, l = []); l.push(B); }
       if (hidden.has(i)) { if (last.has(i)) await flush(home[i], 'wall'); continue; }
       const lip = b[7] === 0 && span > 7 ? .9 : 0; for (let k = 0; k < P.length; k++) { const p = P[k], q = P[(k + 1) % P.length]; wall(g, p.x, p.y, q.x, q.y, lo, h + lip, lo, H + lip, col, st); if (lip) wall(g, q.x, q.y, p.x, p.y, h, h + lip, h, lip, col, [-2, st[1], 0, 0]); }
@@ -209,7 +215,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
       if (h > 5) { const O = plain(P, span > 30 ? 2.2 : 1.4); for (let k = 0; k < O.length; k++) { const p = O[k], q = O[(k + 1) % O.length]; wall(cell.shell, p.x, p.y, q.x, q.y, lo, h, lo, H, col, st); } if (b[7]) roof(cell.shell, O, h, b[7] === 2 ? [.18, .30, .27] : [.24, .15, .11], rs, clamp(span * (b[7] === 2 ? .5 : .28), 1.5, 24), [cx, cz]); else roof(cell.shell, O, h, rc, rs); }
       // machines, stair houses, tanks on flat roofs
       if (!b[7] && span > 11) { const n = Math.min(6, 1 + Math.floor((x1 - x0) * (z1 - z0) / 260)), rot = Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x); for (let k = 0; k < n; k++) { const x = x0 + (x1 - x0) * (.18 + .64 * hash(i, k + 20)), z = z0 + (z1 - z0) * (.18 + .64 * hash(i, k + 40)); if (!within(P, x, z) || edge(P, x, z) < 2.4) continue; const big = k === 0; block(g, x, z, big ? 5 : 1.6 + hash(i, k) * 2, big ? 4 : 1.4 + hash(i, k + 3) * 1.4, big ? 3 : 1.1 + hash(i, k + 7), h, rot, big ? col.map((v) => v * .85) : [.36, .37, .37], [-2, hash(i, k), 0, 0]); }
-        if (id === 'nyc' && h < 75 && hash(i, 77) > .45) { const x = cx + (hash(i, 78) - .5) * span * .3, z = cz + (hash(i, 79) - .5) * span * .3; if (within(P, x, z) && edge(P, x, z) > 2.6) { const R = 1.7, w = [.24, .15, .09], S = [-2, .3, 0, 0], ring = Array.from({ length: 12 }, (_, k) => new THREE.Vector2(x + Math.cos(k * Math.PI / 6) * R, z + Math.sin(k * Math.PI / 6) * R)); for (let k = 0; k < 12; k++) { const p = ring[k], q = ring[(k + 1) % 12]; wall(g, p.x, p.y, q.x, q.y, h + 3, h + 6.4, h + 3, 3.4, w, S); } roof(g, ring, h + 6.4, w.map((v) => v * .7), S, 1.3, [x, z]); for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) block(g, x + a, z + c, .18, .18, 3, h, 0, [.12, .12, .12], S); } } }
+        if ((id === 'nyc' || id === 'midtown') && h < 75 && hash(i, 77) > .45) { const x = cx + (hash(i, 78) - .5) * span * .3, z = cz + (hash(i, 79) - .5) * span * .3; if (within(P, x, z) && edge(P, x, z) > 2.6) { const R = 1.7, w = [.24, .15, .09], S = [-2, .3, 0, 0], ring = Array.from({ length: 12 }, (_, k) => new THREE.Vector2(x + Math.cos(k * Math.PI / 6) * R, z + Math.sin(k * Math.PI / 6) * R)); for (let k = 0; k < 12; k++) { const p = ring[k], q = ring[(k + 1) % 12]; wall(g, p.x, p.y, q.x, q.y, h + 3, h + 6.4, h + 3, 3.4, w, S); } roof(g, ring, h + 6.4, w.map((v) => v * .7), S, 1.3, [x, z]); for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) block(g, x + a, z + c, .18, .18, 3, h, 0, [.12, .12, .12], S); } } }
       if (last.has(i)) await flush(home[i], 'wall');
     } num = 0;
     await furnish(C, D, chunk, order, (i) => last.has(i) && flush(home[i], 'near')); await rest();
@@ -237,7 +243,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
     for (const [, s] of stores) { for (const k in KIND) await flush(s, k);
       const many = (geo, mat, list, step, scale, cast, reach) => { const n = list.length / step, m = new THREE.InstancedMesh(geo, mat, n); for (let i = 0; i < n; i++) { const x = list[i * step], z = list[i * step + 1], k = scale(x, z); m4.compose(v.set(x, 0, z), q4.setFromAxisAngle(Y, step === 3 ? list[i * step + 2] : hash(x, z) * 6.28), sc.set(k, k, k)); m.setMatrixAt(i, m4); } m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; m.computeBoundingSphere(); m.userData.reach = reach; C.group.add(m); };
       if (s.trees.length && kit) for (const [geo, mat] of kit) many(geo, mat, s.trees, 2, (x, z) => (CITIES[id].leaf ? .75 : .8) + hash(x * 3, z) * .55, true, mobile ? 260 : 520); if (s.lamps.length) { many(lampGeo, poleMat, s.lamps, 3, () => 1, true, mobile ? 200 : 420); many(bulbGeo, bulbMat, s.lamps, 3, () => 1, false, mobile ? 300 : 900); } await rest(); }
-    C.chunkOf = null; await chart(C); C.lamps = C.lampPts || []; C.group.updateMatrixWorld(true); C.ready = true; C.born = performance.now(); cities[id] = C; net = null; C.doorSites = null; world?.doors?.push(...C.doors); api.onCity(C); return C;
+    C.chunkOf = null; C.walls = await wallsOf(C); await chart(C); C.lamps = C.lampPts || []; C.group.updateMatrixWorld(true); C.ready = true; C.born = performance.now(); cities[id] = C; net = null; C.doorSites = null; world?.doors?.push(...C.doors); api.onCity(C); return C;
   }
   /** footprints first, all at once: parts that stand on each other are one house, and every house gets a number none of its neighbours has */
   function houses(L, wx, wz, C) {
@@ -351,7 +357,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   }
   /** a spot in the middle of a real street, facing along it */
   function streetNear(x, z, far = 400, wide = 8) { let best = null, bd = far; for (const C of list()) for (const R of C.roads) { if (R.w < wide || /motor|trunk|link|pedestrian|service/.test(R.kind)) continue; for (let k = 1; k < R.P.length; k++) { const [ax, az] = R.P[k - 1], [bx, bz] = R.P[k], L = Math.hypot(bx - ax, bz - az); if (L < 12) continue; const t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (L * L), .2, .8), px = ax + (bx - ax) * t, pz = az + (bz - az) * t, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; best = { x: px, z: pz, h: Math.atan2(bx - ax, bz - az), road: R.name, w: R.w, city: C.id }; } } } return best; }
-  const HALF = { nyc: [1010, 1221], miami: [1005, 1276], la: [1015, 1110], london: [1975, 999], dubai: [1310, 1221], singapore: [1280, 1221], hongkong: [1494, 1332], bangalore: [1411, 1110] };
+  const HALF = { nyc: [1010, 1221], miami: [1005, 1276], la: [1015, 1110], london: [1975, 999], dubai: [1310, 1221], singapore: [1280, 1221], hongkong: [1494, 1332], bangalore: [1411, 1110], midtown: [1181, 1332], beach: [928, 1554] };
   const gapTo = (id, x, z) => Math.hypot(Math.max(0, Math.abs(x - SITES[id].x) - HALF[id][0]), Math.max(0, Math.abs(z - SITES[id].z) - HALF[id][1]));
   /** everything a city holds goes back: shapes, pictures, doors. It is built again when you return */
   function drop(id) {
@@ -361,7 +367,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
     C.gone = true; C.parts.length = 0; delete cities[id]; delete asked[id]; net = null; api.onDrop(id, C); return true;
   }
   let queue = Promise.resolve(); const asked = {};
-  const load = (id) => (asked[id] ||= (queue = queue.then(() => build(id)).catch((e) => { console.error('metro', id, e); return null; })));
+  const load = (id) => (asked[id] ||= (queue = queue.then(() => build(id)).catch((e) => { console.error('metro', id, e.stack || e); return null; })));
   let tick = 0;
   /* blocks open as you come near and close behind you, one or two at a time */
   let opening = 0; const away = (p, x, z) => Math.hypot(p.q.c[0] - x, p.q.c[2] - z) - p.q.r;

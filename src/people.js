@@ -1440,7 +1440,7 @@ function createBody(model, object3D, outfit, who = {}) {
       mood[k] = clamp(mood[k] + (on ? dt : -dt) * 1.8, 0, 1); const e = mood[k] * mood[k] * (3 - 2 * mood[k]); busy += e; act[k].setEffectiveWeight((1 - g) * e);
     }
     act.idle.setEffectiveWeight((1 - g) * Math.max(0, 1 - busy));
-    showPhone(mood.phone > 0.55);
+    showPhone(mood.phone > 0.55 || !!m.film);
     let stride = 0;
     for (let n = 0; n < 3; n++) {
       const k = GAITS[n];
@@ -1551,6 +1551,7 @@ function createBody(model, object3D, outfit, who = {}) {
       }
       m.visible = true;
     },
+    give(m) { if (S.given) S.given.removeFromParent(); S.given = m; if (!m) return; const h = hands[1], y = h.th, z = h.f; basis(m.quaternion, v5.crossVectors(y, z), y); m.position.copy(z).multiplyScalar(0.075).addScaledVector(h.palm, 0.03).addScaledVector(y, 0.03).divideScalar(h.scale); m.scale.setScalar(1 / h.scale); h.hand.add(m); },
     punch() {
       if (R.mode || S.hands || S.vault > 0) return { hitAt: Infinity };
       const bat = S.hold === 'bat', def = bat ? PUNCH.bat : PUNCH.fist;
@@ -1887,7 +1888,7 @@ export function createPedestrian(people, index = 0, { outfit, who: own = null } 
   // standing people do something: read a message, look about, or talk to whoever stopped beside them
   let next = 0, turn = 0, gaze = 0;
   function live(dt, target, lite) {
-    if (target || body.S.hold !== 'none') { me.still = 0; motion.mood = ''; me.mate = null; next = 0; }
+    if (target || me.busy || body.S.hold !== 'none') { me.still = 0; motion.mood = ''; me.mate = null; next = 0; }
     else if ((me.still += dt) > next) {
       next = me.still + 1; me.mate = null;
       let best = 2.6 * 2.6; if (me.still > 0.8) for (const o of WALKERS) {
@@ -1944,7 +1945,7 @@ export function createPedestrian(people, index = 0, { outfit, who: own = null } 
       body.detail(!lite); shadeScene(object3D);
       stride = body.animate(dt, motion, world) || stride; if (me.poser && !R.mode && dt > 0) me.poser(dt, body.over);
     },
-    set poser(f) { me.poser = f; }, crouch(k) { motion.low = k; }, /** the ground below somebody in the air, for the shade under them */ set under(y) { me.under = y; },
+    set poser(f) { me.poser = f; }, set busy(b) { me.busy = b; }, set film(b) { motion.film = b; }, /** something small in the right hand, standing up along the thumb; null: nothing */ give: act.give, crouch(k) { motion.low = k; }, /** the ground below somebody in the air, for the shade under them */ set under(y) { me.under = y; },
     holds: HOLDS, hold: act.hold, punch: act.punch, aim: act.aim, recoil: act.recoil, flinch: act.flinch, muzzle: act.muzzle, hands: act.handsUp,
     ragdoll: act.ragdoll, die: act.die, revive: act.revive, rise: act.rise, sit(k) { motion.sit = k; },
   };

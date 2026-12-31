@@ -1,5 +1,6 @@
 // Places you can walk into: your home, a corner shop you can rob and the gun shop.
 // Each room sits far below the city, is one baked mesh (no lights of its own) and is drawn only while you are in it.
+import { createDecor } from './decor.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPedestrian, WARDROBE, weaponMesh } from './people.js';
@@ -71,9 +72,10 @@ function roomMaterial() {
 
 /* ------------------------------------------------------------ room builder */
 // Light is worked out once per corner and stored in the colour: warm lamps, a soft sky term and shading where things meet.
-function builder(W, D, H, lamps, X0 = -W / 2) {
+export function builder(W, D, H, lamps, X0 = -W / 2) {
   const X1 = X0 + W, side = (x) => Math.min(x - X0, X1 - x);
   const P = [], C = [], F = [], K = [], colliders = [], shade = [], c = new THREE.Color(), tint = new THREE.Color(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3(), l = new THREE.Vector3();
+  const paint = { of: null, runs: [], mesh: null, now: null };      // which corners are wall paint, so the colour can change later
   const lights = lamps.map(([x, y, z, color, power, reach, zone]) => ({ zone, p: new THREE.Vector3(x, y, z), c: new THREE.Color(color), power, reach }));
   function light(p, nrm, base, out) {
     const up = nrm.y * 0.5 + 0.5;
@@ -98,6 +100,7 @@ function builder(W, D, H, lamps, X0 = -W / 2) {
   }
   // a flat panel from corner o along u and v; it faces u x v
   function quad(o, u, w, color, { glow = 0, step = 0.45, kind } = {}) {
+    const from = P.length;
     a.fromArray(u); b.fromArray(w); n.crossVectors(a, b).normalize();
     const nu = glow ? 1 : Math.max(1, Math.ceil(a.length() / step)), nv = glow ? 1 : Math.max(1, Math.ceil(b.length() / step));
     tint.set(color); const wide = a.length(), tall = b.length(), seed = (Math.abs(Math.sin(o[0] * 12.9 + o[1] * 78.2 + o[2] * 37.7)) * 43758.5) % 1;
@@ -110,6 +113,7 @@ function builder(W, D, H, lamps, X0 = -W / 2) {
       if (glow) c.copy(tint).multiplyScalar(glow); else light(v, n, tint, c);
       C.push(c.r, c.g, c.b); F.push((i + di) / nu * wide, (j + dj) / nv * tall, wide, tall); K.push(glow && kd < 3 ? -1 : kd, seed);
     }
+    if (color === paint.of) paint.runs.push(from, P.length);
   }
   // any shape, lit corner by corner like the rest
   const nn = new THREE.Vector3();
@@ -148,13 +152,19 @@ function builder(W, D, H, lamps, X0 = -W / 2) {
     geo.setAttribute('fuv', new THREE.Float32BufferAttribute(F, 4)); geo.setAttribute('kd', new THREE.Float32BufferAttribute(K, 2));
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, roomMaterial());
-    m.name = 'room'; return m;
+    m.name = 'room'; if (paint.runs.length && !paint.mesh) { paint.mesh = m; paint.now = paint.of; } return m;
   }
-  return { quad, box, geom, solid, shell, mesh, colliders, W, D, H, x0: X0, x1: X1 };
+  const dry = (hex) => { const q = new THREE.Color(hex), grey = q.r * 0.3 + q.g * 0.6 + q.b * 0.1; return q.lerp(new THREE.Color(grey, grey, grey), 0.3); };
+  /** the light on the wall stays, the paint under it changes */
+  function repaint(hex) {
+    if (!paint.mesh || paint.now === hex) return; const a = dry(paint.now), b = dry(hex), k = [b.r / a.r, b.g / a.g, b.b / a.b], c = paint.mesh.geometry.attributes.color, A = c.array; paint.now = hex;
+    for (let i = 0; i < paint.runs.length; i += 2) for (let j = paint.runs[i]; j < paint.runs[i + 1]; j += 3) { A[j] *= k[0]; A[j + 1] *= k[1]; A[j + 2] *= k[2]; } c.needsUpdate = true;
+  }
+  return { quad, box, geom, solid, shell, mesh, paint, repaint, fresh() { P.length = C.length = F.length = K.length = 0; }, colliders, W, D, H, x0: X0, x1: X1 };
 }
 
 // painted lettering; without a canvas (tests in node) the sign is simply left off
-function sign(group, text, w, h, x, y, z, ry, bg, fg) {
+export function sign(group, text, w, h, x, y, z, ry, bg, fg) {
   if (typeof document === 'undefined') return;
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * h / w);
   const g = cv.getContext('2d'), lines = text.split('|'); g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
@@ -169,7 +179,7 @@ function sign(group, text, w, h, x, y, z, ry, bg, fg) {
 }
 
 // the way out, on the wall behind you as you come in
-function doorway(B, leaf) {
+export function doorway(B, leaf) {
   const z = -B.D / 2;
   B.box(0, 0, z + 0.03, 1.36, 2.35, 0.06, '#e6dccb');
   B.box(0, 0.02, z + 0.07, 1.14, 2.22, 0.04, leaf);
@@ -177,7 +187,7 @@ function doorway(B, leaf) {
   B.box(0, 1.25, z + 0.115, 0.04, 0.75, 0.02, leaf);
   B.box(0.42, 1.02, z + 0.11, 0.06, 0.12, 0.05, '#c9a24a');
 }
-const lampShade = (B, x, z, y, color = '#ffd9a0') => { B.box(x, y + 0.22, z, 0.02, B.H - y - 0.22, 0.02, '#1c1c1c'); B.box(x, y + 0.12, z, 0.2, 0.1, 0.2, '#2c3a3a'); B.box(x, y, z, 0.46, 0.12, 0.46, '#33474a'); B.box(x, y - 0.015, z, 0.34, 0.014, 0.34, color, { glow: 1.5 }); };
+export const lampShade = (B, x, z, y, color = '#ffd9a0') => { B.box(x, y + 0.22, z, 0.02, B.H - y - 0.22, 0.02, '#1c1c1c'); B.box(x, y + 0.12, z, 0.2, 0.1, 0.2, '#2c3a3a'); B.box(x, y, z, 0.46, 0.12, 0.46, '#33474a'); B.box(x, y - 0.015, z, 0.34, 0.014, 0.34, color, { glow: 1.5 }); };
 
 /* ------------------------------------------------------------ the Net Loft: living room, kitchen, bedroom, gun wall and a four-car garage */
 export const HOUSE = { x0: -8, x1: 15.7, D: 12, H: 3.1, wall: 3.5, back: 0.4, den: -4.6, bays: [5.55, 8.35, 11.15, 13.95], bayZ: 3.1, max: 4 };
@@ -192,7 +202,7 @@ function buildHouse(group) {
     [-6.3, 2.6, 4.7, '#ffe2b8', 1.15, 1.9, den], [-6.3, 2.4, 1.8, '#ffce96', 0.45, 1.8, den],
     ...[5.55, 9.75, 13.95].flatMap((x) => [[x, 2.9, -2.4, '#f2f4ff', 0.62, 2.9, gar], [x, 2.9, 2.6, '#f2f4ff', 0.62, 2.9, gar]]),
   ].map((l) => { l[4] *= 1.28; l[5] *= 1.12; return l; }), x0);
-  const { box, quad, solid, geom } = B, wood = '#9a6b40', dark = '#5a3a26', cream = '#dccfb4', teal = '#3f6f6a', brass = '#c9a24a', steel = '#8d9296', black = '#1d1f22';
+  const { box, quad, solid, geom } = B, wood = '#9a6b40', dark = '#5a3a26', cream = '#dccfb4', teal = '#3f6f6a', brass = '#c9a24a', steel = '#8d9296', black = '#1d1f22'; B.paint.of = cream;
   const soft = (x, y, z, w, h, d, c, r = 0.06, o = {}) => geom(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)).translate(x, y + h / 2, z), c, o);
   const cyl = (x, y, z, r, h, c, o = {}) => geom(new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg || 18).translate(x, y + h / 2, z), c, o);
   const legs = (x, z, w, d, h, c, t = 0.05) => { for (const a of [-1, 1]) for (const b of [-1, 1]) box(x + a * (w / 2 - t), 0, z + b * (d / 2 - t), t, h, t, c); };
@@ -219,19 +229,16 @@ function buildHouse(group) {
   for (const z of [-5.5, -4.48, -3.47, -2.45]) box(W, 0.95, z, 0.2, 1.4, 0.05, black); for (const y of [0.93, 2.33]) box(W, y, -3.975, 0.22, 0.05, 3.1, black); for (const z of [-0.95, A - 0.03]) box(W, 0, z, 0.2, 2.3, 0.06, '#e9e1d0'); box(W, 2.22, (A - 0.95) / 2, 0.2, 0.08, 1.4, '#e9e1d0');
 
   /* ---- living room */
-  box(2.05, 0, -2.75, 2.7, 0.014, 2.5, '#8c4a38', { step: 0.35, kind: 0 }); box(2.05, 0.014, -2.75, 2.5, 0.005, 2.3, '#d5bf95', { step: 0.35, kind: 0 }); box(2.05, 0.019, -2.75, 2.3, 0.004, 2.1, '#2f6468', { step: 0.35, kind: 0 }); for (let i = 0; i < 5; i++) box(1.13 + i * 0.46, 0.023, -2.75, 0.2, 0.003, 1.9, '#3f7a7a', { step: 0.5, kind: 0 });
-  solid(2.05, -4.5, 2.36, 0.95, 0.85); const sofa = '#5f6f58';
-  soft(2.05, 0.1, -4.5, 2.3, 0.24, 0.92, sofa, 0.05); for (const x of [1.33, 2.05, 2.77]) { soft(x, 0.32, -4.42, 0.7, 0.17, 0.72, '#687a60', 0.07); soft(x, 0.45, -4.83, 0.7, 0.42, 0.2, '#687a60', 0.08); } soft(2.05, 0.1, -4.93, 2.3, 0.72, 0.16, sofa, 0.06); for (const x of [0.87, 3.23]) soft(x, 0.1, -4.5, 0.2, 0.55, 0.92, sofa, 0.08); soft(1.2, 0.5, -4.66, 0.4, 0.36, 0.14, '#c98a3a', 0.06); soft(2.95, 0.5, -4.66, 0.38, 0.34, 0.14, '#a8452c', 0.06); for (const x of [1.0, 3.1]) for (const z of [-4.12, -4.88]) box(x, 0, z, 0.06, 0.1, 0.06, dark);
-  solid(2.05, -2.85, 1.2, 0.62, 0.45); soft(2.05, 0.38, -2.85, 1.2, 0.05, 0.62, wood, 0.02, { kind: 1 }); legs(2.05, -2.85, 1.1, 0.54, 0.38, dark); box(2.05, 0.14, -2.85, 1.02, 0.025, 0.46, dark); box(1.78, 0.43, -2.8, 0.3, 0.018, 0.22, '#24475a', { kind: 0 }); box(1.8, 0.448, -2.8, 0.27, 0.016, 0.2, '#c9a35c', { kind: 0 }); cyl(2.35, 0.43, -2.95, 0.042, 0.09, '#e8e2d2'); cyl(2.35, 0.505, -2.95, 0.034, 0.012, '#3a2417'); box(2.1, 0.43, -2.66, 0.05, 0.018, 0.17, black, { kind: 0 });
-  // armchair by the hall
-  solid(-0.35 - 0.55, -1.5, 0.86, 0.86, 0.8); soft(-0.9, 0.12, -1.5, 0.82, 0.22, 0.8, '#9c5a3a', 0.06); soft(-0.86, 0.33, -1.5, 0.56, 0.14, 0.6, '#ab6845', 0.06); soft(-1.24, 0.2, -1.5, 0.17, 0.72, 0.8, '#9c5a3a', 0.07); for (const z of [-1.87, -1.13]) soft(-0.9, 0.2, z, 0.8, 0.4, 0.14, '#9c5a3a', 0.06); for (const x of [-1.2, -0.6]) for (const z of [-1.8, -1.2]) box(x, 0, z, 0.05, 0.12, 0.05, dark);
+  solid(2.05, -4.5, 2.36, 0.95, 0.85);
+  solid(2.05, -2.85, 1.2, 0.62, 0.45);      // sofa, table, rug, armchair, bed cover and curtains: decor.js
+  solid(-0.35 - 0.55, -1.5, 0.86, 0.86, 0.8);
   // TV and its low cabinet, on the wall to the bedroom
   solid(2.1, 0.12, 2.1, 0.42, 0.5); soft(2.1, 0.14, 0.12, 2.1, 0.34, 0.4, wood, 0.02, { kind: 1 }); box(2.1, 0, 0.14, 1.9, 0.14, 0.3, dark); for (const x of [1.42, 2.1, 2.78]) { box(x, 0.18, -0.085, 0.64, 0.26, 0.015, '#a97a4c', { kind: 1 }); cyl(x, 0.3, -0.105, 0.014, 0.02, brass, { seg: 8 }); } box(2.1, 0.98, 0.295, 1.56, 0.92, 0.05, black, { kind: 0 }); box(2.1, 0.48, 0.1, 0.84, 0.07, 0.1, black, { kind: 0 }); plant(3.05, 0.48, 0.12, 0.6); books(1.18, 0.48, 0.14, 7, 'x', 2);
   // floor lamp, shelves with books and finds, pictures
   cyl(3.12, 0, -5.55, 0.15, 0.03, black); cyl(3.12, 0.03, -5.55, 0.012, 1.45, brass, { seg: 8 }); shade(3.12, 1.42, -5.55, 0.2, 0.26, 1.2);
   solid(-2.9, 0.18, 2.0, 0.34, 2); box(-2.9, 0, 0.18, 2.0, 0.1, 0.32, dark); for (const y of [0.1, 0.56, 1.02, 1.48, 1.94]) box(-2.9, y, 0.17, 2.0, 0.035, 0.3, wood); for (const x of [-3.88, -2.9, -1.92]) box(x, 0.1, 0.17, 0.035, 1.87, 0.3, wood); box(-2.9, 0.1, 0.32, 2.0, 1.86, 0.02, '#7a5232'); books(-3.8, 0.135, 0.17, 14, 'x', 1); books(-2.8, 0.595, 0.17, 18, 'x', 4); books(-3.8, 1.055, 0.17, 10, 'x', 3); books(-2.45, 1.515, 0.17, 9, 'x', 6); cyl(-3.3, 0.595, 0.15, 0.09, 0.2, '#7fa39a', { r2: 0.05 }); geom(new THREE.SphereGeometry(0.11, 18, 14).translate(-2.4, 1.165, 0.15), '#3f7a7a'); cyl(-2.6, 0.135, 0.15, 0.13, 0.22, '#b59a6a', { r2: 0.15 }); plant(-3.4, 1.515, 0.15, 0.5); soft(-3.15, 1.055, 0.15, 0.3, 0.2, 0.2, '#a8452c', 0.02); box(-2.3, 0.135, 0.15, 0.4, 0.18, 0.22, '#8a7a5c', { kind: 0 });
   frame(-4.75, 1.2, 0.3, 0.8, 0.62, 'z-', dark, boats); frame(1.75, 1.45, zf + 0.03, 0.62, 0.5, 'z+', black, [[0, 0.1, 0.4, 0.12, '#24475a'], [0.08, 0.24, 0.12, 0.12, '#d9a02c']]);
-  pendant(-1.2, -2.4, 2.3); pendant(2.1, -2.6, 2.35, '#7d3a28');
+  pendant(-1.2, -2.4, 2.3);
   // by the door: mat, boots, hooks and coats, a bench
   box(0, 0, -5.45, 1.05, 0.014, 0.62, '#5b5345', { kind: 0 }); solid(-1.65, -5.72, 1.1, 0.42, 0.46); box(-1.65, 0.4, -5.72, 1.1, 0.05, 0.4, wood); legs(-1.65, -5.72, 1.04, 0.36, 0.4, dark); for (const x of [-2.0, -1.8]) { soft(x, 0, -5.66, 0.1, 0.09, 0.28, '#2f4a3d', 0.03); cyl(x, 0.05, -5.75, 0.055, 0.27, '#2f4a3d', { seg: 10 }); } box(-1.65, 1.72, zf + 0.03, 1.1, 0.1, 0.03, wood); for (const [x, c] of [[-2.05, '#c9921e'], [-1.6, '#3a4a55'], [-1.22, '#7d3a28']]) { cyl(x, 1.76, zf + 0.09, 0.012, 0.03, brass, { seg: 6 }); soft(x, 0.86, zf + 0.12, 0.32, 0.88, 0.13, c, 0.05); }
   box(3.41, 1.12, -1.68, 0.03, 0.56, 0.84, '#7a5a3a'); for (let i = 0; i < 4; i++) { const z = -1.98 + i * 0.2; cyl(3.37, 1.52, z, 0.008, 0.03, brass, { seg: 6 }); box(3.37, 1.36, z, 0.012, 0.15, 0.03, i === 1 ? '#c9921e' : steel, { kind: 0 }); box(3.37, 1.27, z, 0.018, 0.09, 0.055, ['#7d2f22', '#1d1f22', '#24475a', '#3c5a44'][i], { kind: 0 }); }
@@ -251,20 +258,19 @@ function buildHouse(group) {
   for (const z of [-4.05, -2.95]) { solid(-4.42, z, 0.34, 0.34, 0.68); cyl(-4.42, 0.63, z, 0.18, 0.05, wood); for (let i = 0; i < 4; i++) { const t = i * 1.571 + 0.78; box(-4.42 + Math.sin(t) * 0.13, 0, z + Math.cos(t) * 0.13, 0.026, 0.63, 0.026, black, { kind: 0 }); } geom(new THREE.TorusGeometry(0.15, 0.009, 6, 20).rotateX(Math.PI / 2).translate(-4.42, 0.22, z), brass); }
   cyl(-5.3, 0.93, -3.95, 0.1, 0.07, '#8fa89a', { r2: 0.17 }); for (const [a, b, c] of [[0, 0, '#c9702a'], [0.08, 0.04, '#c9702a'], [-0.06, 0.06, '#8fae44'], [0.02, -0.08, '#a8452c'], [-0.07, -0.05, '#c9702a']]) geom(new THREE.SphereGeometry(0.043, 12, 10).translate(-5.3 + a, 1.02, -3.95 + b), c); box(-5.45, 0.93, -3.1, 0.3, 0.022, 0.42, '#a97a4c', { kind: 1 }); box(-5.42, 0.952, -3.05, 0.1, 0.07, 0.2, '#c49a5a', { kind: 0 }); box(-5.55, 0.952, -3.15, 0.022, 0.012, 0.26, steel, { kind: 0 });
   for (const z of [-4.1, -2.95]) pendant(-5.35, z, 1.95, '#4f756e');
-  box(-5.2, 0.9, zf + 0.03, 1.2, 0.03, 0.02, '#e2d7bd'); seaWindow('z', zf + 0.03, -4.6, -2.7, 0.95, 2.3, 1); curtain('z', zf + 0.13, -4.82, 0.4, 2.55, '#a8604a'); curtain('z', zf + 0.13, -2.5, 0.38, 2.55, '#a8604a'); geom(new THREE.CylinderGeometry(0.014, 0.014, 2.8, 8).rotateZ(Math.PI / 2).translate(-3.65, 2.57, zf + 0.13), brass);
+  box(-5.2, 0.9, zf + 0.03, 1.2, 0.03, 0.02, '#e2d7bd'); seaWindow('z', zf + 0.03, -4.6, -2.7, 0.95, 2.3, 1); geom(new THREE.CylinderGeometry(0.014, 0.014, 2.8, 8).rotateZ(Math.PI / 2).translate(-3.65, 2.57, zf + 0.13), brass);
 
   /* ---- bedroom */
   box(-1.9, 0, 3.7, 2.9, 0.014, 2.3, '#8d8468', { step: 0.35, kind: 0 }); box(-1.9, 0.014, 3.7, 2.7, 0.004, 2.1, '#d2c6a8', { step: 0.35, kind: 0 });
-  solid(-2.6, 4.87, 1.96, 2.2, 0.62); soft(-2.6, 0.12, 4.85, 1.92, 0.2, 2.16, wood, 0.03, { kind: 1 }); soft(-2.6, 0.3, 4.85, 1.8, 0.2, 2.06, '#e9e1d0', 0.07); soft(-2.6, 0.42, 4.5, 1.9, 0.15, 1.42, '#3a6b70', 0.07); soft(-2.6, 0.5, 5.12, 1.9, 0.085, 0.3, '#d9c08a', 0.04); soft(-2.6, 0.46, 3.98, 1.92, 0.13, 0.42, '#a8604a', 0.05); for (const x of [-3.06, -2.14]) { soft(x, 0.49, 5.58, 0.76, 0.17, 0.42, '#f3eddf', 0.08); soft(x, 0.56, 5.4, 0.5, 0.3, 0.13, '#6f8f86', 0.06); } soft(-2.6, 0.1, 5.93, 2.04, 1.1, 0.08, '#7a4f33', 0.03, { kind: 1 }); for (const x of [-3.5, -1.7]) for (const z of [3.9, 5.8]) box(x, 0, z, 0.07, 0.13, 0.07, dark);
+  solid(-2.6, 4.87, 1.96, 2.2, 0.62); soft(-2.6, 0.12, 4.85, 1.92, 0.2, 2.16, wood, 0.03, { kind: 1 }); soft(-2.6, 0.3, 4.85, 1.8, 0.2, 2.06, '#e9e1d0', 0.07); for (const x of [-3.5, -1.7]) for (const z of [3.9, 5.8]) box(x, 0, z, 0.07, 0.13, 0.07, dark);
   for (const x of [-3.95, -1.25]) { solid(x, 5.68, 0.46, 0.42, 0.5); soft(x, 0.12, 5.68, 0.44, 0.38, 0.4, wood, 0.02, { kind: 1 }); box(x, 0.3, 5.475, 0.38, 0.14, 0.012, '#a97a4c'); cyl(x, 0.36, 5.462, 0.012, 0.015, brass, { seg: 8 }); for (const a of [-0.17, 0.17]) box(x + a, 0, 5.68, 0.04, 0.12, 0.3, dark); cyl(x, 0.5, 5.7, 0.05, 0.2, '#7fa39a', { r2: 0.03 }); shade(x, 0.68, 5.7, 0.13, 0.17, 1.1); } box(-1.18, 0.5, 5.56, 0.14, 0.03, 0.19, '#7d2f22', { kind: 0 });
-  seaWindow('z', zb - 0.03, -0.55, 1.35, 0.95, 2.35, -1); curtain('z', zb - 0.14, -0.8, 0.42, 2.6, '#6f8f86'); curtain('z', zb - 0.14, 1.6, 0.42, 2.6, '#6f8f86'); geom(new THREE.CylinderGeometry(0.014, 0.014, 3.0, 8).rotateZ(Math.PI / 2).translate(0.4, 2.62, zb - 0.14), brass);
+  seaWindow('z', zb - 0.03, -0.55, 1.35, 0.95, 2.35, -1); geom(new THREE.CylinderGeometry(0.014, 0.014, 3.0, 8).rotateZ(Math.PI / 2).translate(0.4, 2.62, zb - 0.14), brass);
   solid(0.4, 5.62, 1.3, 0.46, 0.8); soft(0.4, 0.1, 5.68, 1.3, 0.66, 0.42, wood, 0.02, { kind: 1 }); for (const y of [0.15, 0.45]) for (const x of [0.08, 0.72]) { box(x, y, 5.462, 0.58, 0.26, 0.014, '#a97a4c'); cyl(x, y + 0.13, 5.45, 0.013, 0.014, brass, { seg: 8 }); } plant(0.85, 0.76, 5.7, 0.55); books(-0.15, 0.76, 5.7, 5, 'x', 5); geom(new THREE.TorusGeometry(0.05, 0.02, 8, 16).rotateX(Math.PI / 2).translate(0.35, 0.78, 5.6), brass);
   // open wardrobe: what you can wear is what hangs there
   { const x = 3.1, z0 = 1.75, z1 = 4.35, m = (z0 + z1) / 2, L = z1 - z0; solid(x, m, 0.64, L, 2.2); box(x, 0, m, 0.62, 0.09, L, dark); box(x, 2.2, m, 0.62, 0.05, L, '#8a5e3a'); box(x + 0.28, 0.09, m, 0.03, 2.12, L, '#6f4a2e'); for (const z of [z0, m + 0.45, z1]) box(x, 0.09, z, 0.62, 2.12, 0.04, '#8a5e3a'); geom(new THREE.CylinderGeometry(0.014, 0.014, L, 8).rotateX(Math.PI / 2).translate(x, 1.92, m), brass);
     ['#8a4f2a', '#22242a', '#2c3444', '#e6cf9c', '#d09a1c', '#54533d', '#2f6b4f', '#1f4f7a', '#a83a22'].forEach((c, i) => { const z = z0 + 0.17 + i * 0.165; soft(x - 0.02, 0.98 + (i % 3) * 0.07, z, 0.46, 0.86 - (i % 3) * 0.07, 0.075, c, 0.035); geom(new THREE.TorusGeometry(0.025, 0.004, 5, 10).rotateY(Math.PI / 2).translate(x, 1.885, z), steel); });
     for (const y of [0.42, 0.8, 1.2, 1.6]) box(x, y, (m + 0.45 + z1) / 2, 0.58, 0.03, z1 - m - 0.45, '#8a5e3a'); for (const [y, c] of [[0.45, '#d8d2c4'], [0.83, '#3a6b70'], [1.23, '#a8604a']]) for (let i = 0; i < 3; i++) soft(x - 0.03, y + i * 0.065, (m + 0.45 + z1) / 2, 0.4, 0.06, 0.5, i % 2 ? c : '#b9ad92', 0.025); cyl(x - 0.05, 1.63, 3.85, 0.16, 0.03, '#26343d'); cyl(x - 0.05, 1.66, 3.85, 0.1, 0.09, '#26343d', { r2: 0.085 }); for (let i = 0; i < 4; i++) for (const a of [-0.05, 0.05]) soft(x - 0.06, 0.09, z0 + 0.25 + i * 0.36 + a, 0.27, 0.09, 0.085, ['#4a3524', '#17150f', '#2f4a3d', '#8d8f92'][i], 0.035); }
   frame(2.2, 1.35, A + 0.09, 0.7, 0.56, 'z+', brass, [[0, 0.12, 0.44, 0.14, '#7fa39a'], [-0.08, 0.26, 0.16, 0.12, '#d9c08a']]); pendant(-0.6, 3.2, 2.35, '#d8ccb2');
-  frame(E + 0.09, 1.4, 2.6, 0.9, 0.66, 'x+', dark, boats);
 
   /* ---- the gun wall */
   box(-6.3, 1.3, zb - 0.03, 3.1, 1.45, 0.05, '#7f6a4c', { kind: 0 }); for (let i = 0; i < 6; i++) box(-6.3, 1.38 + i * 0.24, zb - 0.058, 3.05, 0.012, 0.008, '#5d4c35', { kind: 0 }); box(-6.3, 2.8, zb - 0.16, 3.0, 0.05, 0.12, black, { kind: 0 }); box(-6.3, 2.79, zb - 0.16, 2.8, 0.012, 0.08, '#ffe6bd', { glow: 1.6 });
@@ -294,9 +300,11 @@ function buildHouse(group) {
   quad([x0, 0, A], [E - x0, 0, 0], [0, 0, zf - A], '#b9ad92', { step: 0.3, kind: 2 }); quad([W, 0, zb], [x1 - W, 0, 0], [0, 0, zf - zb], '#8b8a84', { step: 0.4, kind: 0 });
   quad([x0, H, zf], [W - x0, 0, 0], [0, 0, D], '#d9cfb8', { step: 0.6, kind: 0 }); quad([W, H, zf], [x1 - W, 0, 0], [0, 0, D], '#a9aaa4', { step: 0.7, kind: 0 }); for (const x of [-6.2, -3.4, -0.4, 2.4]) box(x, H - 0.16, (zf + A) / 2, 0.14, 0.16, A - zf, '#7a5232');
   const w1 = (o, u, low, high) => { quad(o, u, [0, 1.0, 0], low, { kind: 0 }); quad([o[0], 1.0, o[2]], u, [0, H - 1.0, 0], high, { kind: 0 }); };
-  w1([x0, 0, A], [0, 0, zf - A], '#cbbfa4', cream); w1([x0, 0, zb], [0, 0, A - zb], '#5f6b5a', '#c9bfa6'); w1([x0, 0, zf], [W - x0, 0, 0], teal, cream); w1([W, 0, zf], [x1 - W, 0, 0], '#6d7672', '#c4c3ba'); w1([x1, 0, zf], [0, 0, D], '#6d7672', '#c4c3ba'); w1([x1, 0, zb], [W - x1, 0, 0], '#6d7672', '#c4c3ba'); w1([W, 0, zb], [E - W, 0, 0], '#7d9088', '#d8cfbb'); w1([E, 0, zb], [x0 - E, 0, 0], '#5f6b5a', '#c9bfa6');
+  w1([x0, 0, A], [0, 0, zf - A], '#cbbfa4', cream); w1([x0, 0, zb], [0, 0, A - zb], '#5f6b5a', '#c9bfa6'); w1([x0, 0, zf], [W - x0, 0, 0], teal, cream); w1([W, 0, zf], [x1 - W, 0, 0], '#6d7672', '#c4c3ba'); w1([x1, 0, zf], [0, 0, D], '#6d7672', '#c4c3ba'); w1([x1, 0, zb], [W - x1, 0, 0], '#6d7672', '#c4c3ba'); w1([W, 0, zb], [E - W, 0, 0], '#7d9088', cream); w1([E, 0, zb], [x0 - E, 0, 0], '#5f6b5a', '#c9bfa6');
   for (const [o, u] of [[[x0 + 0.01, 0, A], 'x'], [[x0, 0, zf + 0.01], 'z']]) if (u === 'z') box((x0 + W) / 2, 1.0, zf + 0.012, W - x0, 0.05, 0.024, '#e9e1d0');
   doorway(B, '#2f6f74');
+  for (const [x, z, c] of [[-0.92, -5.78, '#8fb3bb'], [-0.9, -5.55, '#d99a7c']]) { cyl(x, 0, z, 0.085, 0.19, '#c3c8cb'); cyl(x, 0.19, z, 0.076, 0.004, c); } box(-0.9, 0.2, -5.56, 0.2, 0.014, 0.03, wood);      // paint for the walls
+  B.kit = { box, quad, geom, soft, cyl, legs, pendant, curtain };
   sign(group, 'TIDE TABLES|HW 06:12  LW 12:40|HW 18:31  LW 00:55', 0.8, 0.5, 1.0 + 1.75, 1.75, zf + 0.03, 0, '#e9dfca', '#1f4f5c');
   return B;
 }
@@ -304,7 +312,7 @@ function buildHouse(group) {
 const ROOMS = {
   safehouse: {
     build: buildHouse, cameraDist: 2.9,
-    spots: [{ id: 'bed', x: -1.3, z: 2.6, r: 1.3, label: 'Sleep' }, { id: 'wardrobe', x: 2.0, z: 2.6, r: 1.15, label: 'Change clothes' }, { id: 'garage', x: 2.95, z: -1.5, r: 1.0, label: 'Garage keys' }, { id: 'arms', x: -6.3, z: 4.5, r: 1.4, label: 'Weapon wall' }, { id: 'tv', x: 2.1, z: -0.75, r: 0.75, label: 'Change the channel' }, ...HOUSE.bays.map((x, i) => ({ id: 'bay', bay: i, x, z: -0.35, r: 1.25, label: null }))],
+    spots: [{ id: 'bed', x: -1.3, z: 2.6, r: 1.3, label: 'Sleep' }, { id: 'wardrobe', x: 2.0, z: 2.6, r: 1.15, label: 'Change clothes' }, { id: 'garage', x: 2.95, z: -1.5, r: 1.0, label: 'Garage keys' }, { id: 'decor', x: -1.5, z: -4.95, r: 0.8, label: 'Decorate' }, { id: 'shelf', x: -3.9, z: 1.9, r: 0.95, label: 'Trophy shelf' }, { id: 'arms', x: -6.3, z: 4.5, r: 1.4, label: 'Weapon wall' }, { id: 'tv', x: 2.1, z: -0.75, r: 0.75, label: 'Change the channel' }, ...HOUSE.bays.map((x, i) => ({ id: 'bay', bay: i, x, z: -0.35, r: 1.25, label: null }))],
     // where the crew spends its time: on the sofa, at the island, among the cars
     hang: [{ x: 1.4, z: -4.42, h: 0.12, y: -0.44, sit: true }, { x: -4.35, z: -2.35, h: -1.9 }, { x: 7.1, z: -1.3, h: 0.5 }],
   },
@@ -431,13 +439,14 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     for (const k in o.cooldown) if (Number.isFinite(o.cooldown[k])) cooldown[k] = Math.min(T.cooldown, Math.max(0, o.cooldown[k]));
     if (COATS.some(([c]) => c === o.coat) && o.coat) wear(o.coat);
   });
+  const decor = createDecor({ jobs, say, audio: g.audio, trophies: () => g.trophies?.() || [] });
   if (g.combat?.serialize) jobs.extra('combat', g.combat.serialize, g.combat.restore);
 
   /* ---------------- rooms */
-  function roomFor(kind) {
-    let r = built[kind];
+  function roomFor(kind, own = null) {
+    let r = own ? null : built[kind];
     if (r) return r;
-    const def = ROOMS[kind], group = new THREE.Group(); group.name = 'room-' + kind; group.visible = false;
+    const def = own || ROOMS[kind], group = new THREE.Group(); group.name = 'room-' + kind; group.visible = false;
     const B = def.build(group); group.add(B.mesh());
     let keeper = null;
     if (def.keeper && makePedestrian) {
@@ -445,7 +454,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
       keeper.setPose(def.keeper.x, def.keeper.z, def.keeper.h); keeper.update(0.016, 0);
     }
     g.scene.add(group);
-    r = built[kind] = { def, group, B, keeper };
+    r = { def, group, B, keeper }; if (own) r.own = true; else built[kind] = r;
     return r;
   }
 
@@ -485,18 +494,19 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
 
   const fade = (swap) => { pending = true; api.onFade(() => { pending = false; swap(); }); };
 
-  function enter(d) {
-    fade(() => {
-      door = d; room = roomFor(d.kind); room.group.position.set(d.x, T.depth, d.z); room.group.visible = true;
+  function enter(d) { fade(() => enterNow(d)); }
+  function enterNow(d) {
+    {
+      door = d; const own = d.live ? g.lives.open(d) : null; room = roomFor(d.kind, own); room.group.position.set(d.x, T.depth, d.z); room.group.visible = true;
       const z = d.z - room.B.D / 2 + 1.0;
       inside = { kind: d.kind, name: d.name, door: d, floor: T.depth, ceiling: room.B.H, cameraDist: room.def.cameraDist || T.cameraDist, yaw: 0, keeper: room.def.keeper ? { x: d.x + room.def.keeper.x, z: d.z + room.def.keeper.z } : null };
       at = d;
       g.player?.setPose?.(d.x, z, 0, T.depth); g.look?.(0);
       me.x = d.x; me.z = z; me.yaw = 0;
-      room.keeper?.hands?.(false);
+      room.keeper?.hands?.(false); if (own) g.lives.enter(d, room);
       way.exit = false; if (d.kind === 'safehouse') openHouse();
       if (d.kind === 'store' && cooldown[d.id] > 0) say('"Till is empty. You know why."');
-    });
+    }
   }
   // walked out on a half-emptied till: they still saw your face
   function dropRobbery() {
@@ -507,7 +517,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
   // out at once, no fade and no teleport: for respawns and mission retries
   function eject() {
     if (!room) return;
-    dropRobbery(); room.group.visible = false; room = at = inside = menu = spot = null; pending = false; api.home = null;
+    dropRobbery(); room.group.visible = false; if (room.own) { g.lives.leave(room); room.group.removeFromParent(); room.group.traverse((o) => { if (o.name === 'room' || o.userData.mine) { o.geometry?.dispose(); if (o.userData.mine) { o.material.map?.dispose(); o.material.dispose(); } } }); } room = at = inside = menu = spot = null; pending = false; api.home = null;
   }
   function leave() {
     const d = door; way.block = d; way.said = true;
@@ -522,10 +532,11 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
   function findDoor() {
     let best = null, bd = T.doorReach;
     for (const d of g.city.doors || []) { const k = Math.hypot(d.x - me.x, d.z - me.z); if (k < bd && ROOMS[d.kind]) { bd = k; best = d; } }
-    return best;
+    return best || g.lives?.near(me.x, me.z, bd) || null;
   }
   function findSpot() {
     if (Math.abs(me.z - (at.z - room.B.D / 2 + 0.6)) < 0.75 && Math.abs(me.x - at.x) < 1) return 'exit';
+    if (room.own) { const s = g.lives.spot(me.x - at.x, me.z - at.z); if (s) return s; }
     for (const s of room.def.spots) if (s.id === 'bay' && !stored.cars[s.bay]) continue; else if (Math.hypot(at.x + s.x - me.x, at.z + s.z - me.z) < s.r) return s;
     return null;
   }
@@ -542,6 +553,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     spot = findSpot();
     if (spot === 'exit') { leave(); return true; }
     if (!spot) return false;
+    if (room.own) { const to = g.lives.use(spot); if (to === 'menu') menu = spot.id; else if (to) { const d = door; fade(() => { eject(); enterNow(to); door = d; }); } return true; }
     if (spot.id === 'bed') {
       fade(() => { g.combat?.heal?.(100); jobs.store(); say(jobs.sandbox ? 'Slept like a gull on a bollard. Sandbox: nothing saved.' : 'Slept. Game saved.', 'good'); });
       return true;
@@ -563,6 +575,8 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     return s.armour >= 100;
   }
   function items() {
+    if (decor.has(menu)) return decor.items(menu);
+    if (room?.own) return g.lives.menu(menu);
     if (menu === 'counter') return { title: 'Ballast Arms', items: Object.entries(SHOP).filter(([, v]) => (v.gun ? !v.rounds || !v.gun || !has(v.gun) || !SHOP['ammo-' + v.gun] : !v.ammo || has(v.ammo))).map(([id, v]) => ({ id, label: v.label, price: v.price, disabled: blocked(id) || jobs.save.money < v.price })) };
     if (menu === 'wardrobe') return { title: 'Wardrobe', items: [
       { id: 'fit:', label: 'What you came in', price: 0, disabled: !stored.fit }, ...Object.entries(WARDROBE).map(([id, w]) => ({ id: 'fit:' + id, label: w.label, price: 0, disabled: stored.fit === id })),
@@ -613,7 +627,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
   function openHouse() {
     const R = built.safehouse, near = carNear(); R.B.fixed ??= R.B.colliders.length;
     for (const c of stored.cars) if (c.out && !(near && c.type === g.car.type)) c.out = false;      // left somewhere: a friend drove it home
-    fillBays(); hangGuns();
+    fillBays(); hangGuns(); decor.dress(R);
     if (!tv && typeof document !== 'undefined') { const cv = document.createElement('canvas'); cv.width = 384; cv.height = 216; const t = new THREE.CanvasTexture(cv); t.userData.live = true; t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.835), new THREE.MeshBasicMaterial({ map: t, fog: false })); m.position.set(2.1, 1.44, 0.262); m.rotation.y = Math.PI; R.group.add(m); tv = { cv, t, c: cv.getContext('2d') }; R.group.updateMatrixWorld(true); }
     api.home = { x: at.x, z: at.z, floor: T.depth, hang: R.def.hang };
   }
@@ -642,10 +656,12 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
   function carry(k) { const s = g.combat.state; if (!stored.stash.includes(k)) return false; if (!s.owned.includes(k)) s.owned.push(k); stored.stash = stored.stash.filter((q) => q !== k); hangGuns(); g.audio?.reload?.(); return true; }
   function stow(k) { const s = g.combat.state; if (!(k in HOOKS) || !s.owned.includes(k)) return false; if (s.weapon === k) g.combat.select?.(s.owned.find((w) => w !== 'fists' && w !== k) || 'fists'); s.owned = s.owned.filter((w) => w !== k); if (!stored.stash.includes(k)) stored.stash.push(k); hangGuns(); g.audio?.reload?.(); return true; }
   function choose(id) {
+    if (room?.own) { const to = g.lives.choose(id); if (to === 'stay') return; menu = null; if (to) { const d = door; fade(() => { eject(); enterNow(to); door = d; }); } return; }
     if (!menu) return false;
     const item = items().items.find((i) => i.id === id);
     if (!item || item.disabled) return false;
-    if (menu === 'counter') {
+    if (decor.has(menu)) { const to = decor.choose(menu, id); if (!to) return false; menu = to; }
+    else if (menu === 'counter') {
       const v = SHOP[id];
       if (!jobs.spend(v.price)) return false;
       if (v.gun) { g.combat.give(v.gun, v.rounds); g.combat.select?.(v.gun); }
@@ -693,7 +709,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     if (out > 0.75 || lat > 0.75 || !into(d.h + Math.PI) || (p.y ?? 0) > (g.city.heightAt?.(me.x, me.z) ?? 0) + 1) return;
     way.block = d; if (d.kind !== 'store' && wanted()) say('Not with the police on your heels.', 'bad'); else enter(d);
   }
-  function near(reach) { let b = null, bd = reach; for (const d of g.city.doors || []) { const k = Math.hypot(d.x - me.x, d.z - me.z); if (k < bd && ROOMS[d.kind]) { bd = k; b = d; } } return b; }
+  function near(reach) { let b = null, bd = reach; for (const d of g.city.doors || []) { const k = Math.hypot(d.x - me.x, d.z - me.z); if (k < bd && ROOMS[d.kind]) { bd = k; b = d; } } return b || g.lives?.near(me.x, me.z, bd) || null; }
 
   function update(dt, ctx) {
     if (ctx) { if (Number.isFinite(ctx.x) && Number.isFinite(ctx.z)) { me.x = ctx.x; me.z = ctx.z; } me.mode = ctx.mode; me.yaw = ctx.yaw || 0; me.aiming = !!ctx.aiming; }
@@ -702,14 +718,14 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     walkThrough(dt);
     if (!room) return;
     if (at.kind === 'safehouse') drawTV(Math.min(dt, 0.1));
-    room.keeper?.update?.(Math.min(dt, 0.1), 0);
+    room.keeper?.update?.(Math.min(dt, 0.1), 0); if (room.own) g.lives.update(Math.min(dt, 0.1), me);
     spot = findSpot();
     if (at.kind === 'store' && !pending) robbery(Math.min(dt, 0.1));
   }
 
   function prompt() {
     if (pending || menu) return null;
-    if (!room) { const d = me.mode === 'foot' ? findDoor() : null; return d ? `Enter ${d.name}` : null; }
+    if (!room) { const d = me.mode === 'foot' ? findDoor() : null; return d ? (d.live ? d.ask || `Enter ${d.name}` : `Enter ${d.name}`) : null; }
     if (spot === 'exit') return 'Leave';
     if (!spot) return null;
     if (spot.id === 'till') return cooldown[door.id] > 0 ? 'The till is empty' : rob.going ? 'Keep aiming at the clerk' : armed() ? 'Aim at the clerk to rob the till' : 'Come back armed, or just browse';
@@ -727,7 +743,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     get robbery() { return rob.going ? rob : null; },
     get garage() { return stored.garage; },
     get coat() { return stored.coat; }, get fit() { return stored.fit; }, get cars() { return stored.cars; }, get stash() { return stored.stash; }, carry, stow, get carAway() { return stored.away; }, home: null, outfitLook: () => WARDROBE[stored.fit] || null,
-    rooms: built, build: roomFor,
+    rooms: built, build: roomFor, decor,
   };
   return api;
 }

@@ -130,7 +130,7 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
   const wasVP = new THREE.Matrix4(), invV = new THREE.Matrix4(); let hadVP = false, blurT = null, litT = null;
   const film = THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;', 'const float toneMappingExposure=1.;');
   const lensUniforms = flareUniforms(); lensUniforms.uFlareThreshold.value = 7; lensUniforms.uFlareStreak.value = .07; lensUniforms.uFlareGhosts.value = .025; lensUniforms.uFlareFringe.value = .07; if (mobile) { lensUniforms.uFlareGhosts.value = 0; lensUniforms.uFlareFringe.value = 0; }      // phones keep the streak only
-  const final = pass(`varying vec2 v; uniform sampler2D map, shade, glow, rays, expo, lampMap; uniform float lampK; uniform vec2 px, hpx; uniform float aoOn, glowK, raysK, time, aspect, gain, dof, heat, horizon; uniform vec3 rayTint; ${FAR}
+  const final = pass(`varying vec2 v; uniform sampler2D map, shade, glow, rays, expo, lampMap; uniform float lampK; uniform vec2 px, hpx; uniform float aoOn, glowK, raysK, time, aspect, gain, dof, heat, horizon, grade; uniform vec3 rayTint; ${FAR}
     uniform sampler2D depthMap; uniform float near, far; float linZ(float d){ return near*far/(far-d*(far-near)); }
     ${film}
     vec2 shadeAt(){      // half-size result, taken from the neighbours at the same distance so edges stay sharp
@@ -161,9 +161,13 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
       c=pow(max(c,0.),vec3(1.34))*1.16; c=mix(vec3(l),c,1.04);      // the punchy look: AgX on its own is deliberately flat
       c*=mix(vec3(.95,1.,1.07),vec3(1.02,1.,.97),smoothstep(.02,.5,l)); c=clamp(c,0.,1.);
       c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
+      if(grade>.5){ float m=dot(c,vec3(.299,.587,.114));      // photo mode's filters
+        if(grade<1.5){ c=mix(vec3(m),c,.86); c=c*vec3(1.07,1.,.86)+vec3(.045,.022,.03)*(1.-c); }
+        else if(grade<2.5) c=vec3(smoothstep(-.04,.98,m*1.04));
+        else { c=mix(vec3(m),c,.7); c=c*vec3(.88,1.01,1.1)+vec3(-.01,.02,.05)*(1.-m); c=mix(c,c*c*(3.-2.*c),.35); } c=clamp(c,0.,1.); }
       float g=fract(sin(dot(gl_FragCoord.xy+time*61.7,vec2(12.9898,78.233)))*43758.5453)-.5; c+=g*(.018*(1.-l)+.004);
       gl_FragColor=vec4(c,1.); }`,
-  { ...lensUniforms, ...U({ map: null, shade: null, glow: null, rays: null, expo: null, lampMap: null, lampK: 0, depthMap: null, px: v2(), hpx: v2(), aoOn: 1, glowK: LOOK.bloom, raysK: 0, time: 0, aspect: 1, gain: 1, dof: 0, heat: 0, horizon: .5, rayTint: new THREE.Vector3(...LOOK.rays.tint) }), near: lens.near, far: lens.far }, { defines: { SHARP: 1 } });
+  { ...lensUniforms, ...U({ map: null, shade: null, glow: null, rays: null, expo: null, lampMap: null, lampK: 0, depthMap: null, px: v2(), hpx: v2(), aoOn: 1, glowK: LOOK.bloom, raysK: 0, time: 0, aspect: 1, gain: 1, dof: 0, heat: 0, grade: 0, horizon: .5, rayTint: new THREE.Vector3(...LOOK.rays.tint) }), near: lens.near, far: lens.far }, { defines: { SHARP: 1 } });
 
   // big screens: the world is drawn at the size the computer can hold, then rebuilt at the screen's own sharpness. Each new point is
   // gathered along the edge it lies on, not across it, so slanted lines stay thin and clean; a last touch of sharpening brings back fine texture
@@ -243,12 +247,12 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
     if (state.bloom) for (let i = pyr.length - 1; i > 0; i--) draw(up, pyr[i - 1], { map: pyr[i].texture, px: [1 / pyr[i].width, 1 / pyr[i].height] });
     camera.getWorldDirection(fw); const flatLen = Math.hypot(fw.x, fw.z) || 1e-3;
     const grow = size.x > w + 1; if (grow) { ldr ||= new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); if (ldr.width !== w || ldr.height !== h) ldr.setSize(w, h); }
-    draw(final, grow ? ldr : null, { dof: state.inside ? 0 : state.dof, heat: state.inside ? 0 : state.heat, horizon: .5 - fw.y / flatLen / (2 * t), lampMap: litT?.texture || null, lampK: litT ? api.lampK : 0, map: picture, shade: S1.texture, glow: pyr[0].texture, rays: rayT.texture, expo: E[flip].texture, depthMap, px: [1 / w, 1 / h], hpx: [1 / S1.width, 1 / S1.height],
+    draw(final, grow ? ldr : null, { grade: state.grade || 0, dof: state.inside ? 0 : state.dof, heat: state.inside ? 0 : state.heat, horizon: .5 - fw.y / flatLen / (2 * t), lampMap: litT?.texture || null, lampK: litT ? api.lampK : 0, map: picture, shade: S1.texture, glow: pyr[0].texture, rays: rayT.texture, expo: E[flip].texture, depthMap, px: [1 / w, 1 / h], hpx: [1 / S1.width, 1 / S1.height],
       aoOn: state.ao ? 1 : 0, glowK: state.bloom ? LOOK.bloom : 0, raysK: LOOK.rays.gain * amount * 10, time: clock, aspect: w / h, gain: renderer.toneMappingExposure * api.gain });
     if (grow) draw(crisp, null, { map: ldr.texture, px: [1 / w, 1 / h] });
     renderer.autoClear = clear; renderer.shadowMap.autoUpdate = shadows; info.autoReset = auto;
     info.render.calls = calls; info.render.triangles = tris;      // the statistics stay about the city
   }
-  const api = { /** pixels of the drawn world per page pixel; 0: the same as the screen */ scale: 0, render, resize: fit, state, get target() { return main; }, lamps, heads, headDirs, lampK: 0, gain: 1, sunOn: 1 };
+  const api = { /** pixels of the drawn world per page pixel; 0: the same as the screen */ scale: 0, render, resize: fit, state, shift(dx) { wasVP.multiply(new THREE.Matrix4().makeTranslation(-dx, 0, 0)); }, get target() { return main; }, lamps, heads, headDirs, lampK: 0, gain: 1, sunOn: 1 };
   return api;
 }
