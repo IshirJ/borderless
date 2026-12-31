@@ -5,11 +5,12 @@ import * as THREE from 'three';
 import { NOISE } from './ruinshader.js';
 
 const T = { stones: 600, stonesPhone: 220, bits: 700, bitsPhone: 300, marks: 14, marksPhone: 8, cells: 14, cellsPhone: 10, gravity: 9.81, away: 70, wait: 6, wind: 5 };
-export const GRAIN = { glass: 0, spark: 1, grit: 2, drop: 3, sand: 4, soil: 5, ember: 6 };      // how a grain looks and lands
+export const GRAIN = { glass: 0, spark: 1, grit: 2, drop: 3, sand: 4, soil: 5, ember: 6, leaf: 7, mud: 8 };      // how a grain looks and lands
 const DUST = { dust: 0, sand: 1, steam: 2, soil: 3 };                                            // blast.js: how pale and what colour a puff is
 export const SURF = { stone: 0, asphalt: 0, sand: 1, grass: 2, water: 3, wood: 4, metal: 5 };
 // what lies under your feet, and what flies up from it
-const STUFF = { stone: { c: [.36, .345, .32], puff: 'dust', grain: 'grit' }, asphalt: { c: [.085, .085, .09], puff: 'dust', grain: 'grit' }, sand: { c: [.55, .44, .29], puff: 'sand', grain: 'sand' }, grass: { c: [.075, .05, .03], puff: 'soil', grain: 'soil' }, water: { c: [.4, .5, .5], puff: 'steam', grain: 'drop' }, wood: { c: [.24, .16, .095], puff: 'dust', grain: 'grit' }, metal: { c: [.2, .2, .21], puff: 'dust', grain: 'spark' } };
+const STUFF = { stone: { c: [.36, .345, .32], puff: 'dust', grain: 'grit' }, asphalt: { c: [.085, .085, .09], puff: 'dust', grain: 'grit' }, sand: { c: [.55, .44, .29], puff: 'sand', grain: 'sand' }, grass: { c: [.075, .05, .03], puff: 'soil', grain: 'soil' }, water: { c: [.4, .5, .5], puff: 'steam', grain: 'drop' }, wood: { c: [.24, .16, .095], puff: 'dust', grain: 'grit' }, metal: { c: [.2, .2, .21], puff: 'dust', grain: 'spark' },
+  wet: { c: [.27, .205, .135], puff: null, grain: 'mud' }, soil: { c: [.07, .048, .03], puff: 'soil', grain: 'soil' }, gravel: { c: [.30, .29, .27], puff: 'dust', grain: 'grit' } };      // finer than the marks need: touch.js tells them apart
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), h2 = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /** weather: () => 0..1, how hard it storms */
@@ -65,20 +66,22 @@ export function createDebris({ scene, city, blast, props = null, life = null, we
   const NB = mobile ? T.bitsPhone : T.bits, bg = new THREE.BufferGeometry(), at = (n, k, v = 0) => { const a = new THREE.BufferAttribute(new Float32Array(NB * k).fill(v), k); a.setUsage(THREE.DynamicDrawUsage); bg.setAttribute(n, a); return a; }, bP = at('position', 3), bG = at('go', 4), bL = at('born', 4, -99); let nb = 0, till = 0;      // go: speed, ground height · born: when, lasts, kind, size
   const bu = { t: { value: 0 }, day: blast.day || { value: 1 }, tall: { value: 800 }, wind: { value: new THREE.Vector2() } }, bits = new THREE.Points(bg, new THREE.ShaderMaterial({ uniforms: bu, transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 go, born; uniform float t, tall; uniform vec2 wind; varying vec4 k;
-      void main(){ float a=t-born.x, K=born.z, G=9.81, h=max(position.y-go.w,0.); bool on=a>=0.&&a<born.y; vec3 p=position; float still=0., splash=0.;
-        float e=K<.5?.22:K<1.5?.48:K<2.5?.25:K<3.5?0.:K>5.5?.3:.04, f=K<1.5?.6:.35, air=K<1.5?.5:K<3.5?.9:1.5, t1=(go.y+sqrt(max(go.y*go.y+2.*G*h,0.)))/G, u=min(a,t1), d=(1.-exp(-air*u))/air;
+      void main(){ float a=t-born.x, K=born.z, G=K>6.5&&K<7.5?1.7:9.81, h=max(position.y-go.w,0.); bool on=a>=0.&&a<born.y; vec3 p=position; float still=0., splash=0.;
+        float e=K<.5?.22:K<1.5?.48:K<2.5?.25:K<3.5?0.:K>5.5&&K<6.5?.3:K>6.5&&K<7.5?0.:.04, f=K<1.5?.6:.35, air=K<1.5?.5:K<3.5?.9:1.5, t1=(go.y+sqrt(max(go.y*go.y+2.*G*h,0.)))/G, u=min(a,t1), d=(1.-exp(-air*u))/air;
         p.xz+=go.xz*d+wind*max(0.,u-d); p.y+=go.y*u-.5*G*u*u; vec2 v=go.xz*exp(-air*u); float r=a-t1;
         if(r>0.){ float vy=sqrt(go.y*go.y+2.*G*h)*e; p.y=go.w; for(int i=0;i<3;i++){ v*=f; float T=2.*vy/G; if(r<T){ p.xz+=v*r; p.y=go.w+vy*r-.5*G*r*r; r=-1.; break; } p.xz+=v*T; r-=T; vy*=e; } if(r>=0.) still=1.; if(K>2.5&&K<3.5){ splash=(a-t1)/.22; if(splash>1.) on=false; } }
         vec4 q=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*q; gl_PointSize=on?clamp(born.w*(1.+splash*3.)*tall/-q.z,1.2,26.):0.; if(!on) gl_Position=vec4(2.,2.,2.,1.); k=vec4(K,a/max(born.y,.01),fract(born.x*7.31+position.x*13.7)+a*(1.-still*.98)*(5.+6.*fract(position.z*9.1)),splash); }`,
     fragmentShader: `uniform float day; varying vec4 k; void main(){ vec2 p=gl_PointCoord-.5; float r=length(p), l=mix(.12,1.,day);
       if(k.x<.5){ float s=sin(k.z*6.), c=cos(k.z*6.); p=mat2(c,-s,s,c)*p; if(abs(p.x)*1.9+abs(p.y+p.x*.4)>.45) discard; float g=pow(abs(sin(k.z*3.)),6.); gl_FragColor=vec4(mix(vec3(.10,.14,.15),vec3(1.5,1.6,1.6),g)*l,(.35+.6*g)*(1.-smoothstep(.8,1.,k.y))); return; }
       if(r>.5) discard; float o=1.-smoothstep(.75,1.,k.y);
-      if(k.x<1.5||k.x>5.5){ float h=1.-k.y; gl_FragColor=vec4(mix(vec3(2.,.25,.02),vec3(9.,5.,1.6),h*h)*(1.-r*1.6)*(k.x>5.5?.5:1.),h); }
+      if(k.x>6.5&&k.x<7.5){ float s=sin(k.z*4.), c=cos(k.z*4.); p=mat2(c,-s,s,c)*p; p.y/=.35+.65*abs(sin(k.z*2.3)); if(abs(p.y)>.24-p.x*p.x) discard; gl_FragColor=vec4(mix(vec3(.16,.21,.06),vec3(.34,.35,.14),.5+.5*sin(k.z*.7))*l,1.-smoothstep(.75,1.,k.y)); return; }
+      if(k.x>1.5&&(k.x<2.5||k.x>3.5)&&(k.x<5.5||k.x>7.5)){ float th=atan(p.y,p.x)+k.z*2.; if(r>.35+.09*sin(th*2.)+.06*sin(th*3.+1.7)) discard; l*=1.05-p.y*1.1; }      // no two crumbs are round
+      if(k.x<1.5||k.x>5.5&&k.x<6.5){ float h=1.-k.y; gl_FragColor=vec4(mix(vec3(2.,.25,.02),vec3(9.,5.,1.6),h*h)*(1.-r*1.6)*(k.x>5.5?.5:1.),h); }
       else if(k.x<2.5) gl_FragColor=vec4(vec3(.20,.175,.15)*l,o);
-      else if(k.x<3.5){ if(k.w>0.){ if(abs(p.y)>.16) discard; gl_FragColor=vec4(vec3(.75,.82,.84)*l,.4*(1.-k.w)); } else gl_FragColor=vec4(mix(vec3(.45,.55,.58),vec3(1.1),step(length(p+vec2(.1,.12)),.14))*l,.62); }
-      else gl_FragColor=vec4((k.x<4.5?vec3(.60,.48,.32):vec3(.085,.058,.036))*(.75+.5*fract(k.z*3.7))*l,o); }` })); bits.name = 'debris bits'; bits.frustumCulled = false; bits.visible = false; bits.renderOrder = 4; root.add(bits);
+      else if(k.x<3.5){ if(k.w>0.){ if(abs(p.y)>.16) discard; gl_FragColor=vec4(vec3(.75,.82,.84)*l,.4*(1.-k.w)); } else gl_FragColor=vec4(mix(vec3(.62,.70,.73),vec3(1.15),smoothstep(.34,.05,length(p+vec2(.08,.10))))*l,.85*smoothstep(.5,.22,r)); }
+      else gl_FragColor=vec4((k.x<4.5?vec3(.60,.48,.32):k.x>7.5?vec3(.27,.20,.13):vec3(.085,.058,.036))*(.75+.5*fract(k.z*3.7))*l,o); }` })); bits.name = 'debris bits'; bits.frustumCulled = false; bits.visible = false; bits.renderOrder = 4; root.add(bits);
   function grain(kind, x, y, z, vx, vy, vz, size, stay) {
-    const i = nb = (nb + 1) % NB, fall = (vy + Math.sqrt(Math.max(0, vy * vy + 20 * Math.max(0, y - (cheap.y ?? 0))))) / 9.81; let lx = x + vx * fall * .7, lz = z + vz * fall * .7, g = city.heightAt(lx, lz); if (g < -.6) g = -.6;
+    const i = nb = (nb + 1) % NB, fall = (vy + Math.sqrt(Math.max(0, vy * vy + 20 * Math.max(0, y - (cheap.y ?? 0))))) / 9.81; let lx = x + vx * fall * .7, lz = z + vz * fall * .7, g = city.heightAt(lx, lz); if (g < -.6) g = -.6; if (y > 2.4 && city.roofAt) { const r = city.roofAt(lx, lz); if (r > 2 && y > r - 1) g = r; }
     if (vx * vx + vz * vz > 4 && inWall(lx, g + 1, lz)) { vx *= .3; vz *= .3; lx = x + vx * fall * .7; lz = z + vz * fall * .7; g = Math.max(-.6, city.heightAt(lx, lz)); }      // a wall is in the way: it drops down in front of it
     bP.setXYZ(i, x, y, z); bG.setXYZW(i, vx, vy, vz, g + .03); bL.setXYZW(i, clock, stay, kind, size); bP.needsUpdate = bG.needsUpdate = bL.needsUpdate = true; till = Math.max(till, clock + stay); return i;
   }
@@ -86,7 +89,7 @@ export function createDebris({ scene, city, blast, props = null, life = null, we
 
   /* ---------------------------------------------------------------- dust, steam, spray */
   const O = { life: 1, vx: 0, vy: 0, vz: 0, s0: 1, s1: 2, heat: 0 };
-  function dust(x, y, z, s0, s1, stay, vy, thick = .7, vx = 0, vz = 0, kind = 'dust') { O.life = stay; O.s0 = s0; O.s1 = s1; O.vy = vy; O.vx = vx; O.vz = vz; O.heat = -DUST[kind] - clamp(thick, .05, .95); blast.puff(x, y, z, O); }
+  function dust(x, y, z, s0, s1, stay, vy, thick = .7, vx = 0, vz = 0, kind = 'dust') { if (!kind) return; O.life = stay; O.s0 = s0; O.s1 = s1; O.vy = vy; O.vx = vx; O.vz = vz; O.heat = -DUST[kind] - clamp(thick, .05, .95); blast.puff(x, y, z, O); }
   function smoke(x, y, z, s0, s1, stay, vy, heat = 0, vx = 0, vz = 0) { O.life = stay; O.s0 = s0; O.s1 = s1; O.vy = vy; O.vx = vx; O.vz = vz; O.heat = Math.max(0, heat); blast.puff(x, y, z, O); }
   const surface = (x, z) => (city.isWater?.(x, z) ? 'water' : z < 570 && city.lawnAt?.(x, z) ? 'grass' : city.surfaceAt?.(x, z) || 'stone'), puffOf = (x, z) => (STUFF[surface(x, z)] || STUFF.stone).puff;
   function splash(x, z, size) { const y = Math.max(-.6, city.heightAt(x, z)); for (let i = 0; i < 5; i++) { const a = R(0, 6.3); grain(3, x, y + .1, z, Math.cos(a) * R(.4, 2), R(2, 4) + size * 2, Math.sin(a) * R(.4, 2), .05 + size * .06, 2); } if (size > .3) mark('water', 'ring', x, z, 1 + size * 2, 0); }
@@ -136,10 +139,10 @@ export function createDebris({ scene, city, blast, props = null, life = null, we
   /* ---------------------------------------------------------------- the ground is struck */
   const flow = {}, half = mobile ? .5 : 1, SHAPE = { blast: ['crater', 2.6, 1], missile: ['crater', 3.1, 1.2], slam: ['slam', 3.6, .8], punch: ['slam', 1.5, .3], car: ['slam', 1.6, .25], beam: ['cut', .34, .12], lightning: ['bolt', 3.4, .3], fire: ['burn', 1.9, .1], bullet: ['chip', .13, .04], water: ['wet', 2.6, .1], sonic: [null, 6, .3] };
   /** something hits the ground (or the water, or a car roof) at x, y, z. Returns { surface, mark } */
-  function ground({ x, y = null, z, dir = null, kind = 'blast', power = 1, radius = 0 }) {
+  function ground({ x, y = null, z, dir = null, kind = 'blast', power = 1, radius = 0, on = null }) {
     if (!(power > 0) || !Number.isFinite(x + z)) return null; const K = SHAPE[kind] || SHAPE.blast, k = Math.cbrt(power), g0 = city.heightAt(x, z); let surf = surface(x, z), gy = surf === 'water' ? -.55 : g0;
     let car = null; if (y !== null && y > g0 + .35 && life) for (const c of life.cars) if (Math.abs(c.x - x) < 2.6 && Math.abs(c.z - z) < 2.6 && Math.hypot(c.x - x, c.z - z) < 2.2 && y < g0 + 2.4) { car = c; break; } if (car) { surf = 'metal'; gy = y; }
-    const S = STUFF[surf] || STUFF.stone, r = radius ? clamp(radius * .5, K[1] * .5, K[1] * 2.2) : K[1] * k, constant = kind === 'beam' || kind === 'fire' || kind === 'water'; let o = null, soft = surf === 'sand' || surf === 'grass', dx = dir?.x || 0, dz = dir?.z || 0; const dl = Math.hypot(dx, dz); if (dl > .01) { dx = dx / dl * Math.min(1, dl); dz = dz / dl * Math.min(1, dl); }
+    const fine = on || api.feel?.(x, z, y ?? 0); if (on && !car) surf = on === 'wet' ? 'sand' : on === 'soil' ? 'grass' : on === 'gravel' ? 'stone' : on === 'puddle' ? 'asphalt' : on === 'shallow' ? 'water' : on; const S = !car && FINE[fine] === surf && STUFF[fine] || STUFF[surf] || STUFF.stone, r = radius ? clamp(radius * .5, K[1] * .5, K[1] * 2.2) : K[1] * k, constant = kind === 'beam' || kind === 'fire' || kind === 'water'; let o = null, soft = surf === 'sand' || surf === 'grass', dx = dir?.x || 0, dz = dir?.z || 0; const dl = Math.hypot(dx, dz); if (dl > .01) { dx = dx / dl * Math.min(1, dl); dz = dz / dl * Math.min(1, dl); }
     if (surf !== 'water' && surf !== 'metal' && K[0]) o = kind === 'beam' ? cut(surf, x, z, r) : mark(surf, soft && K[0] === 'slam' ? 'crater' : K[0], x, z, soft && K[0] === 'slam' ? r * .8 : r, kind === 'blast' || kind === 'missile' ? 1 : 0); if (constant) { if (clock - (flow[kind] ?? -9) < (mobile ? .09 : .05)) return (out.surface = surf, out.mark = o, out); flow[kind] = clock; }
     out.surface = surf; out.mark = o; const E = K[2] * power, far = Math.hypot(x - cam.x, z - cam.z); if (far > 380) return out; const lots = half * (far > 150 ? .4 : 1), hot = kind === 'beam' || kind === 'fire', many = (v) => { const q = v * lots; return Math.floor(q) + (Math.random() < q % 1 ? 1 : 0); }, s0 = Math.sqrt(E); cheap.y = gy;
     if (surf === 'water') { // a column goes up, drops rain back, rings run out; heat makes steam
@@ -160,10 +163,9 @@ export function createDebris({ scene, city, blast, props = null, life = null, we
     if (surf === 'sand' && !wide) for (let i = 0; i < many(16 * s0); i++) { const h = Math.random(), a = R(0, 6.3); dust(x + Math.cos(a) * r * .2, gy + .2, z + Math.sin(a) * r * .2, .5, R(1.1, 2.2), R(1, 1.9), (3 + 9 * h) * Math.min(1.3, .5 + s0 * .6), .8, Math.cos(a) * R(.5, 3) + dx * 4, Math.sin(a) * R(.5, 3) + dz * 4, 'sand'); }      // the plume: up, and down again
     if (E > .2 && kind !== 'sonic') props?.push?.(x, z, r * 1.4, 7 * s0); else if (kind === 'sonic') props?.push?.(x, z, r, 6); return out;
   }
-  const out = { surface: '', mark: null }, vel = { x: 0, y: 0, z: 0, a: 0 }, turf = [0, 0, 0];
-  /** engines, rotors and boots that blow at the ground from (x, y, z): call it every frame, power 1 is a flight suit, 4 a helicopter */
-  function thrust(x, y, z, power = 1) { const water = city.isWater(x, z), g = water ? -.55 : city.heightAt(x, z), h = y - g, reach = 5 + power * 3.5; if (h < 0 || h > reach || clock - (flow.thrust ?? -9) < (mobile ? .07 : .035)) return false; flow.thrust = clock; const k = (1 - h / reach), S = STUFF[water ? 'water' : surface(x, z)] || STUFF.stone, r = .4 + h * .28 + power * .35; cheap.y = g;
-    for (let i = 0; i < 2; i++) { const a = R(0, 6.3), v = (4 + 5 * power ** .5) * k * R(.7, 1.3), cx = Math.cos(a), cz = Math.sin(a), hard = S.puff === 'dust' ? .22 : S.puff === 'soil' ? .10 : .4; dust(x + cx * r, g + (water ? .7 : .18), z + cz * r, .35 + power * .12, R(1.1, 2) * (1 + power * (water ? .12 : .3)), R(.7, 1.7), R(.2, .9), hard * (.35 + k), cx * v, cz * v, S.puff); if (i < (mobile ? 1 : 2)) grain(GRAIN[water ? 'drop' : S.grain === 'spark' ? 'grit' : S.grain], x + cx * r, g + .06, z + cz * r, cx * v * 1.2, R(.5, 2.4) * (.5 + k), cz * v * 1.2, water ? .06 : .04, R(1, 2)); } if (water && clock - (flow.wash ?? -9) > .6) { flow.wash = clock; mark('water', 'ring', x, z, 3 + power); } props?.push?.(x, z, power, 2 * k * power); return true; }
+  const FINE = { wet: 'sand', soil: 'grass', gravel: 'stone' }, out = { surface: '', mark: null }, vel = { x: 0, y: 0, z: 0, a: 0 }, turf = [0, 0, 0];
+  /** engines, rotors and boots that blow at the ground: the old short form of touch.hover. power 1 is a flight suit, 4 a helicopter */
+  function thrust(x, y, z, power = 1) { return api.touch ? api.touch.hover({ id: 'thrust', x, y, z, power, size: power > 2.4 ? power * 1.1 : .5 }) > 0 : false; }
 
   /* ---------------------------------------------------------------- simple names for everyone else */
   /** kind: stone, slab, rod, glass, spark, ember, grit, sand, soil, drop, dust, steam, smoke, fire, splash. dir: { x, y, z } the way it flies, power: 1 is a good blow */
@@ -182,7 +184,7 @@ export function createDebris({ scene, city, blast, props = null, life = null, we
     for (const o of M) { if (!o.on) continue; if (clock - o.born > o.stay) { wipe(o); continue; } any = true; ball.center.set(o.x, city.heightAt(o.x, o.z), o.z); ball.radius = o.r + o.len; if (Math.hypot(o.x - cam.x, o.z - cam.z) < T.away || frustum.intersectsSphere(ball)) o.gone = 0; else if ((o.gone += .5) >= T.wait) wipe(o); } marksMesh.visible = any;
   }
   function clear() { for (let i = 0; i < top; i++) if (C.st[i]) { C.st[i] = 0; C.own[i] = -1; put(i, 0); } flying = top = 0; mesh.count = 0; bL.array.fill(-99); bL.needsUpdate = true; till = 0; for (const o of M) if (o.on) wipe(o); marksMesh.visible = false; line.m = null; }
-  return { burst, stream, ground, thrust, stone, lying, grain, dust, smoke, mark, free, update, clear, surface, wind, marks: M, pieces: C, STONE, RUST, get state() { return { stones: top, flying, marks: M.reduce((s, o) => s + (o.on ? 1 : 0), 0), bits: clock < till }; } };
+  const api = { wetness: () => (weather ? weather() || 0 : 0), feel: null, touch: null, burst, stream, ground, thrust, stone, lying, grain, dust, smoke, mark, free, update, clear, surface, wind, marks: M, pieces: C, STONE, RUST, get state() { return { stones: top, flying, marks: M.reduce((s, o) => s + (o.on ? 1 : 0), 0), bits: clock < till }; } }; return api;
 }
 export const GRIT = `float rgH(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
     float rgN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(rgH(i),rgH(i+vec3(1,0,0)),f.x),mix(rgH(i+vec3(0,1,0)),rgH(i+vec3(1,1,0)),f.x),f.y),mix(mix(rgH(i+vec3(0,0,1)),rgH(i+vec3(1,0,1)),f.x),mix(rgH(i+vec3(0,1,1)),rgH(i+1.),f.x),f.y),f.z); }`;

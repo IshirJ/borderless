@@ -15,4 +15,6 @@ export const CITIES = {
   bangalore: { x: -6000, z: 2600, name: 'Bangalore', note: 'MG Road, Cubbon Park and Shivajinagar', leaf: true, line: true, full: .85, crowd: 1, tall: .6, deck: .2, brick: .12, stone: .2, tones: ['#e6cfa6', '#d99a6c', '#cfd8b8', '#e9e2d0', '#c98f7a', '#a9c0c4', '#f0dcb4', '#d8b4b0'], shops: ['MG ROAD STORES', 'BRIGADE ARMS', 'COMMERCIAL ST GROCER', 'YOUR FLAT'], race: ['Cubbon Park loop', 2600],
     mix: ['scooter', 'moto', 'sedan', 'scooter', 'bubble', 'bus', 'moto', 'taxi', 'scooter', 'van', 'suv', 'moto', 'truck', 'bubble', 'police', 'scooter', 'medic'], kerb: ['scooter', 'moto', 'scooter', 'bubble', 'sedan', 'bicycle', 'moto', 'van', 'suv'] },
 };
+/** where they drive on the left: 1 = right, -1 = left */
+export const driveSide = (id) => (/^(london|singapore|hongkong|bangalore)$/.test(id) ? -1 : 1);
 export const NAMES = Object.fromEntries(Object.entries(CITIES).map(([id, c]) => [id, c.name]));

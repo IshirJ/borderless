@@ -21,7 +21,7 @@ export function createBlast({ scene, city, life, combat, police, props, audio, m
         float heat=max(f.w,0.)*(1.-smoothstep(.05,.62,f.z))*smoothstep(.25,.85,body*.7+t*.5);
         vec3 fire=mix(vec3(2.6,.35,.03),vec3(16.,8.5,2.6),smoothstep(.35,.95,heat))*heat*body*1.6;
         float a=body*fade*.72*(1.-heat*.8);
-        vec3 smoke=mix(vec3(.035,.034,.036),vec3(.30,.22,.16),clamp(side*.9+.35,0.,1.)*(.35+.65*t))*(1.+heat*3.); if(f.w<-.01){ float b=floor(-f.w), lit=clamp(side*1.1+.45,0.,1.)*(.4+.6*t); vec3 lo=b<.5?vec3(.16,.145,.125):b<1.5?vec3(.26,.20,.13):b<2.5?vec3(.42,.46,.49):vec3(.05,.036,.024), hi=b<.5?vec3(.66,.57,.46):b<1.5?vec3(.78,.62,.40):b<2.5?vec3(.95,.98,1.):vec3(.24,.17,.11); smoke=mix(lo,hi,lit)*mix(.10,1.,day); a=body*fade*fract(-f.w); }
+        vec3 smoke=mix(vec3(.035,.034,.036),vec3(.30,.22,.16),clamp(side*.9+.35,0.,1.)*(.35+.65*t))*(1.+heat*3.); if(f.w<-.01){ float b=floor(-f.w), lit=clamp(side*1.1+.45,0.,1.)*(.4+.6*t); vec3 lo=b<.5?vec3(.16,.145,.125):b<1.5?vec3(.37,.27,.17):b<2.5?vec3(.42,.46,.49):vec3(.05,.036,.024), hi=b<.5?vec3(.66,.57,.46):b<1.5?vec3(1.06,.82,.55):b<2.5?vec3(.95,.98,1.):vec3(.24,.17,.11); smoke=mix(lo,hi,lit)*mix(.10,1.,day); a=body*fade*fract(-f.w); }
         gl_FragColor=vec4(smoke*a+fire*fade,a); }`,
   });
   const cloud = new THREE.Mesh(geo, mat); cloud.frustumCulled = false; cloud.renderOrder = 7; cloud.visible = false; cloud.name = 'blast'; scene.add(cloud);

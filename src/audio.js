@@ -20,6 +20,8 @@ const SURFACES = {
   asphalt: ['bandpass', 1400, 0.8, 0.22, 0.08, 100, 0.09],
   grass: ['highpass', 2600, 0.6, 0.11, 0.14, 80, 0.04],
   wood: ['bandpass', 650, 2.5, 0.3, 0.1, 170, 0.14],
+  wet: ['lowpass', 620, 1.1, 0.3, 0.13, 58, 0.09], soil: ['lowpass', 800, 0.6, 0.24, 0.12, 62, 0.08], metal: ['bandpass', 1900, 7, 0.26, 0.16, 320, 0.13], gravel: ['bandpass', 3300, 0.9, 0.3, 0.12, 110, 0.05],
+  shallow: ['bandpass', 950, 0.7, 0.42, 0.24, 90, 0.05], puddle: ['bandpass', 1500, 0.8, 0.34, 0.15, 105, 0.07], water: ['lowpass', 900, 0.7, 0.4, 0.3, 70, 0.05],
 };
 
 const clamp = (v, a = 0, b = 1) => (v > a ? (v < b ? v : b) : a); // NaN -> a
@@ -234,6 +236,9 @@ export function createAudio() {
       burst(p[0], p[1], p[2], p[3] * k, p[4]);
       const f = p[5] * rand(0.85, 1.18);
       tone('sine', f, f * 0.6, p[6] * k * rand(0.7, 1.2), 0.08);
+      if (surface === 'shallow' || surface === 'puddle') { burst('highpass', 2600, 0.7, p[3] * 0.4 * k, 0.12, rand(0.05, 0.09), 0.02); tone('sine', rand(420, 760), rand(900, 1300), 0.03 * k, 0.05, rand(0.06, 0.12)); }      // the drops falling back
+      if (surface === 'metal') tone('triangle', rand(520, 700), rand(500, 640), 0.05 * k, 0.22);
+      if (surface === 'gravel') for (let i = 0; i < 3; i++) burst('bandpass', rand(2600, 4600), 2, p[3] * 0.4, 0.03, rand(0.02, 0.1));
       if (surface === 'sand' || surface === 'grass') burst(p[0], p[1] * 1.4, p[2], p[3] * 0.5, p[4] * 0.7, rand(0.03, 0.06), 0.015);
     },
     grunt(d = 0) {      // a short hurt voice, no words

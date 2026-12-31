@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { letGo } from './lean.js';
 import { ruinPatch, ruinDepth, ruinTwin } from './ruinshader.js';
 import { store, flatten, squeeze, open as unpack, build as buildGeo } from './pack.js';
-import { CITIES } from './cities.js';
+import { CITIES, driveSide } from './cities.js';
 import { createLandmarks } from './landmarks.js';
 export const SITES = CITIES;
 // bridges: from, to, width, height at each end, rise in the middle
@@ -219,11 +219,11 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
     const crossed = (x, z, dx, dz, me) => { const l = segs.get(Math.floor(x / 30) * 65536 + Math.floor(z / 30)); if (!l) return 0; for (const s of l) { if (s.r === me || s.r.w < 6.5 || s.r.kind === 'pedestrian' || Math.abs(s.dx * dx + s.dz * dz) > .8) continue; const t = clamp((x - s.ax) * s.dx + (z - s.az) * s.dz, 0, s.L), d = Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t); if (d < s.r.w / 2 + 5.2) return d < s.r.w / 2 + 1.2 ? 2 : 1; } return 0; };
     const WHITE = [.62, .61, .57], YELLOW = [.60, .42, .08]; let lampSide = 1, done = 0;
     for (const R of C.roads) {
-      if (R.w < 6.5 || R.kind === 'pedestrian') continue; const lanes = Math.max(1, Math.round((R.w - 1.6) / 3.3)); let run = 0, was = 1, lampAt = 12;
+      if (R.w < 6.5 || R.kind === 'pedestrian') continue; const left = driveSide(id) < 0, lanes = Math.max(1, Math.round((R.w - 1.6) / 3.3)); let run = 0, was = 1, lampAt = 12;
       for (let k = 1; k < R.P.length; k++) { const [ax, az] = R.P[k - 1], [bx, bz] = R.P[k], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, nx = dz, nz = -dx, big = R.w > 8.5;
         for (let s = 0; s < L; s += 3) { const e = Math.min(L, s + 3), x = ax + dx * (s + e) / 2, z = az + dz * (s + e) / 2, hit = crossed(x, z, dx, dz, R), g = chunk(x, z), dash = Math.floor((run + s) / 3) % 3 === 0;
           const strip = (o, w, c, a = s, b = e) => flat(g.paint, ax + dx * a + nx * o, az + dz * a + nz * o, ax + dx * b + nx * o, az + dz * b + nz * o, w, .025, c.map((v) => v * (.72 + .3 * hash(x, o))));
-          if (!hit) { for (let l = 1; l < lanes; l++) { const o = -R.w / 2 + .8 + l * (R.w - 1.6) / lanes, mid = !R.one && Math.abs(l - lanes / 2) < .3; if (mid) { strip(o - .13, .11, YELLOW); strip(o + .13, .11, YELLOW); } else if (dash) strip(o, .13, WHITE); } if (/motor|trunk/.test(R.kind)) { strip(-R.w / 2 + .5, .14, WHITE); strip(R.w / 2 - .5, .14, WHITE); } if (!R.one && lanes % 2 && lanes > 1 && dash) strip(0, .12, YELLOW); }
+          if (!hit) { for (let l = 1; l < lanes; l++) { const o = -R.w / 2 + .8 + l * (R.w - 1.6) / lanes, mid = !R.one && Math.abs(l - lanes / 2) < .3; if (mid) { if (left) strip(o, .15, WHITE); else { strip(o - .13, .11, YELLOW); strip(o + .13, .11, YELLOW); } } else if (dash) strip(o, .13, WHITE); } if (/motor|trunk/.test(R.kind)) { strip(-R.w / 2 + .5, .14, WHITE); strip(R.w / 2 - .5, .14, WHITE); } if (!R.one && lanes % 2 && lanes > 1 && dash) strip(0, .12, left ? WHITE : YELLOW); }
           if (hit === 1 && big && !/motor|trunk|link/.test(R.kind)) { for (let o = -R.w / 2 + .7; o < R.w / 2 - .4; o += 1.1) strip(o, .55, WHITE, s + .1, Math.min(e, s + 2.9)); if (!was) flat(g.paint, ax + dx * (s - .8) - nx * R.w / 2, az + dz * (s - .8) - nz * R.w / 2, ax + dx * (s - .8) + nx * R.w / 2, az + dz * (s - .8) + nz * R.w / 2, .4, .026, WHITE); }
           was = hit; if (!hit && run + s > lampAt) { lampAt += 34; lampSide = -lampSide; const o = (R.w / 2 + .7) * lampSide, lx = x + nx * o, lz = z + nz * o; if (sea(C, lx, lz) > .6 && road(C, lx, lz) > .3) { g.lamps.push(lx, lz, Math.atan2(-nx * lampSide, -nz * lampSide)); (C.lampPts ||= []).push(lx - nx * lampSide * 2.4, 8.3, lz - nz * lampSide * 2.4); } } }
         run += L; }

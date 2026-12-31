@@ -72,7 +72,7 @@ export function createMenu(g) {
   }
 
   /* ---------- full screen */
-  const TABS = [['map', 'Map'], ['missions', 'Missions'], ['tasks', 'Tasks'], ['rides', 'Vehicles'], ['weapons', 'Loadout'], ['crew', 'Crew'], ['settings', 'Settings']];
+  const TABS = [['map', 'Map'], ['missions', 'Missions'], ['tasks', 'Tasks'], ['rides', 'Vehicles'], ['weapons', 'Loadout'], ['crew', 'Crew'], ['heroes', 'Heroes'], ['villains', 'Villains'], ['settings', 'Settings']];
   const root = $(`<section id="menu" role="dialog" aria-modal="true" aria-label="Phone"><header><nav role="tablist">${TABS.map(([id, n]) => `<button role="tab" data-tab="${id}">${n}</button>`).join('')}</nav><button id="menuClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="menuBody"></div></section>`); document.body.append(root);
   const body = root.querySelector('#menuBody'); let tab = 'map', shown = false, big = null, bc = null; const view = { x: 0, z: 0, k: 1 };
   root.querySelector('#menuClose').addEventListener('click', () => g.toggle());
@@ -100,6 +100,7 @@ export function createMenu(g) {
       const again = (sel) => { const y = body.scrollTop; show('crew'); body.scrollTop = y; if (typeof sel === 'string') body.querySelector(sel)?.focus({ preventScroll: true }); };
       fillCrew(body, c, again);
       if (c.count) for (const [id, title, note] of [['follow', 'Follow me', 'Stay close and fight whoever fights you.'], ['hold', 'Hold here', 'Stay on this spot and guard it.'], ['attack', 'Attack', 'Go after anyone hostile in sight.']]) body.append(item(title, note, c.order === id ? 'Now' : '', { on: c.order === id, run: () => { c.setOrder(id); show('crew'); } }));
+    } else if (t === 'heroes' || t === 'villains') { g.heroes().page(t, body, () => g.toggle());
     } else if (t === 'weapons') { g.loadout.fill(body, () => { const y = body.scrollTop; show('weapons'); body.scrollTop = y; });
     } else for (const s of g.settings()) body.append(item(s.title, s.note, s.value, { run: () => { s.run(); if (shown) show('settings'); } }));
     root.querySelector(`[data-tab=${t}]`).focus({ preventScroll: true });

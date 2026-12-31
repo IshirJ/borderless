@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RU, KIND, MAX, GONE } from './ruinshader.js';
 import { GRIT } from './debris.js';
+import { createTouch } from './touch.js';
 
 // size: how wide the wound is (m, at power 1) · hurt: what it takes from the building · reach: how far from the centre walls are looked for · many: how many walls one hit can mark
 const LOOK = {
@@ -26,6 +27,7 @@ export function createRuin({ scene, city, metro, blast, life, debris, audio = nu
   { const g = new THREE.BufferGeometry(), f = (n, k, v = 0) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k).fill(v), k)); f('position', 3, -50); f('normal', 3, 1); f('uv', 2); f('color', 4, 1); for (const n of ['aF', 'aR', 'aS']) f(n, 4); for (const [a, [b, d]] of twin) { const m = new THREE.Mesh(g, b); m.name = 'ruin ready'; m.customDepthMaterial = d; m.castShadow = m.receiveShadow = true; m.visible = false; m.frustumCulled = false; root.add(m); } }
 
   /* ================================================================ pools */
+  const touch = debris.touch = createTouch({ scene, city, debris, blast, props, life, audio, weather: () => debris.wetness?.() || 0, mobile, renderer }); debris.feel = touch.feel;
   const { stone, dust: puff, grain: bit, STONE: CONC, RUST } = debris, m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), q5 = new THREE.Quaternion(), ax = new THREE.Vector3();
 
   // --- small bullet marks: flat pictures on the wall
@@ -241,7 +243,7 @@ export function createRuin({ scene, city, metro, blast, life, debris, audio = nu
 
   /* ================================================================ every frame */
   function update(dt, camera) {
-    clock += dt; camera.updateMatrixWorld(); debris.update(dt, camera); cam.copy(camera.position); if (blast.day) blast.day.value = 1 - metro.night * .93; if (!live && !hurt.size && !panMesh.visible) { if (dirty) push(); return; }
+    clock += dt; camera.updateMatrixWorld(); debris.update(dt, camera); touch.update(dt, camera); cam.copy(camera.position); if (blast.day) blast.day.value = 1 - metro.night * .93; if (!live && !hurt.size && !panMesh.visible) { if (dirty) push(); return; }
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv); RU.uRuD.value.set(metro.night, clock % 1000); busy = Math.max(0, busy - dt);
     for (const f of falls) if (f.on) { step(f, dt); const H = f.heap; if (H) { if (H.rise && H.grow < 1) H.grow = Math.min(1, H.grow + dt * .6); H.mesh.scale.y = Math.max(.001, H.grow); H.mesh.updateMatrixWorld(true); } }
     movePanels(dt);
@@ -251,8 +253,8 @@ export function createRuin({ scene, city, metro, blast, life, debris, audio = nu
     lookT -= dt; if (lookT < 0) { lookT = .5; for (const g of hurt) { if (g.fall && !g.fall.done) continue; if (away(g) >= T.away && !inView(g)) { g.away = (g.away || 0) + .5; if (g.away >= T.wait) restore(g); } else g.away = 0; } for (let i = 0; i < chipAt.length; i++) if (chipAt[i] && clock - chipAt[i].t > 90 && !seen(chipAt[i].x, 2, chipAt[i].z, 2)) hideChip(i); }
   }
   const fireP = { life: 1, vx: 0, vy: 0, vz: 0, s0: 1, s1: 2, heat: 1 }, moving = (f) => f.on && !f.done;
-  function clear() { for (const g of [...hurt]) restore(g); for (const f of falls) if (f.on) restore(f.g); debris.clear(); for (const o of panels) o.st = 0; panMesh.visible = false; chips.count = nextM = 0; chipAt.length = 0; cut.o = null; push(); }
+  function clear() { for (const g of [...hurt]) restore(g); for (const f of falls) if (f.on) restore(f.g); debris.clear(); touch.clear(); for (const o of panels) o.st = 0; panMesh.visible = false; chips.count = nextM = 0; chipAt.length = 0; cut.o = null; push(); }
 
   metro.heap = (x, z) => (RU.uRfN.value ? heapAt(x, z) : -99); metro.lid = (x, z) => (RU.uRfN.value ? lidAt(x, z) : 1e4);
-  const api = { hit, ground: debris.ground, update, clear, collapse, restore, at: (x, y, z, reach = 4) => (walls(x, y, z, reach, 1) ? W[0].g : null), shielded, strength, get state() { return { wounds: live, damaged: hurt.size, falling: falls.filter(moving).length, down: falls.filter((f) => f.on && f.g.gone).length, ...debris.state }; }, recs, falls, heaps, LOOK }; blast.ruin = api; return api;
+  const api = { touch, hit, ground: debris.ground, update, clear, collapse, restore, at: (x, y, z, reach = 4) => (walls(x, y, z, reach, 1) ? W[0].g : null), shielded, strength, get state() { return { wounds: live, damaged: hurt.size, falling: falls.filter(moving).length, down: falls.filter((f) => f.on && f.g.gone).length, ...debris.state }; }, recs, falls, heaps, LOOK }; blast.ruin = api; return api;
 }

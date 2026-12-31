@@ -78,12 +78,12 @@ export function createMotion(player) {
       if (fresh) for (const e of moves) e.was.copy(e.b.position); for (const e of moves) { e.vs.copy(e.b.position).sub(e.was).divideScalar(dt); e.was.copy(e.b.position); }      // noted before the hips sink: that part has its own spring
       if (low > .002 || st) { B.begin(); B.drop(0, -low * scale, (-low * .12 - (st ? st.k * st.back : 0)) * scale); }      // the hips go down after that: the fall goes on into the knees
       jolted = false; if (goal.ground) plant(dt, B, goal); else for (const f of feet) { f.foot.getWorldPosition(f.was); f.on = false; f.o.set(0, 0, 0); f.v.set(0, 0, 0); f.held = false; }
-      if (st && !goal.ground) hang(B, st); if (st) hands(dt, B, st, met, goal); for (const e of elbows) { if (st) { const w = e.b.quaternion.angleTo(e.q), most = (e.foot ? 23 : st.quick ? 19 : 12.5) * dt; if (w > most) e.b.quaternion.copy(q.copy(e.q).slerp(e.b.quaternion, most / w)), e.b.updateWorldMatrix(false, true); } e.q.copy(e.b.quaternion); } for (const h of palmAt) { h.go.copy(h.was); h.b.getWorldPosition(h.was).sub(last); h.go.sub(h.was).divideScalar(-dt); }
+      if (st && !goal.ground) hang(B, st); if (st) hands(dt, B, st, met, goal); for (const e of elbows) { if (st) { const w = e.b.quaternion.angleTo(e.q), most = (e.foot ? 20 : st.quick ? 19 : 12.5) * dt; if (w > most) e.b.quaternion.copy(q.copy(e.q).slerp(e.b.quaternion, most / w)), e.b.updateWorldMatrix(false, true); } e.q.copy(e.b.quaternion); } for (const h of palmAt) { h.go.copy(h.was); h.b.getWorldPosition(h.was).sub(last); h.go.sub(h.was).divideScalar(-dt); }
       if (fresh) { for (const e of rows) { e.was.copy(e.b.quaternion); e.vs.set(0, 0, 0); } fresh = false; } remember(dt); wdt = dt;
     },
   };
   // the elbow whips round when the hand passes close to the shoulder: in a landing these joints have a top speed (radians a second)
-  const elbows = ['UpperArm', 'Forearm', 'Hand', 'Foot'].flatMap((n) => SIDE.map((s) => ({ foot: n === 'Foot', b: J[`Bip01_${s}_${n}`], q: J[`Bip01_${s}_${n}`].quaternion.clone() })));
+  const elbows = ['UpperArm', 'Forearm', 'Hand', 'Calf', 'Foot'].flatMap((n) => SIDE.map((s) => ({ foot: n === 'Foot' || n === 'Calf', b: J[`Bip01_${s}_${n}`], q: J[`Bip01_${s}_${n}`].quaternion.clone() })));
   /** the same limit on reach, but only k of it, so that it comes and goes with the stance */
   const ease = (full, a0, a1, k) => { const x = tmp[0], y = tmp[1], z = tmp[2]; reach(tmp, 0, full, a0, a1); tmp[0] = x + (tmp[0] - x) * k; tmp[1] = y + (tmp[1] - y) * k; tmp[2] = z + (tmp[2] - z) * k; };
   // a point of the stance in the world

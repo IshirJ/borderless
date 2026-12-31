@@ -1,7 +1,7 @@
 // Life in the real cities: the street graph the traffic follows, its lights, kerbs full of parked cars, and the pavements.
 // life.js owns the pools of cars and people; this file only tells them where to be while you are in New York, Miami or Los Angeles.
 // Everything about a street is worked out once and kept, so a frame costs a few lookups per car.
-import { CITIES } from './cities.js';
+import { CITIES, driveSide } from './cities.js';
 import * as THREE from 'three';
 
 const T = { guests: 18, guestsPhone: 7, parked: 150, parkedPhone: 84, parkedR: 150, parkedRPhone: 118, real: 42, spawnMin: 92, spawnMax: 185, far: 200, comfort: 2.8, giveUp: 40,
@@ -64,6 +64,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     else if (n === 2) { if (quiet && w > 7.9 && w < 9.9) { pr = true; f.push(w / 2 - T.bay - 1.1); b.push(w / 2 - 1.5); } else { f.push(x(1)); b.push(x(1)); } }
     else if (n === 3) { if (quiet) { pl = pr = true; f.push(1.75); b.push(1.75); } else { f.push(x(2)); b.push(x(2)); } }
     else { const h = n >> 1, keep = kind === 'primary' && n < 6 ? 0 : 1; pl = pr = !!keep; for (let i = n - h; i < n - keep; i++) { f.push(x(i)); b.push(x(i)); } }
+    if (driveSide(e.C.id) < 0) { const m = (l) => l.forEach((o, i) => { l[i] = -o; }); m(f); m(b); [pr, pl] = [pl, pr]; }      // the whole street in a mirror: lane 0 stays the one by the middle, the last one stays at the kerb
     return Object.assign(e, { f, r: b, pr, pl, speed: /motor|trunk/.test(kind) && !/link/.test(kind) ? 18 : FAST.test(kind) ? 12 : quiet ? 9 : 11.5 });
   }
 
@@ -110,13 +111,13 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
       await breathe(); }
     const bend = (A, B, turn) => { const pa = A.p, pb = B.p, n = pa.n - 1, x0 = pa.X[n], z0 = pa.Z[n], x3 = pb.X[0], z3 = pb.Z[0], ch = Math.hypot(x3 - x0, z3 - z0), k = ch / (3 * Math.cos(Math.min(Math.abs(turn), 2.9) / 4) ** 2), P = [], m = ch < 3 ? 2 : 12;
       const x1 = x0 + pa.U[n] * k, z1 = z0 + pa.V[n] * k, x2 = x3 - pb.U[0] * k, z2 = z3 - pb.V[0] * k; for (let i = 0; i <= m; i++) { const t = i / m, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; P.push([a * x0 + b * x1 + c * x2 + d * x3, a * z0 + b * z1 + c * z2 + d * z3]); } return polyline(P); };
-    let mid = 0;
-    const move = (A, B, turn) => { const p = bend(A, B, turn); let bad = 0; for (let i = 1; i < p.n - 1; i++) if (!asphalt(p.X[i], p.Z[i]) || city.resolveCircle(p.X[i], p.Z[i], .9).hit) bad++; if (bad > 1) return null; const a = Math.abs(turn); return { id: mid++, from: A, to: B, p, L: Math.max(.01, p.L), turn, v: a < .25 ? 30 : a < .7 ? 8.5 : Math.min(8, Math.max(3.6, Math.sqrt(2.6 * p.L / a))), K: A.K, clash: new Map(), odds: a < .5 ? 4 : a > 2.5 ? .02 : turn < 0 ? 1.3 : 1 }; };
+    let mid = 0; const hand = driveSide(C.id);
+    const move = (A, B, turn) => { const p = bend(A, B, turn); let bad = 0; for (let i = 1; i < p.n - 1; i++) if (!asphalt(p.X[i], p.Z[i]) || city.resolveCircle(p.X[i], p.Z[i], .9).hit) bad++; if (bad > 1) return null; const a = Math.abs(turn); return { id: mid++, from: A, to: B, p, L: Math.max(.01, p.L), turn, v: a < .25 ? 30 : a < .7 ? 8.5 : Math.min(8, Math.max(3.6, Math.sqrt(2.6 * p.L / a))), K: A.K, clash: new Map(), odds: a < .5 ? 4 : a > 2.5 ? .02 : turn * hand < 0 ? 1.3 : 1 }; };
     for (const A of lanes) { const n = A.p.n - 1, h = Math.atan2(A.p.U[n], A.p.V[n]);
       for (const loose of [false, true]) { for (const arm of A.K.arms) { const out = arm.q ? -1 : 1, set = arm.e.lanes.filter((l) => l.dir === out); if (!set.length) continue; if (arm.e === A.e && !(loose && A.K.arms.length === 1)) continue;
           const B0 = set[0], turn = wrap(Math.atan2(B0.p.U[0], B0.p.V[0]) - h); if (Math.abs(turn) > 2.6 && !loose) continue;
-          if (!loose && turn < -.5 && A.i < A.n - 1) continue; if (!loose && turn > .5 && A.i > 0) continue;      // right turns from the right lane, left turns from the left one
-          const B = turn < -.5 ? set[set.length - 1] : turn > .5 ? set[0] : set[Math.max(0, set.length - (A.n - A.i))], m = move(A, B, turn); if (m) A.moves.push(m); } if (A.moves.length) break; }
+          const near = turn * hand; if (!loose && near < -.5 && A.i < A.n - 1) continue; if (!loose && near > .5 && A.i > 0) continue;      // the short turn from the kerb lane, the wide one from the lane by the middle
+          const B = near < -.5 ? set[set.length - 1] : near > .5 ? set[0] : set[Math.max(0, set.length - (A.n - A.i))], m = move(A, B, turn); if (m) A.moves.push(m); } if (A.moves.length) break; }
       await breathe(); }
     // only lanes you can leave and come back to
     { let idx = 0, comp = 0; const low = new Int32Array(lanes.length), num = new Int32Array(lanes.length).fill(-1), on = new Uint8Array(lanes.length), S = [], size = [];
@@ -224,7 +225,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     for (const side of [1, -1]) { if (!(side > 0 ? e.pr : e.pl)) continue; const p = polyline(shifted(e.P, side * (e.w / 2 - 1.28), e.ta, e.tb)), pad = (K) => (K.gate ? T.zebra + 4.5 : 3.5);
       for (let s = pad(e.ka), i = 0; s < p.L - pad(e.kb); s += 6.1 + hash(e.id, i) * .9, i++) { if (hash(e.id * 3 + side, i + .5) > FULL[id] * (mobile ? .8 : 1)) continue; at(p, s, O); const { x, z, dx, dz } = O;
         if (!asphalt(x, z) || !asphalt(x + dx * 2.4, z + dz * 2.4) || !asphalt(x - dx * 2.4, z - dz * 2.4) || city.resolveCircle(x, z, 1.4).hit || onOther(e, x, z)) continue;
-        const r = hash(i + 7, e.id), K = KERB[id], type = K[Math.floor(r * K.length)], flip = side < 0 && !e.one; out.push({ x, z, h: Math.atan2(dx, dz) + (flip ? Math.PI : 0) + (hash(i, e.id) - .5) * .03 + (type === 'moto' || type === 'bicycle' || type === 'scooter' ? .75 : 0), type, color: livery[type] || paint[Math.floor(hash(e.id, i * 3) * paint.length)], car: null, gone: false }); } }
+        const r = hash(i + 7, e.id), K = KERB[id], type = K[Math.floor(r * K.length)], flip = side * driveSide(id) < 0 && !e.one; out.push({ x, z, h: Math.atan2(dx, dz) + (flip ? Math.PI : 0) + (hash(i, e.id) - .5) * .03 + (type === 'moto' || type === 'bicycle' || type === 'scooter' ? .75 : 0), type, color: livery[type] || paint[Math.floor(hash(e.id, i * 3) * paint.length)], car: null, gone: false }); } }
     return out;
   }
   function onOther(e, x, z) { const l = net.C.segs.get(key(x, z, 30)); if (!l) return false; for (const s of l) { if (s.r.w <= 5 || OFF.test(s.r.kind)) continue; const t = Math.max(0, Math.min(s.L, (x - s.ax) * s.dx + (z - s.az) * s.dz)), d = Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t); if (d < s.r.w / 2 - 1.6) return true; } return false; }

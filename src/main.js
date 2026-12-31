@@ -32,6 +32,7 @@ import { createRadio } from './radio.js';
 import { createMetro, SITES } from './metro.js';
 import { CITIES } from './cities.js';
 import { createSuit } from './suit.js';
+import { createHeroes } from './heroes.js';
 import { createCityPlay } from './cityplay.js';
 import { createWeather, patchWet, HOURS, SKIES } from './weather.js';
 import { createLook, patchFog, airGLSL } from './look.js';
@@ -186,11 +187,11 @@ window.claude?.hot?.snapshot?.(() => ({
 
 // ---------- sound + feedback ----------
 const audio = createAudio(), radio = createRadio(() => audio.ctx, () => audio.out); let station = 0, aboard = false;      // the car radio starts with the engine and remembers its station
-const fx = { shake: 0, dip: 0, blend: 1, from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), fov: 62, lastSpeed: 0, lastStep: 0 };
+const fx = { shake: 0, dip: 0, blend: 1, from: new THREE.Vector3(), fromQ: new THREE.Quaternion(), fov: 62, lastSpeed: 0, lastStep: 0 }, feetOn = { low: 0, mode: '', boot: false };
 
 // ---------- fighting and the law ----------
 // inside a shop or the safehouse the room replaces the city underfoot
-let places = null, missions = null, crew = null, army = null, moves = null;
+let places = null, missions = null, crew = null, army = null, moves = null, heroes = null;
 const here = () => (places?.inside ? places.solid : world);
 const ground = { heightAt: (x, z) => (places?.inside ? places.solid : city).heightAt(x, z), resolveCircle: (x, z, r) => (places?.inside ? places.solid : city).resolveCircle(x, z, r), isWater: (x, z) => (places?.inside ? places.solid : city).isWater(x, z), surfaceAt: (x, z) => (places?.inside ? places.solid : city).surfaceAt(x, z), lowAt: (x, z) => (places?.inside ? 0 : city.lowAt(x, z)), roofAt: (x, z) => (places?.inside ? 0 : city.roofAt(x, z)) };
 // the player's own footing: a roof holds you once you are on it, and its walls no longer push you out
@@ -247,7 +248,7 @@ let phone = false, wheel = false, raceHeld = false, topLevel = 0;
 const facing = () => (game.mode === 'car' ? car.state.h + game.carLook : game.yaw);
 const tasks = createTasks({ jobs, say, audio, where: (k) => (k === 'depot' ? jobs.depot : k === 'respray' ? jobs.shop : k === 'race' ? races.list[0] : (city.doors || []).find((d) => d.kind === k) || null) });
 const races = createRaces({ scene, city, life, jobs, missions, say, audio, tasks }), pickups = createPickups({ scene, city, jobs, combat, audio, say, tasks }), cityplay = createCityPlay({ metro, city, craft, jobs, races, pickups });
-const menu = createMenu({ metro, visit, city, life, jobs, missions, combat, police, tasks, say, toggle: togglePhone, loadout: createLoadout({ combat, police, city, say, places: () => places, setWay: (...a) => menu.setWay(...a), close: () => togglePhone() }),
+const menu = createMenu({ heroes: () => heroes, metro, visit, city, life, jobs, missions, combat, police, tasks, say, toggle: togglePhone, loadout: createLoadout({ combat, police, city, say, places: () => places, setWay: (...a) => menu.setWay(...a), close: () => togglePhone() }),
   me: () => { const c = car.state, q = game.mode === 'car' ? c : player.state; return { x: q.x, z: q.z, h: q.h, look: facing(), mode: game.mode, fly: suit.flying, car: { x: c.x, z: c.z } }; },
   crew: () => crew, extraPins: () => [...crime.pins(), ...races.list.map((q) => ({ kind: 'race', x: q.x, z: q.z, name: `Race: ${q.name}` })), ...craft.list.filter((c) => !c.gone && c !== craft.active).map((c) => ({ kind: c.S.kind, x: c.state.x, z: c.state.z, name: c.S.name }))],
   rides: () => [
@@ -358,6 +359,7 @@ addEventListener('keydown', (e) => {
     const n = +e.key; if (n > 0) $('rows').querySelectorAll('button')[n - 1]?.click(); return;
   }
   keys.add(e.code); if (suit.on && suit.key(e.code)) return;      // the suit has its own weapons
+  if (heroes.on && heroes.key(e.code)) return; if (game.started && e.code === 'KeyZ') return void heroes.openWheel(); if (heroes.wheelOpen && e.code === 'Escape') return void heroes.openWheel(false);
   if (game.started && moves.key(e.code)) return;
   if (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter') act();
   if (e.code === 'KeyM') togglePhone();
@@ -375,7 +377,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys.delete(e.code); moves.keyUp(e.code); if (e.code === 'KeyB') crew.release(); if (e.code === 'KeyH') { car.horn = false; audio.horn(false); } });
 function releaseAll() {
   crew?.cancel(); moves?.guard(false);
-  suit?.trigger(false, true); suit?.guard(false); touch.down = false;
+  suit?.trigger(false, true); suit?.guard(false); heroes?.trigger(false); touch.down = false;
   combat.trigger(false); aimState.held = false; car.horn = false; audio.horn(false);
   keys.clear(); touch.stickX = touch.stickY = 0; touch.gas = touch.brake = touch.jump = touch.hand = touch.fast = false; thumbs?.clear();
   lookId = null; dragging = false; setKnob(0, 0);
@@ -451,7 +453,7 @@ function readInput() {
   if (thumbs.locks.size && game.mode === 'foot' && !suit.flying) thumbs.unlock();
   input.throttle = THREE.MathUtils.clamp(kz + (touch.gas ? 1 : 0) - (touch.brake ? 1 : 0) + (touch.gas || touch.brake ? 0 : up > .4 ? 1 : up < -.62 ? -1 : 0), -1, 1);
   input.steer = THREE.MathUtils.clamp(kx + touch.stickX * (inCar && Math.abs(touch.stickY) > .3 ? 1.35 : 1), -1, 1);
-  input.handbrake = k('Space') || touch.hand; input.free = input.wade = true; if (inCar) drift.apply(input, input.throttle < -.3 || touch.brake, car.state.speed, 1 / 60); else drift.stop(); if (suit.heavy) input.sprint = false; if (suit.on) { input.up = (input.jump ? 1 : 0) - (k('KeyX') || touch.down ? 1 : 0); if (suit.flying) input.sprint = k('ShiftLeft') || k('ShiftRight') || touch.fast || touch.over; }
+  input.handbrake = k('Space') || touch.hand; input.free = input.wade = true; if (inCar) drift.apply(input, input.throttle < -.3 || touch.brake, car.state.speed, 1 / 60); else drift.stop(); if (suit.heavy) input.sprint = false; if (heroes.on) input.up = k('KeyX') || touch.down ? -1 : 0; if (suit.on) { input.up = (input.jump ? 1 : 0) - (k('KeyX') || touch.down ? 1 : 0); if (suit.flying) input.sprint = k('ShiftLeft') || k('ShiftRight') || touch.fast || touch.over; }
   input.pitch = THREE.MathUtils.clamp((k('ArrowDown') ? 1 : 0) - (k('ArrowUp') ? 1 : 0) + touch.stickY, -1, 1);
   if (game.mode === 'craft') {      // W and S are power; in the helicopter they lean it forward and back
     const ws = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), pedal = (touch.gas ? 1 : 0) - (touch.brake ? 1 : 0), kind = craft.active.S.kind;
@@ -503,7 +505,7 @@ function hop(to) { swapping = true; $('fadeTitle').textContent = $('fadeText').t
 const canTravel = () => (missions.active ? (say('Finish or drop the mission first.'), false) : police.level ? (say('Not while the police are after you.', 'bad'), false) : true);
 function travel(c) {      // from the phone: straight to a boat or aircraft
   if (c.gone || c === craft.active || !canTravel()) return;
-  hop(() => { places.eject(); places.close(); if (game.mode === 'car') toggleCarOut(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; } suit.land(); if (Math.hypot(c.state.x - c.home.x, c.state.z - c.home.z) > 3 && !c.air) craft.park(c); const s = c.state, side = c.S.kind === 'boat' ? c.S.W * .5 + 1.4 : (c.S.kind === 'heli' ? 3 : Math.min(6, c.S.span + 1.2)), x = s.x + Math.cos(s.h) * side, z = s.z - Math.sin(s.h) * side; player.setPose(x, z, s.h, city.isWater(x, z) ? -1.6 : city.heightAt(x, z)); player.setVisible(game.view === 'third'); game.yaw = s.h; camInit = false; fx.blend = 1; });
+  hop(() => { places.eject(); places.close(); if (game.mode === 'car') toggleCarOut(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; } suit.land(); heroes.clear(); if (Math.hypot(c.state.x - c.home.x, c.state.z - c.home.z) > 3 && !c.air) craft.park(c); const s = c.state, side = c.S.kind === 'boat' ? c.S.W * .5 + 1.4 : (c.S.kind === 'heli' ? 3 : Math.min(6, c.S.span + 1.2)), x = s.x + Math.cos(s.h) * side, z = s.z - Math.sin(s.h) * side; player.setPose(x, z, s.h, city.isWater(x, z) ? -1.6 : city.heightAt(x, z)); player.setVisible(game.view === 'third'); game.yaw = s.h; camInit = false; fx.blend = 1; });
 }
 // the flight suit: on or off at any moment, even falling out of a plane
 const compileNow = (o) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(fxLook.target); try { return renderer.compileAsync(o, camera, scene); } finally { renderer.setRenderTarget(was); } };      // shaders of something made during play, before it is seen
@@ -513,14 +515,16 @@ suit.force.ruin = ruin;
 // your own people, and the soldiers at the far end of the airfield
 Object.assign(shared, { blast, suit, mobile, craft, game, flying: () => suit.flying, view: () => facing(), bubble: (who, text) => crew.bubble(who, text) });
 crew = shared.crew = createCrew(shared, jobs); army = createArmy(shared); const war = createWar({ scene, city, craft, combat, police, blast, life, audio, camera, say, mobile, ruin: () => ruin, cannon: () => tank }); police.eyes = () => war.sees; if (police.air) police.air.onWreck = (x, y, z) => { blast.explode(x, z, { y: y + .5 }); ruin.hit({ x, y: y + 1, z, kind: 'blast', power: 2 }); }; suit.force.targets = war; combat.onCrime = (k, x, z) => { army.noise(k, x, z); return police.crime(k, x, z); };
+heroes = createHeroes({ scene, player, makeBody: () => createPlayer(people), city, combat, life, blast, suit, debris: () => debris, mobile, say, onBump: (k) => { fx.shake = Math.max(fx.shake, k); }, prepare: compileNow, look: () => facing(), cash: (n) => combat.onCash?.(n), busy: () => game.mode !== 'foot' || !!places.inside,
+  onFoot: () => { if (game.mode !== 'foot' || places.inside) { say('On foot, out in the open.', 'bad'); return false; } if (suit.on) suitUp(); player.setVisible(game.view === 'third'); } });
 moves = createMoves({ scene, player, city, life, combat, audio, say, game, car, camera, mobile, suit, street, buzz, places: () => places, aim: (on) => { aimState.held = on; }, danger: () => police.level > 0 || moves.fightNear(), dust: (x, y, z) => craft.puff(x, y, z, .35, .7) });
 const arsenal = createArsenal({ scene, combat, blast, player, life, city, ground, audio, mobile, camera, game, car, aimState, moves, suit, craft, say, places: () => places });
 shared.arsenal = arsenal;
 const heights = createHeights({ scene, player, city, moves, game, combat, audio, say, craft, suit, mobile, buzz, places: () => places, cash: (n) => combat.onCash(n) });
 const grab = createHold({ scene, player, city, street, moves, combat, life, game, audio, say, chatter, craft, mobile, buzz, places: () => places });
-function pull(x) { if (game.mode === 'craft' && !craft.active?.S.remote) { war.trigger = x && !sheetOpen(); return; } if (game.mode === 'car' && car.type === 'tank') tank.trigger(x && !sheetOpen()); else if (suit.on) suit.trigger(x && !sheetOpen()); else if (!x || !moves.strike()) combat.trigger(x); }
+function pull(x) { if (game.mode === 'craft' && !craft.active?.S.remote) { war.trigger = x && !sheetOpen(); return; } if (game.mode === 'car' && car.type === 'tank') tank.trigger(x && !sheetOpen()); else if (suit.on) suit.trigger(x && !sheetOpen()); else if (heroes.on) heroes.trigger(x && !sheetOpen()); else if (!x || !moves.strike()) combat.trigger(x); }
 function suitUp() {
-  if (!game.started || resting || swapping || combat.state.dead || player.state.down) return; if (places.inside) return say('Not enough room in here.');
+  if (!game.started || resting || swapping || combat.state.dead || player.state.down) return; if (places.inside) return say('Not enough room in here.'); if (heroes.on) heroes.drop();
   if (suit.on) { suit.wear(false); if (!player.state.grounded && player.state.y > 8) heights.bail(suit.vel?.x, suit.vel?.z); audio.door(false); document.body.removeAttribute('data-suit'); return; }
   let y = 0, vel = null; if (game.mode === 'craft') { const c = craft.active; y = c.state.alt; vel = c.v.clone(); alight(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; player.setPose(c.state.x, c.state.z, c.state.h, c.state.y); } } else if (game.mode === 'car') { toggleCarOut(); const q = city.resolveCircle(car.state.x + Math.cos(car.state.h) * 1.7, car.state.z - Math.sin(car.state.h) * 1.7, .5); player.setPose(q.x, q.z, car.state.h); } else if (!player.state.grounded) y = 9;
   suit.wear(true); audio.door(true); buzz(15); player.setVisible(game.view === 'third'); document.body.dataset.suit = 'on'; if (y > 6) suit.takeoff(vel?.x || 0, vel?.y || 2, vel?.z || 0);
@@ -530,7 +534,7 @@ function suitUp() {
 function visit(id) {
   if (!canTravel()) return; say('Heading for ' + CITIES[id].name + '.');
   metro.load(id).then(async (C) => { if (C) { const s = metro.streetNear(SITES[id].x, SITES[id].z, 900, 10); await metro.settle(s.x, s.z); } if (!C) return say('That city did not load. Check the connection.', 'bad'); hop(() => { places.eject(); places.close(); if (game.mode === 'car') toggleCarOut(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; }
-    suit.land(); const s = metro.streetNear(SITES[id].x, SITES[id].z, 900, 10), ox = Math.cos(s.h) * (s.w / 2 + 1.6), oz = -Math.sin(s.h) * (s.w / 2 + 1.6), q = city.resolveCircle(s.x + ox, s.z + oz, .5); player.setPose(q.x, q.z, s.h, 0); if (!carDead) car.setPose(s.x - Math.cos(s.h) * (s.w / 2 - 1.3), s.z + Math.sin(s.h) * (s.w / 2 - 1.3), s.h); game.yaw = s.h; game.pitch = .06; camInit = false; fx.blend = 1; syncHud(true); }); });
+    suit.land(); heroes.clear(); const s = metro.streetNear(SITES[id].x, SITES[id].z, 900, 10), ox = Math.cos(s.h) * (s.w / 2 + 1.6), oz = -Math.sin(s.h) * (s.w / 2 + 1.6), q = city.resolveCircle(s.x + ox, s.z + oz, .5); player.setPose(q.x, q.z, s.h, 0); if (!carDead) car.setPose(s.x - Math.cos(s.h) * (s.w / 2 - 1.3), s.z + Math.sin(s.h) * (s.w / 2 - 1.3), s.h); game.yaw = s.h; game.pitch = .06; camInit = false; fx.blend = 1; syncHud(true); }); });
 }
 function bring(id) {
   if (!canTravel()) return; if (game.mode !== 'foot' || places.inside) return say('Step outside first.');
@@ -595,17 +599,18 @@ function clipCamera(target, pos) {
 }
 function updateCamera(dt) {
   if (game.mode === 'craft') fx.fov = craft.camera(camera, camPos, dt, game.carLook *= lookId === null && !dragging ? Math.exp(-dt * 1.6) : 1, THREE.MathUtils.clamp(-(game.pitch - .12), -.6, .6) * (game.view === 'first' ? 1 : -1), game.view === 'first', !camInit);
-  else if (game.mode === 'foot' && suit.air > .999) { flyCamera(dt); wasAt.copy(player.state); }
+  else if (game.mode === 'foot' && airy().air > .999) { flyCamera(dt); wasAt.copy(player.state); }
   else if (game.mode === 'foot') {
-    footCamera(dt); const k = suit.air; if (k > .001) { footPos.copy(camera.position); footQ.copy(camera.quaternion); const fov = fx.fov; keepPos.copy(camPos); flyCamera(dt); camPos.copy(keepPos); camera.position.lerpVectors(footPos, camera.position, k); camera.quaternion.slerp(footQ, 1 - k); fx.fov = fov + (fx.fov - fov) * k; } else suit.far = null;
+    footCamera(dt); const k = airy().air; if (k > .001) { footPos.copy(camera.position); footQ.copy(camera.quaternion); const fov = fx.fov; keepPos.copy(camPos); flyCamera(dt); camPos.copy(keepPos); camera.position.lerpVectors(footPos, camera.position, k); camera.quaternion.slerp(footQ, 1 - k); fx.fov = fov + (fx.fov - fov) * k; } else suit.far = null;
   } else carCamera(dt);
   shakeCamera(dt);
 }
 const footPos = new THREE.Vector3(), keepPos = new THREE.Vector3(), footQ = new THREE.Quaternion(), wasAt = new THREE.Vector3();
+const airy = () => (heroes.on ? heroes : suit);      // whoever is in the air: the suit or a hero
 function flyCamera(dt) {
-    const p = player.state, cp = Math.cos(game.pitch), sp = Math.sin(game.pitch), v = suit.speed, d = tmpV.set(Math.sin(game.yaw) * cp, -sp, Math.cos(game.yaw) * cp), far = game.view === 'first' ? -.4 : 4 + Math.min(1, v / 160) * 2; suit.far = (suit.far ?? far) + (far - (suit.far ?? far)) * (1 - Math.exp(-dt * 4));
+    const p = player.state, cp = Math.cos(game.pitch), sp = Math.sin(game.pitch), v = airy().speed, d = tmpV.set(Math.sin(game.yaw) * cp, -sp, Math.cos(game.yaw) * cp), far = game.view === 'first' ? -.4 : heroes.on ? heroes.far : 4 + Math.min(1, v / 160) * 2; suit.far = (suit.far ?? far) + (far - (suit.far ?? far)) * (1 - Math.exp(-dt * 4));
     camTarget.set(p.x, p.y + 1.35, p.z); let q = suit.far; if (q > 0) for (let i = 1; i <= 8; i++) { const s = q * i / 8, x = p.x - d.x * s, y = camTarget.y + .5 - d.y * s, z = p.z - d.z * s, roof = city.roofAt(x, z); if (roof > 2.5 && y < roof + .3 && p.y > -1) { q = Math.max(.8, q * (i - 1) / 8); break; } }
-    camera.position.copy(camTarget).addScaledVector(d, -q); if (q > 0) camera.position.y = Math.max(camera.position.y + .5, city.heightAt(camera.position.x, camera.position.z) + .4, suit.deep ? -99 : .3); camPos.copy(camera.position); camera.lookAt(camTarget.x + d.x * 30, camTarget.y + d.y * 30 + .2, camTarget.z + d.z * 30); fx.fov = 64 + Math.min(1, v / 220) * 26;
+    camera.position.copy(camTarget).addScaledVector(d, -q); if (q > 0) camera.position.y = Math.max(camera.position.y + .5, city.heightAt(camera.position.x, camera.position.z) + .4, suit.deep ? -99 : .3); camPos.copy(camera.position); camera.lookAt(camTarget.x + d.x * 30, camTarget.y + d.y * 30 + .2, camTarget.z + d.z * 30); fx.fov = 64 + Math.min(1, v / 220) * 26 + THREE.MathUtils.smoothstep(v, 220, 1300) * 15; if (v > 250) fx.shake = Math.max(fx.shake, .05 + THREE.MathUtils.smoothstep(v, 250, 1389) * .13);
 }
 function footCamera(dt) {
     const p = player.state, fwd = tmpV.set(Math.sin(game.yaw), 0, Math.cos(game.yaw));
@@ -616,12 +621,12 @@ function footCamera(dt) {
       fx.fov = 72;
     } else {
       camTarget.set(p.x, p.y + 1.45, p.z); moves.eye(camTarget); heights.eye(camTarget); grab.eye(camTarget);
-      const A = aimState.k, out = aimState.out += ((suit.on ? Math.min(1.7, camera.aspect * 1.6) : armed() ? 1 : 0) - aimState.out) * (1 - Math.exp(-dt * 8)), room = places.inside, dist = (room ? room.cameraDist  : suit.on ? 4.7 : 4.2 + heights.k.chute * 4.5) - A * (room ? .9 : 2.1), side = Math.max(out * .5, A * .62); camTarget.x -= fwd.z * side; camTarget.z += fwd.x * side; camTarget.y += A * .12;   // over the right shoulder while aiming
+      const A = aimState.k, out = aimState.out += ((suit.on || heroes.on ? Math.min(1.7, camera.aspect * 1.6) : armed() ? 1 : 0) - aimState.out) * (1 - Math.exp(-dt * 8)), room = places.inside, dist = (room ? room.cameraDist  : heroes.on ? heroes.far + .5 : suit.on ? 4.7 : 4.2 + heights.k.chute * 4.5) - A * (room ? .9 : 2.1), side = Math.max(out * .5, A * .62); camTarget.x -= fwd.z * side; camTarget.z += fwd.x * side; camTarget.y += A * .12;   // over the right shoulder while aiming
       want.set(camTarget.x - fwd.x * cp * dist, Math.max(p.y + 0.35, camTarget.y + sp * dist + 0.25), camTarget.z - fwd.z * cp * dist);
       if (room) want.y = Math.min(want.y, room.floor + room.ceiling - .25);
       clipCamera(camTarget, want);
       if (!camInit || camPos.distanceTo(want) > 25) camPos.copy(want);   // snap after a teleport
-      if (suit.air > .001) camPos.addScaledVector(eye.set(p.x, p.y, p.z).sub(wasAt), suit.air); wasAt.set(p.x, p.y, p.z);      // in the air it goes along with you, so nothing has to catch up afterwards
+      if (airy().air > .001) camPos.addScaledVector(eye.set(p.x, p.y, p.z).sub(wasAt), airy().air); wasAt.set(p.x, p.y, p.z);      // in the air it goes along with you, so nothing has to catch up afterwards
       camPos.lerp(want, 1 - Math.exp(-dt * 14));
       camera.position.copy(camPos); camera.lookAt(camTarget.x, camTarget.y + 0.1, camTarget.z);
       fx.fov = 62 + Math.min(player.state.speed, 6) * 0.7 - A * 12;
@@ -676,7 +681,7 @@ const hud = { speed: $('speed'), unit: $('unit'), place: $('place'), act: $('act
 const was = {}; function put(id, text) { if (was[id] !== text) { was[id] = text; $(id).textContent = text; } }
 let shownSpeed = -1, easedSpeed = 0, shownPlace = '', tellT = 0;
 function countSpeed(dt) {            // the number rolls to the real speed instead of jumping
-  const v = Math.abs(suit.flying ? suit.speed : game.mode === 'craft' ? (craft.active.S.kind === 'boat' ? craft.active.state.speed : craft.active.v.length()) : car.state.speed) * 3.6;
+  const v = Math.abs(suit.flying ? suit.shown : game.mode === 'craft' ? (craft.active.S.kind === 'boat' ? craft.active.state.speed : craft.active.v.length()) : car.state.speed) * 3.6;
   easedSpeed += (v - easedSpeed) * (calm ? 1 : 1 - Math.exp(-dt * 14));
   const n = Math.round(easedSpeed);
   if (n !== shownSpeed) { shownSpeed = n; hud.speed.textContent = n; }
@@ -741,7 +746,7 @@ let last = performance.now(), hudT = 0, frames = 0, span = 0, good = 0, worst = 
 const meter = params.has('fps') && document.body.appendChild(Object.assign(document.createElement('output'), { id: 'fps' }));   // add ?fps to the link to read the real frame rate on any device
 if (meter) meter.style.cssText = 'position:fixed;top:env(safe-area-inset-top,0);left:50%;translate:-50% 0;z-index:99;padding:4px 10px;font:600 13px ui-monospace,monospace;color:#f3ece0;background:rgba(20,23,27,.8);border-radius:0 0 12px 12px;pointer-events:none';
 function frame(now) {
-  const raw = Math.min(Math.max((now - last) / 1000, 0), 0.5), dt = Math.min(raw, 0.05) * (wheel ? .2 : 1); last = now;   // the first frame's timestamp can predate the city build
+  const raw = Math.min(Math.max((now - last) / 1000, 0), 0.5), dt = Math.min(raw, 0.05) * (wheel || heroes.wheelOpen ? .2 : 1) * heroes.slow; last = now;   // the first frame's timestamp can predate the city build
   game.time += dt;
   const live = game.started && !sheetOpen();      // a card or the phone holds the whole world still
   if (live) {
@@ -763,17 +768,19 @@ function frame(now) {
       if (rider.on) rider.dismount(); wreckage.update(dt, { driving: false, input: IDLE }); car.update(dt, { throttle: 0, steer: 0, handbrake: true }, world);
       const air = !player.state.grounded, vy = player.state.vy;
       if (suit.on && !suit.flying && !places.inside && input.jump && !suit.held0) suit.takeoff(0, 9, 0); suit.held0 = input.jump; if (suit.on && !places.inside && !suit.flying) { input.jump = false; if (input.up < 0) suit.cancel(); }
-      if (suit.flying) suit.fly(dt, input, game.yaw, game.pitch, feet); else { heights.before(dt, input); grab.before(dt, input); player.update(dt, input, game.yaw, places.inside ? here() : feet); }
+      if (suit.flying) { const all = raw * dt / Math.max(Math.min(raw, .05), 1e-4); for (let left = all; left > 1e-5 && suit.flying; left -= .05) suit.fly(Math.min(left, .05), input, game.yaw, game.pitch, feet); suit.clocked(all); }      // a slow frame is flown in several steps, so distance never falls behind the clock
+      else if (heroes.on && !places.inside) heroes.move(dt, input, game.yaw, game.pitch, feet); else { heights.before(dt, input); grab.before(dt, input); player.update(dt, input, game.yaw, places.inside ? here() : feet); }
       const p = player.state; if (p.splash) { for (let i = 0; i < 12; i++) craft.puff(p.x, -.4, p.z, 1, 2 + p.splash * .4); audio.land(.8); p.splash = 0; }
       if (p.swim && p.speed > .8 && Math.random() < dt * 24) craft.puff(p.x - Math.sin(p.h) * .9 + (Math.random() - .5) * .4, -.5, p.z - Math.cos(p.h) * .9, .9, 1.1);
       if (!air && !p.grounded && p.vy > 0) audio.jump();
-      if (air && p.grounded) { const k = Math.min(1, -vy / 7); if (!suit.on) fx.dip = 0.12 * k; audio.land(k); buzz(8); heights.landed(); }
-      if (p.step !== undefined && p.step !== fx.lastStep) { fx.lastStep = p.step; if (p.grounded && p.speed > 0.4) audio.footstep(ground.surfaceAt(p.x, p.z), p.speed > 3); }
+      if (air && p.grounded) { const k = Math.min(1, -vy / 7); if (!suit.on && !heroes.on) fx.dip = 0.12 * k; audio.land(k); buzz(8); if (!heroes.on) heights.landed(); }
+      if (!places.inside && !suit.flying && !heroes.flying) { feetOn.low = player.low || 0; feetOn.mode = moves.mode; feetOn.boot = suit.on; ruin.touch.foot(p, feetOn); fx.lastStep = p.step; } else if (p.step !== undefined && p.step !== fx.lastStep) { fx.lastStep = p.step; if (p.grounded && p.speed > 0.4) audio.footstep(ground.surfaceAt(p.x, p.z), p.speed > 3); }
     }
   } else if (!game.started && !game.paused) {
     game.yaw += dt * 0.05;     // slow orbit behind the start screen
   }
   craft.hideOwn = false; if (live) craft.update(dt, input, camera.position);
+  if (live) { if (heroes.on && (game.mode !== 'foot' || places.inside)) heroes.drop(); heroes.update(dt, camera); }
   if (live) suit.update(dt, camera, input); if (suit.on) { const m = suit.flying ? 'fly' : 'on'; if (document.body.dataset.suit !== m) document.body.dataset.suit = m; if (game.mode !== 'foot' || places.inside) { suit.wear(false); document.body.removeAttribute('data-suit'); } }
   if (game.mode === 'craft' && !craft.active.S.remote) { const s = craft.active.state, p = player.state; p.x = s.x; p.y = s.y; p.z = s.z; p.h = s.h; }
   const inCar = game.mode === 'car', flying = game.mode === 'craft' ? craft.active : null, sx = flying ? flying.state : inCar ? car.state : player.state;
@@ -789,7 +796,7 @@ function frame(now) {
     ctx.aiming = !inCar && aimState.held && armed(); aimState.k += ((ctx.aiming ? 1 : 0) - aimState.k) * (1 - Math.exp(-dt * 12)); if (ctx.aiming && !moves.inCover) player.state.h = game.yaw;
     moves.update(dt); tank.update(dt, inCar, facing(), game.pitch); life.mine = car.type; car.driven = inCar && game.view === 'third'; combat.update(dt, ctx); arsenal.update(dt); heights.update(dt); grab.update(dt); if (fired) { fired = false; wreckage.fired(); } if (ctx.aiming && !(moves.inCover && moves.cover.peek < .4)) player.aim(true, game.pitch);      // after combat, which lowers the weapon when nothing is locked
     if (!places.inside) police.update(dt, ctx);
-    places.update(dt, ctx); crime.update(dt, ctx); missions.update(dt, ctx); ctx.dead = combat.state.dead; crew.update(dt, ctx, camera); army.update(dt, ctx); ctx.y = sx.y ?? player.state.y; war.update(dt, ctx); player.bare?.(suit.on); if (places.inside) chatter.hide(); else chatter.update(dt, { x: ctx.me?.x ?? player.state.x, z: ctx.me?.z ?? player.state.z, mode: game.mode }, police.level > 0 || performance.now() - (life.alarm || -1e9) < 6000); syncSheet(); topLevel = police.level ? Math.max(topLevel, police.level) : topLevel;
+    places.update(dt, ctx); crime.update(dt, ctx); missions.update(dt, ctx); ctx.dead = combat.state.dead; crew.update(dt, ctx, camera); army.update(dt, ctx); ctx.y = sx.y ?? player.state.y; war.update(dt, ctx); player.bare?.(suit.on || heroes.on); if (places.inside) chatter.hide(); else chatter.update(dt, { x: ctx.me?.x ?? player.state.x, z: ctx.me?.z ?? player.state.z, mode: game.mode }, police.level > 0 || performance.now() - (life.alarm || -1e9) < 6000); syncSheet(); topLevel = police.level ? Math.max(topLevel, police.level) : topLevel;
     menu.tick(dt); cityplay.update(sx.x, sx.z); if (!places.inside) { raceHeld = races.update(dt, sx.x, sx.z, sx.speed, inCar, car.state); pickups.update(dt, sx.x, sx.z, !inCar); }
     if (inCar) tasks.set('speed', Math.abs(sx.speed) * 3.6);
     if (autoAim && (autoAim += dt) > .5 && !places.robbery) { autoAim = 0; aimState.held = false; }      // lower the gun once the till is done
@@ -806,14 +813,14 @@ function frame(now) {
   camera.userData.lines = innerHeight * pixelRatio; city.update(dt, game.time, camera.position); street.update(dt, camera); if (game.mode !== 'craft') street.lend(sx.x, sx.z, game.mode === 'car' ? 12 + Math.abs(car.state.speed) * .6 : 9);
   updateCamera(dt); if (live) suit.shot(camera, dt); if (outside) { cullView(); nature?.update(dt, camera); life.pack(camera); }
   if (live && outside) {      // engines close to the ground blow dust, sand or spray away
-    const c = game.mode === 'craft' ? craft.active : null; if (suit.flying) debris.thrust(player.state.x, player.state.y, player.state.z, .8 + suit.thrust); else if (c?.S.kind === 'heli' && (c.spool ?? 1) > .2) debris.thrust(c.state.x, c.state.y, c.state.z, 4 * (c.spool ?? 1)); else if (c?.S.jet && (c.spool ?? 0) > .3) debris.thrust(c.state.x - Math.sin(c.state.h) * 9, c.state.y + .8, c.state.z - Math.cos(c.state.h) * 9, 3 * c.spool);
+    const c = game.mode === 'craft' ? craft.active : null; if (suit.flying) ruin.touch.suit(player.state, suit.thrust, suit.v); else if (heroes.flying && heroes.thrust > .1) ruin.touch.suit(player.state, heroes.thrust, heroes.v); else if (c) ruin.touch.craft(c);
     ruin.update(dt, camera);
   }
   countSpeed(dt); hudT += dt; if (hudT > 0.1) { hudT = 0; syncHud(false); fightHud(); }
   moveWorld();
   if (!params.has('noreflect') && Math.hypot(car.state.x - camera.position.x, car.state.z - camera.position.z) < 25) car.reflect(renderer, scene, hideInCube, mobile ? 128 : 256, mobile ? 160 : 420);
   fxLook.state.inside = !outside; if (weather) {
-    const c = camera.position, vx = (c.x - (wind.x ?? c.x)) / (dt || 1), vy = (c.y - wind.y) / (dt || 1), vz = (c.z - wind.z) / (dt || 1), jump = Math.hypot(vx, vy, vz) > 900; wind.x = c.x; wind.y = c.y; wind.z = c.z; const v = jump ? 0 : suit.flying ? suit.speed : inCar ? Math.abs(sx.speed) : flying ? flying.v.length() : 0;
+    const c = camera.position, vx = (c.x - (wind.x ?? c.x)) / (dt || 1), vy = (c.y - wind.y) / (dt || 1), vz = (c.z - wind.z) / (dt || 1), jump = Math.hypot(vx, vy, vz) > (suit.flying ? 1e4 : 900); wind.x = c.x; wind.y = c.y; wind.z = c.z; const v = jump ? 0 : suit.flying ? suit.speed : inCar ? Math.abs(sx.speed) : flying ? flying.v.length() : 0;
     const F = fxLook.state; F.dof = aimState.k * .9; F.focusR = v < 9 || !outside ? 0 : game.view === 'first' ? 1.7 : inCar ? 3.4 : suit.flying ? 1.7 : Math.max(5, (flying?.S.nose || 3) + 3); if (game.view === 'first') F.focus.copy(c); else F.focus.set(sx.x, inCar ? world.heightAt(sx.x, sx.z) + .7 : sx.y + 1, sx.z);
     weather.update(dt, { x: sx.x, y: sx.y || 0, z: sx.z, vx: jump ? 0 : vx, vy: jump ? 0 : vy, vz: jump ? 0 : vz, speed: v, inside: !outside, covered: game.view === 'first' && (inCar || flying), car: inCar ? car.state : null, big: flying ? 2.2 : 1 }); if (inCar || suit.flying) fx.shake = Math.max(fx.shake, weather.state.rush * .16);
   } if (gi) gi.intensity = outside ? weather?.state.gi ?? 1 : 0; heights.after(camera.position); fxLook.render(dt);
@@ -875,5 +882,5 @@ if (params.has('bake')) window.__bake = async () => {
   let t = ''; const u = new Uint8Array(r.file); for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); return { data: btoa(t), buried: r.buried, peak: r.peak };
 };
 // test hooks (used for screenshots)
-setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; metro.near(p.x, p.z, mobile ? 1500 : 5200); }, 1000); if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
-window.__game = { war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };
+setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; const q = suit.flying ? 4 : 0; metro.near(p.x + suit.vel.x * q, p.z + suit.vel.z * q, mobile ? 1500 : 5200); }, 1000); if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
+window.__game = { heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };
