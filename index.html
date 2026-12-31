@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Borderless</title>
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Borderless">
+<meta name="claude:search" content="Borderless is an original open-world 3D driving and walking game set in the fictional harbour city of Port Calder at golden hour. Walk the streets in first or third person, get in a coral sports coupe and drive the coast road. Runs in the browser on laptop, phone and tablet with keyboard, mouse or touch controls. Open-world sandbox, city driving game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>
+/* Design: DESIGN.md. Concept "sun-bleached concrete at low tide". 8-pt grid, type 12 13 15 17 20 26 34 (46 speed), radii 12/18/24/999 */
+:root{--bg:#14171b;--raised:#1d2126;--text:#f3ece0;--muted:#b9ad9a;--line:rgba(243,236,224,.14);--accent:#ff5a3c;--accent-ink:#1a0d08;
+--glass:rgba(24,22,20,.42);--shadow:0 12px 32px rgba(20,12,6,.35);--sans:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,monospace;
+--sl:max(16px,env(safe-area-inset-left));--sr:max(16px,env(safe-area-inset-right));--st:max(16px,env(safe-area-inset-top));--sb:max(16px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:17px/1.45 var(--sans);overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),var(--shadow);border:1px solid var(--line)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(24,22,20,.86)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#down{display:none}#suit{font-size:13px;display:grid;place-items:center}#suit:is([data-suit] *){color:#ffb27a}[data-suit=fly] #fast,[data-suit=fly] #down{display:grid!important;place-items:center}[data-suit=fly] #speedo{display:flex}[data-suit=fly] #sta{display:none}
+#crew{font-size:13px;display:grid;place-items:center}#siren,#tune{display:none;font-size:13px}body[data-riding] #tune,body[data-riding][data-police] #siren{display:grid;place-items:center}#fast{display:none}body[data-quick] #fast{display:grid;place-items:center}</style>
+</head>
+<body data-mode="foot" data-view="third">
+<canvas id="view" aria-label="Game view"></canvas>
+
+<style>
+#view{background:#d9b79a}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 58%,rgba(18,10,6,.34) 100%)}
+.hud{position:fixed;pointer-events:none;opacity:0;transition:opacity .36s ease-out}
+.playing .hud{opacity:1}
+.hud>*{pointer-events:auto}
+#top{top:var(--st);left:var(--sl);right:var(--sr);display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+#place{font:15px/1.2 var(--mono);color:var(--text);padding:8px 16px;border-radius:999px;min-height:32px;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#place:empty{display:none}
+#info{display:flex;flex-direction:column;gap:8px;align-items:flex-start;pointer-events:none;min-width:0}
+#row{display:flex;gap:8px;min-width:0}
+#money{font:600 15px/1.2 var(--mono);padding:8px 16px;border-radius:999px;font-variant-numeric:tabular-nums}
+#job{display:flex;align-items:center;gap:8px;padding:8px 16px 8px 12px;border-radius:18px;font-size:15px;line-height:1.3;font-weight:600}
+#arrow{width:24px;height:24px;fill:var(--accent);flex:none}
+#sub{display:flex;gap:8px;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+#job[data-tone=bad] #left{color:#ffb0a0;font-weight:600}
+#health{font-size:13px;font-weight:600;color:#ffd0b8;text-shadow:0 1px 6px rgba(0,0,0,.8);padding-left:16px}
+#say{position:fixed;left:50%;top:22%;translate:-50% 0;max-width:min(420px,78vw);padding:12px 24px;border-radius:18px;font-size:17px;font-weight:600;text-align:center;opacity:0;transform:translateY(-8px);transition:opacity .24s ease-out,transform .24s ease-out;pointer-events:none}
+#say.show{opacity:1;transform:none}#say[data-tone=good]{color:#ffd79a}#say[data-tone=bad]{color:#ffb0a0}
+.pill{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border-radius:999px;font-size:15px;font-weight:600;white-space:nowrap;transition:transform .16s cubic-bezier(.3,1.6,.5,1),translate .2s ease-out,opacity .2s ease-out}
+.pill:active,.pill.down,.round.down,.round:active{transform:scale(.96)}
+.pill svg,.round svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#act{background:var(--text);color:var(--bg);box-shadow:var(--shadow);opacity:0;pointer-events:none;transform:translateY(8px)}
+#act.show{opacity:1;pointer-events:auto;transform:none}
+#act.side{margin-bottom:120px}
+#bottom{left:var(--sl);right:var(--sr);bottom:var(--sb);display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
+#speedo{display:none;align-items:baseline;gap:8px;padding:8px 16px;border-radius:18px;pointer-events:none}
+[data-mode=car] #speedo{display:flex}
+
+#speed{font:600 46px/1 var(--mono);font-variant-numeric:tabular-nums;min-width:2.2ch;text-align:right}
+#unit{font-size:15px;color:var(--text)}
+#mid{left:0;right:0;bottom:calc(var(--sb) + 64px);display:flex;justify-content:center;pointer-events:none}
+@media (pointer:coarse) and (orientation:landscape){#mid{bottom:calc(var(--sb) + 8px)}[data-mode=foot] #mid{bottom:calc(var(--sb) + 104px);justify-content:flex-end;padding-right:16px}}
+#stick{width:128px;height:128px;border-radius:999px;position:relative;display:none}
+#knob{position:absolute;left:36px;top:36px;width:56px;height:56px;border-radius:999px;background:rgba(243,236,224,.82);box-shadow:var(--shadow);transition:transform .08s linear}
+#pads{display:none;gap:16px;align-items:flex-end}
+.round{width:64px;height:64px;border-radius:999px;display:grid;place-items:center;font-size:13px;font-weight:600;transition:transform .16s cubic-bezier(.3,1.6,.5,1)}
+.round.big{width:80px;height:80px}
+.round.down{background:rgba(243,236,224,.3)}
+@media (pointer:coarse){#stick{display:block}#pads{display:flex}#keys{display:none}}
+[data-mode=foot] .drive{display:none}[data-mode=car] .walk{display:none}
+@media (pointer:coarse) and (orientation:portrait){#pads{display:grid;grid-template-columns:auto auto;gap:8px;justify-items:end;align-items:end}#gas{grid-column:2;grid-row:1/3}#hand{grid-column:1;grid-row:1}#brake{grid-column:1;grid-row:2}#horn{grid-column:2;grid-row:3}#fight{grid-column:1/3;grid-row:4}#mid{bottom:calc(var(--sb) + 152px);justify-content:flex-start;padding-left:16px}#act.side{margin-bottom:0}#row{flex-wrap:wrap;max-width:calc(100vw - 208px)}#say{top:calc(var(--st) + 232px)!important}#job{max-width:calc(100vw - 160px)}}
+#keys{font-size:15px;color:var(--text);background:rgba(24,22,20,.72);transition:opacity .6s ease-in;padding:8px 16px;border-radius:12px;max-width:min(680px,70vw)}
+#keys.gone{opacity:0;pointer-events:none}
+#keys b{color:var(--text);font-weight:600}
+#phone,#mute{min-width:48px;justify-content:center}
+#mute path{transition:opacity .2s ease-out}#mute .cross,#mute.off .wave{opacity:0}#mute.off .cross{opacity:1}
+/* motion: labels grow only when needed, icons morph, place names slide with travel direction */
+#camShape{transition:d .28s ease-out}
+[data-view=first] #camShape{d:path("M3 7C3 7 7 7 12 7C17 7 21 7 21 7C21 7 21 17 21 17C21 17 17 17 12 17C7 17 3 17 3 17Z")}
+.grow{display:inline-grid;grid-template-columns:0fr;opacity:0;margin-left:-8px;transition:grid-template-columns .28s ease-out,opacity .2s ease-out,margin .28s ease-out}
+.grow>span{overflow:hidden;min-width:0}
+#cam{min-width:48px;justify-content:center}
+#cam:hover .grow,#cam:focus-visible .grow,#cam.tell .grow{grid-template-columns:1fr;opacity:1;margin-left:0}
+@media (hover:none){#cam:not(.tell):hover .grow{grid-template-columns:0fr;opacity:0;margin-left:-8px}}
+/* body and trouble: bars, weapon, wanted level, crosshair, knocked-out card */
+#body{display:flex;flex-direction:column;gap:4px;width:148px;padding:8px 12px;border-radius:12px}
+.bar{height:6px;border-radius:999px;background:rgba(243,236,224,.18);overflow:hidden}.bar i{display:block;height:100%;width:100%;transform-origin:0 50%;border-radius:999px;transition:transform .16s ease-out}
+#hp i{background:#8fce8a}#hp.low i{background:var(--accent)}#arm i{background:#8fb8d8}#sta i{background:#e8c987}#arm.none{display:none}
+#right{display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}#right>div{pointer-events:auto}
+#wanted{display:none;gap:4px;align-items:center;padding:8px 12px;border-radius:999px;font-size:13px;font-weight:600}#wanted.on{display:flex}
+#heal{display:none;pointer-events:auto;align-self:flex-start;min-width:64px;height:44px;padding:0 16px;border-radius:999px;color:var(--text);font-weight:600}#heal.on{display:block}#heal:active{background:rgba(143,206,138,.4)}#noStars{pointer-events:auto;margin:-8px -12px -8px 4px;padding:0 16px;height:44px;border:0;border-left:1px solid rgba(243,236,224,.22);border-radius:0 999px 999px 0;background:none;color:var(--text);font-weight:600}#noStars:active{background:rgba(243,236,224,.2)}#wanted svg{width:18px;height:18px;fill:rgba(243,236,224,.22)}#wanted svg.lit{fill:var(--accent)}#wanted.hidden-from svg.lit{animation:cool 1s ease-in-out infinite alternate}@keyframes cool{to{opacity:.3}}
+#gun{display:none;align-items:baseline;gap:8px;padding:8px 16px;border-radius:999px;font:600 15px/1.2 var(--mono)}#gun.on{display:flex}#gun small{font-size:12px;color:var(--muted)}
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;translate:-50% -50%;pointer-events:none;opacity:0;transition:opacity .12s}#cross.on{opacity:.9}
+#cross::before,#cross::after{content:"";position:absolute;background:var(--text);box-shadow:0 0 3px rgba(0,0,0,.7)}#cross::before{left:10px;top:0;width:2px;height:22px;-webkit-mask:linear-gradient(#000 32%,transparent 32% 68%,#000 68%);mask:linear-gradient(#000 32%,transparent 32% 68%,#000 68%)}#cross::after{top:10px;left:0;height:2px;width:22px;-webkit-mask:linear-gradient(90deg,#000 32%,transparent 32% 68%,#000 68%);mask:linear-gradient(90deg,#000 32%,transparent 32% 68%,#000 68%)}
+#cross.hit::before,#cross.hit::after{background:var(--accent)}
+#hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(255,90,60,.5))}
+#fade{position:fixed;inset:0;background:#14100d;opacity:0;pointer-events:none;transition:opacity .4s ease-in-out;display:grid;place-items:center;text-align:center}#fade.on{opacity:1}
+#fade b{display:block;font:700 34px/1.2 var(--mono)}#fade span{font-size:17px;color:var(--muted)}
+/* sheet: briefings, shop counters and the phone share one card */
+#sheet{position:fixed;inset:0;display:none;place-items:center;padding:16px;background:rgba(20,16,13,.45);z-index:20}#sheet.on{display:grid}
+#card{width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow);touch-action:pan-y}
+@media (max-height:480px){#card{padding:16px}#rows{grid-template-columns:1fr 1fr}}#card h2{margin:0 0 8px;font:700 24px/1.2 var(--mono)}#card p{margin:0 0 16px;color:var(--text);line-height:1.5}#card .pay{font:600 17px/1.2 var(--mono);color:#e8c987;margin-bottom:16px}#card .pay:empty,#card p:empty{display:none}
+#rows{display:grid;gap:8px;margin-bottom:16px}#rows:empty{display:none}#rows button{display:flex;justify-content:space-between;gap:16px;min-height:48px;align-items:center;padding:0 16px;border-radius:12px;background:rgba(243,236,224,.07);color:var(--text);font-size:15px;text-align:left}#rows button:disabled{opacity:.45}#rows span:last-child{font:600 15px/1 var(--mono)}
+#rows div{display:flex;justify-content:space-between;gap:16px;font-size:15px;color:var(--muted)}#rows div.now{color:var(--text)}
+#choices{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:-24px;padding:12px 0 24px;margin-bottom:-24px;background:var(--raised)}#choices button{min-height:48px;padding:0 24px;border-radius:999px;font-size:15px;font-weight:600;background:rgba(243,236,224,.1);color:var(--text)}#choices button.main{background:var(--accent);color:var(--accent-ink)}
+#rows button,#choices button{touch-action:pan-y}
+#sheet button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* the round map, the full phone and the weapon wheel */
+#mini{width:128px;height:128px;border-radius:999px;overflow:hidden;flex:none;padding:0;border:2px solid rgba(243,236,224,.55);background:#26282b;box-shadow:var(--shadow)}#mini canvas{width:100%;height:100%;display:block}#top{justify-content:flex-start}#right{margin-left:auto}
+#menu{position:fixed;inset:0;z-index:25;display:none;flex-direction:column;background:#17191c;color:var(--text);padding:var(--st) var(--sr) var(--sb) var(--sl)}#menu.on{display:flex}
+#menu header{display:flex;gap:16px;align-items:center;justify-content:space-between;padding-bottom:12px}#menu nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+#menu nav button{min-height:44px;padding:0 16px;border-radius:999px;font-size:15px;font-weight:600;color:var(--muted);background:none;white-space:nowrap}#menu nav button[aria-selected=true]{background:var(--text);color:var(--bg)}
+#menuClose{width:48px;height:48px;border-radius:999px;flex:none;display:grid;place-items:center;background:rgba(243,236,224,.1);color:var(--text)}#menuClose svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+#menuBody{flex:1;min-height:0;grid-auto-rows:max-content;overflow:auto;display:grid;gap:8px;align-content:start;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));touch-action:pan-y}#menuBody.map{display:flex;gap:12px;overflow:hidden}
+.pane{position:relative;flex:1;min-width:0;border-radius:16px;overflow:hidden}.pane canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}.zoom{position:absolute;right:12px;bottom:12px;display:grid;gap:8px}.zoom button{width:48px;height:48px;border-radius:12px;background:rgba(23,25,28,.86);color:var(--text);font-size:22px}
+.list{width:260px;grid-auto-rows:max-content;flex:none;overflow:auto;display:grid;gap:4px;align-content:start;touch-action:pan-y}
+.item{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px;padding:10px 16px;border-radius:12px;background:rgba(243,236,224,.06);color:var(--text);text-align:left;font-size:15px;touch-action:pan-y}.item b{display:block;font-weight:600}.item span{display:block;font-size:13px;color:var(--muted);line-height:1.4}.item span:empty{display:none}.item em{font:600 14px/1.2 var(--mono);white-space:nowrap}.item>div{min-width:0;flex:1}
+.item.on{background:rgba(255,90,60,.2)}.item.dim{opacity:.55}.item.pin{padding:8px 12px}.item.pin b{font-weight:500}.item.pin b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:9px;background:var(--dot);margin-right:10px}
+.prog{display:block;height:4px;border-radius:9px;background:rgba(243,236,224,.16);margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;background:#e8c987}
+#menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.menu .hud{opacity:0;pointer-events:none}.menu .hud>*{pointer-events:none}
+@media (orientation:portrait) and (max-width:700px){#menuBody.map{flex-direction:column}.list{width:auto;max-height:34%}#top{flex-wrap:wrap}}@media (max-height:480px){#mini{width:104px;height:104px}.list{width:220px}}
+#wheel{position:fixed;inset:0;z-index:15;display:none;background:radial-gradient(circle at center,rgba(20,16,13,.66),rgba(20,16,13,.2) 70%)}#wheel.on{display:block}#wheel button{position:absolute;left:50%;top:50%;width:min(92px,20.5vw);height:60px;border-radius:14px;background:rgba(24,26,29,.92);color:var(--text);display:grid;place-content:center;font-size:14px}#wheel button.now{background:var(--text);color:var(--bg)}#wheel button:disabled{opacity:.4}#wheel span{font-size:12px}#wheel span:empty{display:none}
+#act.plain svg{display:none}#fight{display:none;gap:8px}@media (pointer:coarse){#fight{display:flex}[data-mode=car]:not([data-smg],[data-guns],[data-tank]) #fight{display:none}[data-mode=car] #swap,[data-mode=car][data-smg] #horn,[data-tank] #horn{display:none}}
+</style>
+<div id="wheel"></div><div id="vig"></div><div id="hurt"></div><div id="cross" aria-hidden="true"></div>
+<div class="hud" id="top">
+  <div id="info">
+    <div id="row"><div id="place" class="glass"></div><div id="money" class="glass">$0</div></div>
+    <div id="job" class="glass"><svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6.5 17L12 16.2 5.5 20z"/></svg><div><div id="goal"></div><div id="sub"><span id="dist"></span><span id="left"></span></div></div></div>
+    <div id="body" class="glass" aria-label="Health, armour and stamina"><div class="bar" id="hp"><i></i></div><div class="bar none" id="arm"><i></i></div><div class="bar walk" id="sta"><i></i></div></div><button id="heal" class="glass" aria-label="Heal to full health">Heal</button>
+    <div id="health"></div>
+  </div>
+  <div id="right"><div style="display:flex;gap:8px">
+  <button id="phone" class="pill glass" aria-label="Phone: map and jobs"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M11 18h2"/></svg></button>
+  <button id="suit" class="pill glass" aria-label="Flight suit on or off">Suit</button><button id="crew" class="pill glass" aria-label="Crew: tap to call or give the next order, hold to send home">Crew</button><button id="siren" class="pill glass" aria-label="Siren">Siren</button><button id="tune" class="pill glass" aria-label="Next radio station">Radio</button>
+  <button id="mute" class="pill glass" aria-label="Sound" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+  </button>
+  <button id="cam" class="pill glass" aria-label="Switch camera">
+    <svg viewBox="0 0 24 24"><path id="camShape" d="M2 12C2 12 5.6 5 12 5C18.4 5 22 12 22 12C22 12 18.4 19 12 19C5.6 19 2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="grow"><span id="camLabel">First person</span></span>
+  </button>
+  </div>
+  <div id="wanted" class="glass" role="group" aria-label="Wanted level"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9c-4.500-1.200-8-4-8-9V6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9c-4.500-1.200-8-4-8-9V6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9c-4.500-1.200-8-4-8-9V6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9c-4.500-1.200-8-4-8-9V6z"/></svg><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 7.800-8 9c-4.500-1.200-8-4-8-9V6z"/></svg><span id="wantedText"></span><button id="noStars" aria-label="Clear all stars">Clear</button></div>
+  <div id="gun" class="glass" role="button" aria-label="Reload"><span id="gunName"></span><span id="gunMag"></span><small id="gunAmmo"></small></div>
+  </div>
+</div>
+<div id="say" class="glass" role="status"></div>
+<div class="hud" id="mid">
+  <button id="act" class="pill" aria-label="Get in or out of the car">
+    <svg viewBox="0 0 24 24"><path d="M5 17h14M6 17v2M18 17v2M4 13l2-5.2A2 2 0 0 1 7.9 6.5h8.2A2 2 0 0 1 18 7.8l2 5.2v4H4z"/><path d="M7.5 13.5h.01M16.5 13.5h.01"/></svg><span id="actLabel">Get in</span>
+  </button>
+</div>
+<div class="hud" id="bottom">
+  <div>
+    <div id="stick" class="glass"><div id="knob"></div></div>
+    <div id="keys" class="glass"><span class="walk"><b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump · <b>F</b> get in · <b>Click</b> hit or fire · <b>Right-click</b> aim · <b>Q</b> weapons · <b>R</b> reload · <b>C</b> crouch or slide · <b>X</b> cover · <b>Z</b> block or dodge · <b>G</b> pick up · <b>Y</b> greet · <b>U</b> provoke · <b>T</b> flight suit (<b>E</b> missiles, <b>2</b> beam, <b>3</b> scan, <b>4</b> flares, <b>5</b> drone, <b>6</b> heavy armour, <b>7</b> reserve power, <b>G</b> lift, <b>Right-click</b> shield) · <b>B</b> crew · <b>M</b> map and missions · <b>V</b> camera</span><span class="drive"><b>W/S</b> gas and brake · <b>A/D</b> steer · <b>S + A/D</b> drift · <b>Space</b> handbrake · <b>F</b> get out · <b>H</b> horn · <b>X</b> look back · <b>Shift</b> boost (sports) · <b>G</b> siren (police) · <b>N</b> radio · <b>M</b> map · <b>V</b> camera</span></div>
+  </div>
+  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:16px">
+    <div id="speedo" class="glass"><span id="speed">0</span><span id="unit">km/h</span></div>
+    <div id="pads">
+      <div id="fight"><button id="swap" class="round glass" aria-label="Change weapon">Swap</button><button id="fire" class="round big glass" aria-label="Punch or fire">Hit</button></div>
+      <button id="jump" class="round glass walk" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      <button id="down" class="round glass" aria-label="Fly down">Down</button><button id="horn" class="round glass drive" aria-label="Horn">Horn</button>
+      <button id="fast" class="round glass drive" aria-label="Boost">Boost</button>
+      <button id="brake" class="round glass drive" aria-label="Brake and reverse">Brake</button>
+      <button id="gas" class="round big glass drive" aria-label="Accelerate">Gas</button>
+    </div>
+  </div>
+</div>
+
+<style>
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:16px;padding:32px var(--sr) max(32px,var(--sb)) max(24px,var(--sl));
+background:linear-gradient(to top,rgba(20,14,10,.78) 0%,rgba(20,14,10,.3) 45%,rgba(20,14,10,0) 70%);transition:opacity .36s ease-in,visibility .36s}
+.playing #intro{opacity:0;visibility:hidden;pointer-events:none}
+#intro h1{margin:0;font:700 46px/1 var(--mono);letter-spacing:-.02em}
+#intro p{margin:0;max-width:34ch;color:var(--text);font-size:17px}
+#intro small{font-size:13px;color:var(--muted)}
+#start{background:var(--accent);color:var(--accent-ink);min-height:48px;padding:0 24px;font-size:17px;box-shadow:var(--shadow)}
+#start:disabled{opacity:.7;cursor:default}
+#lost{position:fixed;inset:auto 16px 16px;padding:16px;border-radius:18px;font-size:15px}
+
+.round.locked{box-shadow:0 0 0 3px #ffb27a,0 0 18px rgba(255,150,80,.55)}#stick.over{box-shadow:0 0 0 3px #ffb27a}.round,#stick{touch-action:none}
+@media (pointer:coarse){[data-suit=fly] #act{display:none!important}[data-suit] #act.side{position:fixed;left:50%;translate:-50% 0;bottom:calc(var(--sb) + 20px);margin:0}}
+@media (pointer:coarse) and (orientation:landscape){[data-mode=car] #pads{display:grid;grid-template-columns:auto auto;gap:10px 12px;justify-items:center;align-items:center}[data-mode=car] #gas{grid-column:2;grid-row:2}[data-mode=car] #brake{grid-column:1;grid-row:2}[data-mode=car] #fast{grid-column:2;grid-row:1}[data-mode=car] #horn{grid-column:1;grid-row:1}[data-mode=car] #fight{grid-column:1/3;grid-row:3}}
+</style>
+<div id="intro">
+  <h1>Borderless</h1>
+  <p>Port Calder, the last warm hour of the day. A red coupe is parked on the sea road.</p>
+  <button id="start" class="pill" disabled><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg><span id="startLabel">Loading</span></button>
+  <small>Build 1.7.2. Best with sound on, phone held sideways.</small>
+  <small>Car: "Car Concept" by Khronos Group and Darmstadt Graphics Group (CC BY 4.0), modified. People: Microsoft Rocketbox (MIT). Surfaces and sky: Poly Haven (CC0). Streets and buildings of all eight cities: map data © OpenStreetMap contributors (ODbL).</small>
+</div>
+<div id="sheet"><div id="card" role="dialog" aria-modal="true" aria-labelledby="cardTitle"><h2 id="cardTitle"></h2><p id="cardBody"></p><div class="pay" id="cardPay"></div><div id="rows"></div><div id="choices"></div></div></div>
+<div id="fade" role="status"><div><b id="fadeTitle"></b><span id="fadeText"></span></div></div>
+<div id="lost" class="glass" hidden>The 3D view stopped. Reload the page to continue.</div>
+
+<script type="importmap">{"imports":{"three":"./lib/three/build/three.module.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
+<script type="module" src="./src/main.js"></script>
+<div id="saved" role="status" style="position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99;font:600 13px/1.3 system-ui;color:#f3ece0;background:rgba(20,23,27,.8);padding:6px 12px;border-radius:12px;pointer-events:none" hidden></div>
+<script>{const s=document.getElementById('saved'),show=(t,ms)=>{s.textContent=t;s.hidden=!t;if(ms)setTimeout(()=>{s.hidden=true},ms)};if('serviceWorker'in navigator&&isSecureContext){navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.saving)show('Saving for offline play: '+d.saving+'%');if(d.saved)show('Saved. You can play without internet now.',6000);if(d.failed)show('Could not save everything for offline play. Reload to try again.',8000)});const go=()=>{if(document.getElementById('start').disabled)return setTimeout(go,500);navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.()};go()}}</script>
+</body>
+</html>
