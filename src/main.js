@@ -538,9 +538,9 @@ const grab = createHold({ scene, player, city, street, moves, combat, life, game
 function pull(x) { if (game.mode === 'craft' && !craft.active?.S.remote) { war.trigger = x && !sheetOpen(); return; } if (game.mode === 'car' && car.type === 'tank') tank.trigger(x && !sheetOpen()); else if (suit.on) suit.trigger(x && !sheetOpen()); else if (heroes.on) heroes.trigger(x && !sheetOpen()); else if (!x || !moves.strike()) combat.trigger(x); }
 function suitUp() {
   if (!game.started || resting || swapping || combat.state.dead || player.state.down) return; if (places.inside) return say('Not enough room in here.'); if (heroes.on) heroes.drop();
-  if (suit.on) { suit.wear(false); if (!player.state.grounded && player.state.y > 8) heights.bail(suit.vel?.x, suit.vel?.z); audio.door(false); document.body.removeAttribute('data-suit'); return; }
+  if (suit.on) { suit.wear(false); if (!player.state.grounded && player.state.y > 8) heights.bail(suit.vel?.x, suit.vel?.z); document.body.removeAttribute('data-suit'); return; }
   let y = 0, vel = null; if (game.mode === 'craft') { const c = craft.active; y = c.state.alt; vel = c.v.clone(); alight(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; player.setPose(c.state.x, c.state.z, c.state.h, c.state.y); } } else if (game.mode === 'car') { toggleCarOut(); const q = city.resolveCircle(car.state.x + Math.cos(car.state.h) * 1.7, car.state.z - Math.sin(car.state.h) * 1.7, .5); player.setPose(q.x, q.z, car.state.h); } else if (!player.state.grounded) y = 9;
-  suit.wear(true); audio.door(true); buzz(15); player.setVisible(game.view === 'third'); document.body.dataset.suit = 'on'; if (y > 6) suit.takeoff(vel?.x || 0, vel?.y || 2, vel?.z || 0);
+  suit.wear(true); buzz(15); player.setVisible(game.view === 'third'); document.body.dataset.suit = 'on'; if (y > 6) suit.takeoff(vel?.x || 0, vel?.y || 2, vel?.z || 0);
   say(mobile || pad.on ? 'Suit on. Jump to fly.' : 'Suit on. Space to fly, Shift for power, X down, click to blast.', 'good'); syncHud(true);
 }
 // to one of the real cities, on foot in the middle of a street; it is built first if this is the first visit

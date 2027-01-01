@@ -50,7 +50,7 @@ export const LEVELS = {
 // what the sole meets: [recording, level, pitch, seconds late]. The first is the contact, the others are weight and grit
 const STEPS = {
   stone: [['stone', 1, 1], ['soil', .3, .8]], asphalt: [['stone', .75, .88], ['gravel', .16, 1.35], ['soil', .35, .8]], grass: [['grass', 1, 1], ['soil', .5, .9]], sand: [['sand', 1.1, .92], ['soil', .35, .75]], soil: [['soil', 1, 1], ['grass', .22, .85]],
-  wood: [['wood', 1, 1], ['soil', .25, .7]], metal: [['metal', .9, 1], ['stone', .3, 1.1]], gravel: [['gravel', 1, 1], ['soil', .3, .85]], wet: [['stone', .6, .9], ['wet', .75, 1]], puddle: [['puddle', 1, 1], ['stone', .35, .85]], shallow: [['puddle', 1, .85], ['wet', .6, .8]], water: [['splash', .6, 1.1], ['puddle', .7, .75]],
+  wood: [['wood', 1, 1], ['soil', .25, .7]], metal: [['metal', .9, 1], ['stone', .3, 1.1], ['ping', .12, .8]], gravel: [['gravel', 1, 1], ['soil', .3, .85]], wet: [['stone', .6, .9], ['wet', .75, 1]], puddle: [['puddle', 1, 1], ['stone', .35, .85]], shallow: [['puddle', 1, .85], ['wet', .6, .8]], water: [['splash', .6, 1.1], ['puddle', .7, .75]],
 };
 // engines: family of loops, pitch of this one against the recording, loudness, its body (Hz it rings at, dB)
 const MOTOR = {
@@ -96,6 +96,7 @@ const GUN = {
   shotgun: { crack: [1900, .62], body: [105, 30, .52], len: .3, tail: .85, bolt: .42 }, sniper: { crack: [4200, .66], body: [110, 28, .56], len: .28, tail: 1.1, bolt: .5 }, minigun: { crack: [5000, .3], body: [170, 60, .22], len: .07, tail: .3, bolt: 0 },
 };
 
+const small = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export function createAudio() {
   let ctx = null, n = null, n_ = null, muted = false, seenT = -1, seenAt = 0;
   const heard = { type: '', hz: 0, beat: 0, deep: 0, tone: 1, air: 0, wave: '', bright: 1, loud: 1 };
@@ -129,8 +130,10 @@ export function createAudio() {
     comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.008; comp.release.value = 0.25;
     // up to a full level for a phone's small speaker, with a hard stop above it
     const wall = ctx.createDynamicsCompressor(); wall.threshold.value = -3; wall.knee.value = 0; wall.ratio.value = 20; wall.attack.value = .001; wall.release.value = .08; comp.connect(gainNode(1.45, wall)); wall.connect(ctx.destination); n_ = wall;
-    const out = gainNode(0, comp);
+    const phone = small(), out = gainNode(0, phone ? filter('highpass', 105, .7, comp) : comp);      // what a phone cannot play only takes room from what it can
     n = { out, sfx: gainNode(0.8, out), music: gainNode(0.55, out) }; n.bed = gainNode(1, n.sfx);      // all that goes on underneath; big events push it down
+    // a phone plays almost nothing under 200 Hz. What lies there is given overtones it can play, and the ear puts the deep note back by itself
+    n.small = gainNode(1.3, out); if (phone) { const top = filter('lowpass', 1100, .5, n.small), from = filter('highpass', 230, .7, top), bend = ctx.createWaveShaper(), c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; c[i] = Math.tanh(3.2 * x) * .7 + Math.min(1, x * x * 2.5) * .4; } bend.curve = c; bend.connect(from); n.sfx.connect(filter('lowpass', 150, .7, filter('lowpass', 150, .7, bend))); }
     const len = ctx.sampleRate * 2;
     n.buffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = n.buffer.getChannelData(0);
@@ -411,7 +414,7 @@ export function createAudio() {
     },
 
     footstep(surface, running) {
-      if (!ready()) return; const mix = STEPS[surface] || STEPS.stone; if (hasSample(mix[0][0])) { const L = LEVELS.step * (running ? 1.45 : 1); for (let i = 0; i < mix.length; i++) play(mix[i][0], { level: L * mix[i][1], rate: mix[i][2] * (running ? 1.04 : 1), lp: i ? 6000 : 0 }); if (running) play('whoosh', { level: LEVELS.cloth * .3, rate: 1.5, lp: 3000, cut: .16 }); return; }
+      if (!ready()) return; const mix = STEPS[surface] || STEPS.stone; if (hasSample(mix[0][0])) { const L = LEVELS.step * (running ? 1.45 : 1); for (let i = 0; i < mix.length; i++) play(mix[i][0], { level: L * mix[i][1], rate: mix[i][2] * (running ? 1.04 : 1), lp: i ? 6000 : 0, hp: mix[i][0] === 'grass' ? 300 : mix[i][0] === 'ping' ? 1200 : 0 }); if (running) play('whoosh', { level: LEVELS.cloth * .3, rate: 1.5, lp: 3000, cut: .16 }); return; }
       const p = SURFACES[surface] || SURFACES.stone, k = running ? 1.3 : 1;
       burst(p[0], p[1], p[2], p[3] * k, p[4]);
       const f = p[5] * rand(0.85, 1.18);

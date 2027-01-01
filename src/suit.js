@@ -1,5 +1,6 @@
 // SUIT - the Breakwater flight suit: what it can do. suitmodel.js builds the armour; here are flight, poses, weapons, shield, strength, scan, helmet display, effects and sound. An original design.
 // main.js calls wear, trigger, key, guard, fly and update; everything else stays in here.
+import { createSuitSound } from './suitsound.js';
 import * as THREE from 'three';
 import { createWaterGlow } from './waterglow.js';
 import { createSplash } from './splash.js';
@@ -57,7 +58,7 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
   const skins = [], P = player.state;
 
   /* ================================================================ sound */
-  const hum = {};
+  const hum = {}, score = createSuitSound(audio);
   const ready = () => audio?.ctx && audio.ctx.state === 'running' && !audio.muted; let hiss = null;
   function env(g, t0, peak, dur, attack = .006) { g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(Math.max(.0002, peak), t0 + attack); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur); }
   function tone(type, f0, f1, dur, peak, delay = 0) { if (!ready()) return; const c = audio.ctx, t0 = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(8, f1), t0 + dur); env(g, t0, peak, dur); o.connect(g).connect(audio.out); o.start(t0); o.stop(t0 + dur + .02); }
@@ -67,16 +68,16 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
   /** a recording through audio.js; false while it is not loaded, then the tones above do it alone */
   const real = (name, level, rate = 1, delay = 0, more) => !!(ready() && audio.play?.(name, { level, rate, delay, ...more }));
   const sound = {
-    lock: () => { if (real('clank', .2, R(.9, 1.25))) { real('servo', .09, R(1.1, 1.5), .01, { cut: .18 }); return; } noise('bandpass', R(1800, 3200), 900, .07, .10, 3); tone('square', R(150, 210), 70, .06, .05); },
+    lock: () => { tone('sine', R(150, 190), 52, .09, .16); noise('bandpass', R(2200, 3000), 1500, .03, .10, 1.5); noise('bandpass', 1500, 900, .05, .07, 1.6, .022); },
     helmet: () => { if (real('servo', .2, 1.25, 0, { cut: .32 })) { real('hatch', .35, 1.3, .26); real('clank', .2, .8, .28); } else { noise('bandpass', 700, 260, .28, .22, 1.2); tone('sine', 90, 50, .25, .3); } tone('sine', 660, 990, .35, .03, .3); tone('sine', 990, 1320, .4, .025, .42); },
     blast: () => { if (real('launcher', .5, R(1.5, 1.75), 0, { cut: .4, wet: .2 })) { real('hitmetal', .25, R(1.2, 1.5)); tone('sawtooth', 900, 120, .2, .05); return; } tone('sawtooth', 900, 120, .22, .13); noise('bandpass', 2600, 500, .25, .22, .9); },
-    heavy: () => { audio?.duck?.(.7); if (real('boom', .9, 1.15, 0, { wet: .3 })) { real('launcher', .6, .9); tone('sawtooth', 420, 38, .6, .1); return; } tone('sawtooth', 420, 38, .7, .3); noise('lowpass', 4200, 160, .9, .5, .6); },
-    missile: () => { if (real('launcher', .4, R(1.15, 1.3), 0, { hp: 200, cut: .7 })) { real('airbrake', .2, 1.3, .03); return; } noise('bandpass', 500, 2600, .6, .2, .8); }, tick: () => { if (!real('click', .09, 1.5)) tone('square', 1500, 1500, .045, .04); }, full: () => { real('clank', .14, 1.2); tone('square', 1900, 1900, .06, .03); tone('square', 1900, 1900, .06, .03, .09); },
-    shield: () => { const a = real('servo', .16, 1.6, 0, { cut: .3 }); tone('sine', 220, 560, .28, a ? .06 : .12); if (!a) noise('bandpass', 900, 3000, .25, .08, 2); }, ping: () => { if (real('hitmetal', .4, R(1, 1.3))) { real('ping', .16, R(.8, 1.2), .01); return; } tone('triangle', R(900, 1500), 300, .18, .12); noise('highpass', 3000, 1500, .1, .1); },
+    heavy: () => { audio?.duck?.(.7); if (real('boom', .9, 1.15, 0, { wet: .3 })) { real('launcher', .6, .9); tone('sawtooth', 420, 150, .5, .09); return; } tone('sawtooth', 420, 38, .7, .3); noise('lowpass', 4200, 160, .9, .5, .6); },
+    missile: () => { if (real('launcher', .4, R(1.15, 1.3), 0, { hp: 200, cut: .7 })) { real('airbrake', .2, 1.3, .03); return; } noise('bandpass', 500, 2600, .6, .2, .8); }, tick: () => { if (!real('click', .09, 1.5)) tone('square', 1500, 1500, .045, .04); }, full: () => { real('click', .14, 1.1); tone('square', 1900, 1900, .06, .03); tone('square', 1900, 1900, .06, .03, .09); },
+    shield: () => { const a = real('servo', .16, 1.6, 0, { cut: .3 }); tone('sine', 220, 560, .28, a ? .06 : .12); tone('triangle', 330, 840, .3, .035, .02); if (!a) noise('bandpass', 900, 3000, .25, .08, 2); }, ping: () => { if (real('hitmetal', .4, R(1, 1.3))) { real('ping', .16, R(.8, 1.2), .01); return; } tone('triangle', R(900, 1500), 300, .18, .12); noise('highpass', 3000, 1500, .1, .1); },
     slam: () => { audio?.duck?.(.9); if (real('thud', 1.3, .7, 0, { wet: .3 })) { real('crash', .7, .7); real('boom', .7, .8); for (let i = 0; i < 4; i++) real(i % 2 ? 'hitstone' : 'gravel', .2, R(.6, 1), R(.15, .7)); return; } tone('sine', 110, 24, 1.1, .7); noise('lowpass', 1800, 80, 1.2, .6, .5); },
     punch: () => { if (real('thud', .8, 1.1)) { real('hitmetal', .5, R(.75, .9)); real('punch', .4, .85); real('servo', .1, 1.5, 0, { cut: .15 }); return; } tone('sine', 160, 36, .3, .5); noise('lowpass', 2400, 200, .22, .4); }, scan: () => { tone('sine', 500, 1800, .5, .05); tone('sine', 505, 1810, .6, .04, .12); },
     boost: () => { if (real('farboom', .6, 1.1)) { real('launcher', .4, .75); real('airbrake', .2, .8); return; } noise('lowpass', 300, 2600, .7, .4, .6); tone('sine', 70, 40, .6, .35); }, deny: () => { if (!real('click', .16, .7)) tone('square', 180, 140, .16, .06); }, splash: () => { if (audio?.splash) audio.splash(0); else noise('lowpass', 2600, 300, .7, .4, .5); },
-    boot: () => { if (!real('thud', .4, R(1.1, 1.3))) { tone('sine', 80, 34, .18, .3); return; } real('clank', .1, R(.7, .9), .004); real('servo', .04, R(1.3, 1.7), .03, { cut: .16 }); },
+    boot: () => { if (!real('thud', .4, R(1.1, 1.3))) { tone('sine', 80, 34, .18, .3); return; } real('servo', .05, R(1.3, 1.7), .03, { cut: .16 }); },
   };
 
   /* ================================================================ what the helmet says */
@@ -156,14 +157,14 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
     for (const [n, w, L] of [['boot', .085, 1.3], ['palm', .042, .55], ['back', .065, .8]]) S.spots[n].forEach((s) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(w * .12, w * .82, L, 14, 10, true).rotateX(Math.PI).translate(0, -L / 2, 0), jetMat), size = 1 / s.b.getWorldScale(t).x; m.visible = false; m.frustumCulled = false; m.position.copy(s.p); m.quaternion.setFromUnitVectors(new V3(0, -1, 0), s.n); m.userData = { size, n, foot: n === 'boot' ? s.b : null }; m.renderOrder = 8; s.b.add(m); jets.push(m); });
   }
   /** makes the armour ahead of time, while the title is up: cutting it takes longer than a frame has */
-  function forge() { if (S) return; build(); dress(); }
+  function forge() { score.make(); if (S) return; build(); dress(); }
   function dress() {      // which skins show at this moment of the change
     const bare = !on && fade <= 0, uk = on ? k : fade * .97; for (const { o, head } of skins) { o.visible = head ? !(uk > .9) : !(uk > .19); } S.mesh.visible = !bare; S.U.uK.value = on ? (k >= 1 ? 2 : k) : fade * .97;
   }
   function wear(x) {
     if (x === on) return; if (!S) build(); on = x; player.poser = pose; quick = x && (!P.grounded || P.y > 6); show.t = 0; show.cut = !x || quick; mate.t = Math.min(mate.t, .01); storm.t = 0; flareT = 0; windT = 0; trigger(false, true); shield.on = false; endLock(); if (beaming.t > 0) stopBeam();
-    if (on) { k = 0; locks = 0; fade = 0; energy = 100; oldArmour = combat.state.armour; combat.state.armour = 100; expect = 100; was = combat.state.weapon; combat.select('fists'); lines.length = 0; tell('Breakwater online.'); noise('bandpass', 200, 1400, 1.2, .12, 2); }
-    else { land(); fade = Math.min(1, k + .02); k = 0; scan.on = false; drop(); combat.state.armour = oldArmour; combat.select(was); for (const j of jets) j.visible = false; drone('charge', 0); drone('shield', 0); noise('bandpass', 1400, 200, .7, .14, 2); hero = soft = 0; player.grip(null); if (P.y < 2 && deep) P.y = 0; deep = false; }
+    if (on) { k = 0; locks = 0; fade = 0; energy = 100; oldArmour = combat.state.armour; combat.state.armour = 100; expect = 100; was = combat.state.weapon; combat.select('fists'); lines.length = 0; tell('Breakwater online.'); if (!score.play(quick ? 'quick' : 'on')) noise('bandpass', 200, 1400, 1.2, .12, 2); }
+    else { land(); fade = Math.min(1, k + .02); k = 0; scan.on = false; drop(); combat.state.armour = oldArmour; combat.select(was); for (const j of jets) j.visible = false; drone('charge', 0); drone('shield', 0); if (!score.play('off')) noise('bandpass', 1400, 200, .7, .14, 2); hero = soft = 0; player.grip(null); if (P.y < 2 && deep) P.y = 0; deep = false; }
     dress(); hud.show(on);
   }
   /** from the ground you rise on the press: the legs fold and push while the jets take over, and from a run the last stride leads into the leap. In the air already: fly at once with the speed given */
@@ -483,7 +484,7 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
 
   /** sparks and a click wherever a piece has just locked on (or let go) */
   let seats = 0, clickT = 0; const sp0 = new V3();
-  function seat(a, b, off = false, shift = 0) { seats = 0; S.locked(a, b, sp0, (q) => { if (seats++ > (mobile ? 2 : 4)) return; if (off) return void spark(q.x, q.y, q.z, 1, 1.4, WHITE); spark(q.x, q.y, q.z, shift ? 4 : 3, shift ? 3.4 : 2.4, AMBER); flashAt(q.x, q.y, q.z, shift ? .5 : .26, WHITE, .1); if (seats === 1) light(q.x, q.y, q.z, 7, '#ffd2a0'); }, shift); if (seats && clock - clickT > .055) { clickT = clock; sound.lock(); if (shift) onBump(.12); } }
+  function seat(a, b, off = false, shift = 0) { seats = 0; S.locked(a, b, sp0, (q) => { if (seats++ > (mobile ? 2 : 4)) return; if (off) return void spark(q.x, q.y, q.z, 1, 1.4, WHITE); spark(q.x, q.y, q.z, shift ? 4 : 3, shift ? 3.4 : 2.4, AMBER); flashAt(q.x, q.y, q.z, shift ? .5 : .26, WHITE, .1); if (seats === 1) light(q.x, q.y, q.z, 7, '#ffd2a0'); }, shift); if (seats && clock - clickT > .055) { clickT = clock; if (shift || !score.ready) sound.lock(); if (shift) onBump(.12); } }
   // the camera goes once round you while the pieces arrive. Any key, move or look gives it straight back.
   const show = { t: 0, w: 0, cut: true, d: new V3(), p: new V3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
   function shot(camera, dt) {
@@ -522,7 +523,7 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
     clock += dt; keyT -= dt; cam = camera; spring(airK, flying ? 1 : 0, 7, dt); if (!flying) force.update(dt); else force.stop(); if (!S) { flyMissiles(dt); tumble(dt); effects(dt, camera); return; } if (readyT > 0) { readyT -= dt; if (on && k <= 0) k = 0; } first = on && Math.hypot(camera.position.x - P.x, camera.position.y - P.y - 1.5, camera.position.z - P.z) < 1.1; S.U.uHide.value = first ? 1 : 0;
     if (fade > 0) { const f0 = fade; fade = Math.max(0, fade - dt / T.off); seat(fade, f0, true); dress(); if (fade <= 0) player.poser = null; }
     if (on) {
-      if (k < 1 && readyT <= 0) { const was2 = k; k = Math.min(1, k + dt / (quick ? T.quick : T.on)); seat(was2, k); if (was2 < .93 && k >= .93) { sound.helmet(); spot('chest', 0, t); light(t.x, t.y + .4, t.z, 30); } dress(); if (k >= 1) { tell('All seals good.'); tell(mobile ? 'Jump to fly.' : 'Space to fly. E missiles, keys 2 to 7 for the rest.'); hudBoot = 0; } }
+      if (k < 1 && readyT <= 0) { const was2 = k; k = Math.min(1, k + dt / (quick ? T.quick : T.on)); seat(was2, k); if (was2 < .93 && k >= .93) { if (!score.ready) sound.helmet(); spot('chest', 0, t); light(t.x, t.y + .4, t.z, 30); } dress(); if (k >= 1) { tell('All seals good.'); tell(mobile ? 'Jump to fly.' : 'Space to fly. E missiles, keys 2 to 7 for the rest.'); hudBoot = 0; } }
       if (combat.state.weapon !== 'fists') combat.select('fists'); lookAim(); power(dt); cool -= dt; punchT = Math.max(0, punchT - dt); if (blow && (blow.t -= dt) <= 0) connect(); throwT = Math.max(0, throwT - dt); hero = Math.max(0, hero - dt); soft = Math.max(0, soft - dt); podT = Math.max(0, podT - dt); for (let i = 0; i < 2; i++) { raise[i] = Math.max(0, raise[i] - dt); kickT[i] *= Math.exp(-dt * 11); }
       if (pressed) { charge = Math.min(1.4, charge + dt); if (charge > .15) { const q = muzzle(new V3()), c = clamp(charge / 1.2, 0, 1); drone('charge', .03 + c * .05, 120 + c * 420); puff(q.x, q.y, q.z, { flick: 1, s0: .16 + c * .4, r: BLUE[0] * .7, g: BLUE[1] * .7, b: BLUE[2] * .7, a: 1, glow: 1 }); light(q.x, q.y, q.z, 4 + 11 * c); if (Math.random() < dt * 40) { const a = R(0, 6.3), b = R(-1, 1); puff(q.x + Math.cos(a) * .6, q.y + b * .5, q.z + Math.sin(a) * .6, { life: .2, vx: -Math.cos(a) * 3, vy: -b * 2.5, vz: -Math.sin(a) * 3, s0: .1, s1: .03, r: 4, g: 2.5, b: 1, a: 1, glow: 1, drag: 0 }); } } }
       if (!flying && (raise[0] > 0 || raise[1] > 0 || charge > .15 || beaming.t > 0 || shield.on)) P.h += wrap(aim.yaw - P.h) * (1 - Math.exp(-16 * dt)); if (!flying) alt = 0;
