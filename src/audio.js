@@ -41,6 +41,22 @@ const clamp = (v, a = 0, b = 1) => (v > a ? (v < b ? v : b) : a); // NaN -> a
 const rand = (a, b) => a + Math.random() * (b - a);
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
+// Nothing in the world sounds the same twice. Every one-shot draws a take (pitch, loudness, brightness, length) from a shuffled bag, never the
+// one it used last, and adds a little chance on top. group: who shares a limit on voices; max: how many at once, the oldest makes room;
+// at: which argument is the distance, far: beyond that many metres it is not played at all; spread: how different the takes are
+const KINDS = {
+  footstep: { group: 'step', max: 5, spread: 1 }, grunt: { group: 'voice', max: 4, at: 0, far: 60, spread: 1.2 }, jump: { group: 'step', max: 5, spread: .8 }, land: { group: 'step', max: 5, spread: .8 }, door: { group: 'thing', max: 6, spread: .5 },
+  impact: { group: 'hit', max: 6, spread: 1.1 }, glass: { group: 'hit', max: 6, spread: 1 }, explosion: { group: 'boom', max: 4, at: 0, far: 700, spread: 1.1 }, ruin: { group: 'ruin', max: 9, at: 1, far: 500, spread: 1 },
+  shot: { group: 'shot', max: 10, at: 1, far: 190, spread: 1 }, reload: { group: 'thing', max: 6, spread: .5 }, punch: { group: 'hit', max: 6, spread: 1.2 }, cash: { group: 'thing', max: 6, spread: .15 }, click: { group: 'ui', max: 3, spread: .2 },
+};
+// pitch, loudness, brightness, length, each against 1
+const TAKES = [[1, 1, 1, 1], [.945, 1.05, .88, 1.1], [1.06, .92, 1.1, .92], [.975, .86, 1.16, .96], [1.03, 1.08, .93, 1.06], [.915, .97, 1.04, 1.14]];
+// guns. crack: brightness and loudness; body: note, where it falls to, loudness; len; tail: how much of the street answers; bolt: seconds until the mechanism clicks
+const GUN = {
+  pistol: { crack: [5200, .44], body: [165, 48, .32], len: .13, tail: .5, bolt: .07 }, smg: { crack: [5900, .30], body: [200, 62, .18], len: .08, tail: .28, bolt: .04 }, rifle: { crack: [4700, .52], body: [135, 40, .40], len: .17, tail: .7, bolt: .06 },
+  shotgun: { crack: [1900, .62], body: [105, 30, .52], len: .3, tail: .85, bolt: .42 }, sniper: { crack: [4200, .66], body: [110, 28, .56], len: .28, tail: 1.1, bolt: .5 }, minigun: { crack: [5000, .3], body: [170, 60, .22], len: .07, tail: .3, bolt: 0 },
+};
+
 export function createAudio() {
   let ctx = null, n = null, muted = false;
   const heard = { type: '', hz: 0, beat: 0, deep: 0, tone: 1, air: 0, wave: '', bright: 1, loud: 1 };
@@ -93,6 +109,8 @@ export function createAudio() {
     n.surf = layer('lowpass', 500, 0.4, 0.8);
     n.foam = layer('highpass', 2500, 0.4, 1.1);
     n.city = layer('bandpass', 170, 0.8, 0.5);
+    // the street answering: an echo built once out of fading noise, with two walls in it
+    try { const L = ctx.sampleRate * 1.3 | 0, ir = ctx.createBuffer(2, L, ctx.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); let low = 0; for (let i = 0; i < L; i++) { const u = i / ctx.sampleRate, wall = Math.exp(-(((u - .11 - c * .017) / .012) ** 2)) * 1.6 + Math.exp(-(((u - .27 + c * .03) / .02) ** 2)) * .8; low += ((Math.random() * 2 - 1) - low) * Math.max(.06, .5 - u * .5); q[i] = low * (Math.exp(-u * 5.2) * .55 + wall * .8) * Math.min(1, u / .012); } } const r = ctx.createConvolver(); r.buffer = ir; r.connect(gainNode(.9, n.sfx)); n.room = r; } catch { n.room = null; }
     n.padBus = filter('lowpass', 1100, 0.5, n.music);
     // siren: a slow wail bending one oscillator; horn: two notes a third apart. Both idle at zero gain.
     n.sirenPan = ctx.createStereoPanner?.(); n.sirenPan?.connect(n.sfx);
@@ -102,6 +120,21 @@ export function createAudio() {
     const hg = gainNode(0, n.sfx), hf = filter('lowpass', 1800, 0.7, hg);
     osc('square', 370, gainNode(0.5, hf)); osc('square', 466, gainNode(0.4, hf));
     n.horn = hg.gain;
+  }
+
+  /* ---------- takes and voices */
+  const bags = {}, live = []; let now = null;
+  function take(name, spread) {
+    const B = bags[name] ||= { left: [], last: -1 }; if (!B.left.length) { B.left = TAKES.map((_, i) => i); for (let i = B.left.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [B.left[i], B.left[j]] = [B.left[j], B.left[i]]; } if (B.left[B.left.length - 1] === B.last) B.left.unshift(B.left.pop()); }
+    const i = B.last = B.left.pop(), T = TAKES[i], k = (v, r) => 1 + (v - 1) * spread + (Math.random() - .5) * r * spread; return { i, pitch: k(T[0], .03), loud: k(T[1], .08), bright: k(T[2], .08), long: k(T[3], .06) };
+  }
+  function hush(e, t) { for (const g of e.g) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .012); } }
+  /** play one sound as an event of its own: with a take, within its group's limit */
+  function event(name, args, play) {
+    if (!ready()) return; const K = KINDS[name], d = K.at === undefined ? 0 : +args[K.at] || 0; if (d > K.far) return; const t = ctx.currentTime; for (let i = live.length - 1; i >= 0; i--) if (live[i].end < t) live.splice(i, 1);
+    // what is near you, and above all your own, is worth more than what is far away
+    const peers = live.filter((e) => e.group === K.group); if (peers.length >= K.max) { let w = peers[0]; for (const e of peers) if (e.d > w.d + 15 || Math.abs(e.d - w.d) <= 15 && e.t0 < w.t0) w = e; if (w.d + 30 < d) return; hush(w, t); live.splice(live.indexOf(w), 1); }
+    const e = { name, group: K.group, d, t0: t, end: t + .1, g: [], ...take(name + (name === 'shot' || name === 'footstep' || name === 'ruin' ? args[0] : ''), K.spread) }, was = now; live.push(e); now = e; try { play(...args); } finally { now = was; }
   }
 
   const ready = () => ctx && ctx.state === 'running' && !muted;
@@ -115,15 +148,18 @@ export function createAudio() {
     g.gain.setTargetAtTime(0, t + attack, decay / 4);
     g.connect(dest); return g;
   }
-  function burst(type, f, q, peak, decay, delay = 0, attack = 0.004) {
-    const t = ctx.currentTime + delay, g = env(n.sfx, t, peak * rand(0.75, 1.15), attack, decay);
-    const fl = filter(type, f * rand(0.82, 1.2), q * rand(0.85, 1.2), g);
+  function burst(type, f, q, peak, decay, delay = 0, attack = 0.004, wet = 0) {
+    if (now) { f *= now.bright * now.pitch; peak *= now.loud; decay *= now.long; }
+    const t = ctx.currentTime + delay, g = env(n.sfx, t, peak * rand(0.8, 1.15), attack, decay); if (now) { now.g.push(g); now.end = Math.max(now.end, t + attack + decay); }
+    if (wet && n.room) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(n.room); }
+    const fl = filter(type, Math.min(f * rand(0.85, 1.17), 15000), q * rand(0.85, 1.2), g);
     const s = ctx.createBufferSource(); s.buffer = n.buffer; s.loop = true; s.playbackRate.value = rand(0.85, 1.18);
     s.connect(fl); s.start(t, Math.random() * 1.9); s.stop(t + attack + decay * 1.8);
     s.onended = () => g.disconnect();
   }
   function tone(type, f0, f1, peak, decay, delay = 0, attack = 0.004, dest = n.sfx) {
-    const t = ctx.currentTime + delay, g = env(dest, t, peak, attack, decay);
+    if (now) { f0 *= now.pitch; f1 *= now.pitch; peak *= now.loud; decay *= now.long; }
+    const t = ctx.currentTime + delay, g = env(dest, t, peak, attack, decay); if (now) { now.g.push(g); now.end = Math.max(now.end, t + attack + decay); }
     const o = ctx.createOscillator(); o.type = type;
     o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + decay);
     o.connect(g); o.start(t); o.stop(t + attack + decay * 1.8);
@@ -185,7 +221,7 @@ export function createAudio() {
     }
   }
 
-  return {
+  const api = {
     start() {
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) return;
@@ -304,7 +340,7 @@ export function createAudio() {
       if (!ready()) return;
       const near = 1 / (1 + Math.max(0, distance) / 22), late = Math.min(.5, distance / 340);
       burst('lowpass', 500 + near * 3500, 0.6, 0.6 * near, 0.35, late, 0.001);
-      burst('lowpass', 220, 0.8, 0.6 * near, 1.5, late, 0.01);
+      burst('lowpass', 220, 0.8, 0.6 * near, 1.5, late, 0.01, .5);
       tone('sine', 90, 24, 0.55 * near, 0.9, late, 0.002);
       for (let i = 0; i < 7; i++) burst('bandpass', rand(900, 3800), 4, 0.07 * near, 0.09, late + rand(0.25, 1.3));      // bits coming down
     },
@@ -327,11 +363,13 @@ export function createAudio() {
     },
     shot(kind, distance = 0) {
       if (!ready()) return;
-      const near = 1 / (1 + Math.max(0, distance || 0) / 14), small = kind === 'smg'; if (kind === 'shotgun') { burst('lowpass', 1700, 0.7, 0.6 * near, 0.3, 0, 0.001); tone('sine', 110, 34, 0.45 * near, 0.24, 0, 0.001); burst('bandpass', 1900, 5, 0.12 * near, 0.05, 0.42); burst('bandpass', 1300, 5, 0.12 * near, 0.05, 0.56); return; }
-      // far shots lose their crack and keep the thud
-      burst('lowpass', 900 + near * (small ? 5200 : 4200), 0.7, (small ? 0.28 : 0.45) * near, small ? 0.09 : 0.16, 0, 0.001);
-      tone('sine', small ? 190 : 150, 45, (small ? 0.16 : 0.3) * near, small ? 0.08 : 0.14, 0, 0.001);
-      if (near > 0.5) burst('bandpass', 700, 1.2, 0.07 * near, 0.3, 0.05, 0.02);
+      const G = GUN[kind] || GUN.pistol, d = Math.max(0, distance || 0), near = 1 / (1 + d / 14), late = d / 340, [cf, cv] = G.crack, [b0, b1, bv] = G.body;
+      // near: crack, body, mechanism, street. Far: the crack goes first, the thud and the echo stay, and it comes late
+      if (near > .12) burst('highpass', cf * .5, 0.6, cv * .55 * near * near, 0.03, late, 0.0006);
+      burst('lowpass', 800 + near * cf, 0.7, cv * near, G.len, late, 0.001, G.tail * (.35 + .4 * (1 - near)));
+      tone('sine', b0, b1, bv * near, G.len * .95, late, 0.001); tone('triangle', b0 * 2.1, b1 * 1.6, bv * .25 * near, G.len * .4, late, 0.0008);
+      if (d < 4) { if (G.bolt) { burst('bandpass', rand(2100, 2900), 6, 0.07, 0.03, G.bolt); burst('bandpass', rand(1200, 1600), 5, 0.08, 0.04, G.bolt + (kind === 'shotgun' || kind === 'sniper' ? .14 : .03)); }
+        if (kind !== 'shotgun') { const f = rand(3800, 5400); tone('sine', f, f * .97, 0.012, 0.06, rand(.32, .5), 0.001); tone('sine', f * 1.1, f * 1.07, 0.007, 0.04, rand(.55, .7), 0.001); } }      // the case landing
     },
     reload() {
       if (!ready()) return;
@@ -341,9 +379,8 @@ export function createAudio() {
     },
     punch() {
       if (!ready()) return;
-      burst('bandpass', 900, 0.8, 0.09, 0.09, 0, 0.03);
-      tone('sine', rand(120, 150), 60, 0.16, 0.09, 0.1);
-      burst('lowpass', 1300, 0.7, 0.18, 0.06, 0.1);
+      burst('bandpass', rand(700, 1100), 0.8, 0.09, 0.08, 0, 0.02); const t = 0.06;      // the sleeve, then the blow: skin, flesh, weight
+      burst('bandpass', rand(1700, 2600), 1.2, 0.2, 0.035, t, 0.001); burst('lowpass', rand(800, 1300), 0.7, 0.26, 0.08, t, 0.001); tone('sine', rand(115, 150), 48, 0.26, 0.12, t, 0.002);
     },
     /** how near the nearest siren is (0 to 1) and which side it is on; silent unless a real police car is close */
     siren(level, pan = 0) { if (ctx) { set(n.siren, clamp(+level || 0) ** 2 * 0.1, 0.12); if (n.sirenPan) set(n.sirenPan.pan, clamp(pan, -1, 1), 0.1); } },
@@ -369,4 +406,9 @@ export function createAudio() {
       [60, 64, 67, 72].forEach((m, i) => tone('triangle', hz(m), hz(m), 0.13, i === 3 ? 0.7 : 0.22, i * 0.11, 0.01));
     },
   };
+  for (const name in KINDS) { const play = api[name].bind(api); api[name] = (...a) => event(name, a, play); }
+  api.voices = () => live.filter((e) => e.end >= ctx.currentTime).map((e) => ({ name: e.name, group: e.group, d: e.d, take: e.i }));
+  /** a take for a sound made elsewhere (suit, heroes): { pitch, loud, bright, long } */
+  api.take = (name, spread = 1) => take(name, spread);
+  return api;
 }

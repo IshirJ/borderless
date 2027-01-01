@@ -18,7 +18,7 @@ const WALK = 1.6, SPRINT = 5.5, READY = 2.9, GRAVITY = 15, JUMP_V = Math.sqrt(2 
 const PEDS = ['ped0', 'ped1', 'ped2'];                 // the bodies the police, gang and clerk outfits are cut for
 const STILL = ['phone', 'talk', 'listen', 'look'];      // captured things to do while standing, on top of the plain idle
 const TUNE = {
-  windUp: 0.06, hang: 0.6, hangV: 1.4,                 // jump: crouch time (s), gravity share and speed band at the apex
+  windUp: 0.085, hang: 0.6, hangV: 1.4,                 // jump: crouch time (s), gravity share and speed band at the apex
   drain: 9, refill: 6, winded: 0.2,                    // stamina (s to empty, s to fill, share needed to sprint again)
   vaultMin: 0.15, vaultMax: 1.2, vaultFrom: 2.5,       // obstacle height (m) and speed needed to vault
   comboGap: 0.45, guard: 1.6,                          // s to chain the next punch, s the fists stay up
@@ -869,7 +869,7 @@ const mirror = (a) => a.map((v, i) => (i % 3 === 0 ? -v : v));
 const GUARD_R = hp(0.11, -0.07, 0.2, -0.45, -1, -0.1, 0.25, 0.9, 0.35, 0.8, -0.1, -0.3), GUARD_L = mirror(GUARD_R);
 const JAB = hp(-0.13, 0.06, 0.52, 0.7, -0.6, 0, -0.1, 0.05, 1, -1, 0, -0.1);
 const CROSS = hp(0.16, 0.01, 0.5, -0.7, -0.6, 0, 0.12, 0.03, 1, 1, 0, -0.1);
-const HOOK_OUT = hp(0.22, 0.0, 0.2, 1, 0.05, -0.3, -0.2, 0.05, 1, 0, 1, 0);
+const HOOK_OUT = hp(0.22, 0.0, 0.2, 1, 0.05, -0.3, -0.62, 0.5, 0.5, -0.3, 0.75, -0.2);      // the fist is already half turned
 const HOOK = hp(-0.2, 0.08, 0.4, 1, 0.2, -0.05, -1, 0.05, 0.3, 0, 1, 0);
 const PISTOL_R = hp(0.15, 0.0, 0.47, -0.5, -1, 0, 0, 0, 1, 0, 1, 0);
 const SMG_R = hp(0.1, -0.13, 0.22, -0.8, -0.8, -0.2, 0, 0, 1, 0, 1, 0);
@@ -1010,11 +1010,11 @@ function createBody(model, object3D, outfit, who = {}) {
     hold: 'none', aim: false, pitch: 0, hands: false, guard: 0,
     pT: -1, pI: 0, pBat: false, pQueued: false, pSince: 9,
     rec: newSpring(), flX: newSpring(), flZ: newSpring(), sp: newSpring(), hd: newSpring(), arm: newSpring(), flare: newSpring(),
-    px: 0, pz: 0, vx: 0, vz: 0, hy: 0, hvy: 0, fresh: true, key: 0, twist: 0,
+    px: 0, pz: 0, vx: 0, vz: 0, hy: 0, hvy: 0, fresh: true, key: 0, twist: 0, gs: 0, gv: 0, run: 0, beat: 0,
     vault: 0, reach: 0, foot: 0, lastDt: 1 / 60,
   };
   const feet = SIDES.map((s) => ({ thigh: B(s + '_Thigh'), calf: B(s + '_Calf'), foot: B(s + '_Foot'), toe: B(s + '_Toe0'),
-    pos: new THREE.Vector3(), q: new THREE.Quaternion(), to: new THREE.Vector3(), lock: false, lx: 0, lz: 0, ox: 0, oz: 0, down: false }));
+    pos: new THREE.Vector3(), q: new THREE.Quaternion(), sq: new THREE.Quaternion(), to: new THREE.Vector3(), lock: false, lx: 0, lz: 0, ox: 0, oz: 0, vx: 0, vz: 0, down: false }));
   const vaultAt = new THREE.Vector3();
 
   /* ----- inertialization: keep the old pose's offset and speed, and let them die away ----- */
@@ -1118,9 +1118,7 @@ function createBody(model, object3D, outfit, who = {}) {
         set(0, GUARD_L); set(1, GUARD_R);
         if (i === 0) set(0, GUARD_L, JAB, ext);
         else if (i === 1) set(1, GUARD_R, CROSS, ext);
-        else if (t < 0.11) set(0, GUARD_L, HOOK_OUT, smooth(0.02, 0.11, t));
-        else if (t < 0.24) set(0, HOOK_OUT, HOOK, smooth(0.09, 0.2, t));
-        else set(0, HOOK, GUARD_L, smooth(0.24, 0.42, t));
+        else { set(0, GUARD_L, HOOK_OUT, smooth(-0.02, 0.13, t)); const o = hPose[0], q = smooth(0.08, 0.21, t), z = smooth(0.23, 0.44, t); for (let j = 0; j < 12; j++) { o[j] += (HOOK[j] - o[j]) * q; o[j] += (GUARD_L[j] - o[j]) * z; } }      // one sweep: out, round and home
         curlL = curlR = 1;
       }
     } else if (S.aim || S.guard > 0) {
@@ -1209,7 +1207,7 @@ function createBody(model, object3D, outfit, who = {}) {
   /* ----- legs: hip drop, stride warp and foot lock ----- */
   const w = { walk: 0, run: 0, sprint: 0 };
   let g = 0, moving = 0;
-  function legs(dt, speed, phase, stride, lite, drop, back = 0, shifting = false) {
+  function legs(dt, speed, phase, stride, lite, drop, back = 0, shifting = false, air = 0, aloft = false) {
     let k = 1;
     if (!lite && speed > 0.5) {
       let travel = 0, meta = 0;
@@ -1220,8 +1218,8 @@ function createBody(model, object3D, outfit, who = {}) {
     let need = 0;
     for (let i = 0; i < 2; i++) {
       const f = feet[i];
-      let planted = speed < 0.12;
-      if (!planted) { let s = 0; for (let n = 0; n < 3; n++) { const c = GAITS[n]; if (gait[c]) s += w[c] * gait[c].down[i][idx]; } planted = s > 0.5 * g; }
+      let planted = speed < 0.12 && !aloft;
+      if (!planted && !aloft) { let s = 0; for (let n = 0; n < 3; n++) { const c = GAITS[n]; if (gait[c]) s += w[c] * gait[c].down[i][idx]; } planted = s > 0.5 * g; }
       f.to.copy(f.pos);
       if (k !== 1) {
         // lengthen or shorten the step around the hip so the planted foot travels exactly as far as the body
@@ -1229,34 +1227,40 @@ function createBody(model, object3D, outfit, who = {}) {
         f.to.x += fwd.x * d * (k - 1); f.to.z += fwd.z * d * (k - 1);
       }
       if (lite) { f.lock = false; f.ox = f.oz = 0; f.down = planted; continue; }
-      if (S.fresh || shifting) { f.lock = false; if (S.fresh) f.ox = f.oz = 0; }
+      if (S.fresh || shifting) { f.lock = false; if (S.fresh) f.ox = f.oz = f.vx = f.vz = 0; }
       if (planted && !shifting) {
         if (!f.lock && !f.down) { f.lock = true; f.lx = f.to.x + f.ox; f.lz = f.to.z + f.oz; }
         else if (!f.lock && S.fresh) { f.lock = true; f.lx = f.to.x; f.lz = f.to.z; }
       } else f.lock = false;
       if (f.lock && Math.hypot(f.lx - f.to.x, f.lz - f.to.z) > TUNE.lockMax) { f.lock = false; }
       f.down = planted;
-      if (f.lock) { f.ox = f.lx - f.to.x; f.oz = f.lz - f.to.z; }
+      if (f.lock) { const x = f.lx - f.to.x, z = f.lz - f.to.z; if (dt > 0) { f.vx = clamp((x - f.ox) / dt, -7, 7); f.vz = clamp((z - f.oz) / dt, -7, 7); } f.ox = x; f.oz = z; }
       else {
-        if (Math.hypot(f.ox, f.oz) > 0.6) f.ox = f.oz = 0;          // teleported
-        const e = Math.exp(-(speed > 0.12 ? 16 : 9) * dt); f.ox *= e; f.oz *= e;
+        if (Math.hypot(f.ox, f.oz) > 0.6) f.ox = f.oz = f.vx = f.vz = 0;          // teleported
+        // what is left of the lock goes with the speed the foot had, so lifting off is not a jerk
+        const r = speed > 0.12 ? 17 : 9, e = Math.exp(-r * dt), jx = (f.vx + r * f.ox) * dt, jz = (f.vz + r * f.oz) * dt; f.ox = (f.ox + jx) * e; f.oz = (f.oz + jz) * e; f.vx = (f.vx - r * jx) * e; f.vz = (f.vz - r * jz) * e;
       }
       f.to.x += f.ox; f.to.z += f.oz;
       // a locked foot the leg cannot reach pulls the hips down a little rather than sliding
       if (f.lock) {
-        wpos(f.thigh, a1); wpos(f.calf, a2); wpos(f.foot, iA); const L = (a1.distanceTo(a2) + a2.distanceTo(iA)) * 0.998;
+        wpos(f.thigh, a1); wpos(f.calf, a2); wpos(f.foot, iA); const L = (a1.distanceTo(a2) + a2.distanceTo(iA)) * 0.988;
         const hx = Math.hypot(f.to.x - a1.x, f.to.z - a1.z), up = a1.y - drop - f.to.y;
         need = Math.max(need, up - Math.sqrt(Math.max(0, L * L - hx * hx)));
       }
       // at rest, idle breathing is allowed to move the hips, so a foot with no lock needs nothing
     }
-    S.reach = Math.max(clamp(need, 0, 0.14), S.reach * Math.exp(-9 * dt));
+    need = clamp(need, 0, 0.14); S.reach = S.fresh ? need : need + (S.reach - need) * Math.exp(-(need > S.reach ? 26 : 5) * dt);
     const total = drop + S.reach;
-    let off = total > 0.002 || k !== 1;
+    const hang = smooth(0.06, 0.85, air); let off = total > 0.002 || k !== 1 || hang > 0;      // coming down the legs reach for the ground, going up they let go of it
     for (let i = 0; i < 2 && !off; i++) if (feet[i].ox || feet[i].oz) off = Math.hypot(feet[i].ox, feet[i].oz) > 0.002;
     if (!off) return;
+    if (hang > 0) for (let i = 0; i < 2; i++) { const f = feet[i]; f.to.lerp(wpos(f.foot, iA), hang); f.sq.copy(f.q); f.q.slerp(wquat(f.foot, tmpQ), hang); }
     if (total > 0.002) moveHip(-fwd.x * back, -total, -fwd.z * back);
-    for (let i = 0; i < 2; i++) { const f = feet[i]; twoBone(f.thigh, f.calf, f.foot, f.to, null, 0.12 + back * 14); setWorldQ(f.foot, f.q); }
+    for (let i = 0; i < 2; i++) {
+      const f = feet[i]; wpos(f.thigh, a1); wpos(f.calf, a2); wpos(f.foot, iA); const L = a1.distanceTo(a2) + a2.distanceTo(iA), d = iA.copy(f.to).sub(a1).length(), from = L * 0.962, most = L * 0.9975;
+      if (d > from) f.to.copy(a1).addScaledVector(iA, (from + (most - from) * (1 - Math.exp(-(d - from) / (most - from)))) / d);      // a knee never snaps straight: close to full stretch the leg gives way little by little
+      twoBone(f.thigh, f.calf, f.foot, f.to, null, 0.12 + back * 14); setWorldQ(f.foot, f.q); if (hang > 0) f.q.copy(f.sq);
+    }
   }
 
   /* ----- ragdoll ----- */
@@ -1434,9 +1438,11 @@ function createBody(model, object3D, outfit, who = {}) {
     if (!m.lite || S.fresh) S.foot = footing(object3D);
     if (!m.free) tilt.position.y += (S.foot - tilt.position.y) * (S.fresh ? 1 : 1 - Math.exp(-14 * dt));
     // in the air the stride fades out, so the jump pose is built on a neutral body
-    moving = smooth(0.05, 0.9, speed); g = moving * (1 - 0.85 * air);
-    const run = act.run ? smooth(1.7, 3.0, speed) : 0;
-    const spr = act.sprint ? smooth(3.4, 5.2, speed) : 0;
+    // the mixture of gaits follows the speed a moment later, so a sudden stop or start never throws the legs from one clip into another
+    if (S.fresh) { S.gs = speed; S.gv = 0; } else { const y = S.gs - speed, j = (S.gv + 15 * y) * dt, e = Math.exp(-15 * dt); S.gs = Math.max(0, speed + (y + j) * e); S.gv = (S.gv - 15 * j) * e; } const gs = S.gs;
+    moving = smooth(0.05, 0.9, gs); g = moving * (1 - 0.85 * air);
+    const run = act.run ? smooth(1.7, 3.0, gs) : 0;
+    const spr = act.sprint ? smooth(3.4, 5.2, gs) : 0;
     w.walk = g * (1 - run); w.run = g * run * (1 - spr); w.sprint = g * run * spr;
     let busy = 0;
     for (let n = 0; n < STILL.length; n++) {
@@ -1468,8 +1474,8 @@ function createBody(model, object3D, outfit, who = {}) {
         bend(B(n + '_Calf'), 1, 0, 0, air * (lead ? lerp(1.05, 0.3, fall) : lerp(0.85, 0.5, fall)));
         bend(B(n + '_Foot'), 1, 0, 0, air * 0.15);
         bend(B(n + '_UpperArm'), 0, 0, 1, s * air * lerp(0.3, 0.65, fall));
-        bend(B(n + '_UpperArm'), 1, 0, 0, air * (lead ? 0.5 : -0.75) * (1 - 0.7 * fall));
-        bend(B(n + '_Forearm'), 1, 0, 0, -air * 0.6);
+        bend(B(n + '_UpperArm'), 1, 0, 0, air * (lead ? 0.42 : -0.5) * (1 - 0.7 * fall));
+        bend(B(n + '_Forearm'), 1, 0, 0, -air * (lead ? 0.6 : 0.95));
       }
     }
     if (m.sit > 0.001) {      // on a seat: the caller lowers the body to the seat height
@@ -1494,8 +1500,8 @@ function createBody(model, object3D, outfit, who = {}) {
     const drop = Math.max(0, -dip) * 1.3 + crouch * 0.11 + (R.mode === 'up' ? crouch * 0.34 : 0);
     if (drop > 0.002) bend(B('Spine1'), 1, 0, 0, drop * (R.mode === 'up' ? 1.5 : 1.7));
     if (!m.lite && dt > 0) overlap(Math.min(dt, 0.05));
-    S.run = smooth(2.3, 4.6, speed) * (1 - air); S.beat = phase;
-    const key = actions(dt) + (m.vault > 0 ? K.vault : air > 0.5 ? K.air : 0) + (R.mode ? K.gettingUp : 0);
+    S.run = smooth(2.3, 4.6, gs) * (1 - air); S.beat = phase;
+    const key = actions(dt) + (m.vault > 0 ? K.vault : 0) + (R.mode ? K.gettingUp : 0);
     if (m.vault > 0) {
       const v = m.vault;
       for (let i = 0; i < 2; i++) {
@@ -1517,7 +1523,7 @@ function createBody(model, object3D, outfit, who = {}) {
     }
     if (!m.lite && dt >= 0) inertialize(dt, key);
 
-    if (air < 0.35 && m.vault <= 0 && !(m.sit > 0.3) && !(m.posed > 0.5)) legs(dt, speed, phase, stride, m.lite, drop + low * 0.4, low * 0.1, shifting);
+    if (air < 0.85 && m.vault <= 0 && !(m.sit > 0.3) && !(m.posed > 0.5)) legs(dt, speed, phase, stride, m.lite, drop + low * 0.4, low * 0.1, shifting, air, !!m.aloft);
     else { for (let i = 0; i < 2; i++) { const f = feet[i]; f.lock = false; f.down = false; f.ox = f.oz = 0; } if (drop > 0.002) moveHip(0, -drop * 0.5, 0); }
 
     if (R.mode === 'up') { blendUp(); if (R.t >= TUNE.getUp) R.mode = ''; }
@@ -1627,7 +1633,7 @@ export function createPlayer(people) {
   contactShade(object3D, body, () => A.floor); viewer = object3D;
 
   const state = { x: 0, y: 0, z: 0, h: 0, vy: 0, grounded: true, speed: 0, landed: false, step: 0, stamina: 1, down: false };
-  const A = { phase: 0, vx: 0, vz: 0, air: 0, airSide: 1, dip: 0, dipV: 0, dipK: 170, lean: 0, roll: 0, prevSpeed: 0, jumpHeld: false, gy: 0, stride: 1.5,
+  const A = { phase: 0, vx: 0, vz: 0, air: 0, airV: 0, crouchV: 0, airSide: 1, dip: 0, dipV: 0, dipK: 170, lean: 0, roll: 0, prevSpeed: 0, jumpHeld: false, gy: 0, stride: 1.5,
     wind: -1, crouch: 0, winded: false, prone: 0, low: 0, posed: 0, hang: 0, free: 0, fp: 0, fr: 0, limp: 0, back: 1, face: 0, faceT: 0, vaultT: -1, vaultDur: 0, vaultH: 0, x0: 0, z0: 0, y0: 0, x1: 0, z1: 0, world: null };
   const motion = { speed: 0, phase: 0, air: 0, airSide: 1, fall: 0, dip: 0, crouch: 0, vault: 0, top: 0, lite: false, mood: '', gaze: 0, puff: 0 };
   let idle = 0;
@@ -1714,9 +1720,9 @@ export function createPlayer(people) {
     if (state.grounded && !state.swim && ctl.jump && !A.jumpHeld && A.wind < 0) A.wind = 0;
     A.jumpHeld = !!ctl.jump;
     if (A.wind >= 0) {
-      A.wind += dt; A.crouch = Math.sin(Math.min(1, A.wind / TUNE.windUp) * Math.PI / 2);
+      A.wind += dt; ease(A, 'crouch', 'crouchV', 1.25, 34, dt);
       if (A.wind >= TUNE.windUp - 1e-6) { A.wind = -1; if (state.grounded) { state.vy = JUMP_V; state.grounded = false; A.airSide = frac(A.phase) < 0.5 ? -1 : 1; } }
-    } else A.crouch *= Math.exp(-28 * dt);
+    } else ease(A, 'crouch', 'crouchV', 0, 24, dt);
     if (state.grounded) {
       if (gy < state.y - 0.35) { state.grounded = false; state.vy = 0; } else { state.y += (gy - state.y) * (1 - Math.exp(-25 * dt)); state.vy = 0; }
     }
@@ -1754,7 +1760,7 @@ export function createPlayer(people) {
       A.phase = frac(next);
     }
     A.gy = gy;
-    A.air += ((state.grounded ? 0 : 1) - A.air) * (1 - Math.exp(-(state.grounded ? 26 : 12) * dt));
+    ease(A, 'air', 'airV', state.grounded ? 0 : state.vy < -0.5 ? lerp(0.12, 1, smooth(0.04, 0.34, (state.y - gy) / -state.vy)) : 1, state.grounded ? 24 : 17, dt);      // the legs come down to meet the ground a third of a second before it is there
     const acc = (state.speed - A.prevSpeed) / dt; A.prevSpeed = state.speed;
     A.lean += (clamp(acc * 0.018, -0.14, 0.14) - A.lean) * (1 - Math.exp(-8 * dt));
     A.roll += (clamp(-(turn / dt) * state.speed * 0.012, -0.16, 0.16) - A.roll) * (1 - Math.exp(-7 * dt));
@@ -1762,12 +1768,14 @@ export function createPlayer(people) {
     if (state.grounded && world && amt && state.speed > TUNE.vaultFrom && tryVault(world)) A.wind = -1;
   }
 
+  // one number eased towards another without a start or a stop that shows
+  function ease(o, x, v, to, rate, dt) { const y = o[x] - to, j = (o[v] + rate * y) * dt, e = Math.exp(-rate * dt); o[x] = to + (y + j) * e; o[v] = (o[v] - rate * j) * e; if (Math.abs(o[x]) < 1e-4 && !to && Math.abs(o[v]) < 1e-3) o[x] = o[v] = 0; }
   function dipSpring(dt) {
     A.dipV += (-A.dip * A.dipK - A.dipV * Math.sqrt(A.dipK) * 1.45) * dt; A.dip = clamp(A.dip + A.dipV * dt, -0.27, 0.03);
   }
 
   function pose(dt, world) {
-    motion.speed = state.speed; motion.phase = A.phase; motion.air = A.air; motion.airSide = A.airSide;
+    motion.speed = state.speed; motion.phase = A.phase; motion.air = A.air; motion.aloft = !state.grounded; motion.airSide = A.airSide;
     motion.fall = smooth(1.0, -4.5, state.vy); motion.dip = A.dip; motion.crouch = A.crouch;
     motion.vault = A.vaultT >= 0 ? Math.sin(Math.PI * Math.min(1, A.vaultT / A.vaultDur)) : 0;
     motion.low = A.low; motion.posed = A.posed; motion.top = A.y0 + A.vaultH; S.vault = motion.vault; motion.lite = !!A.floating;
@@ -1788,7 +1796,7 @@ export function createPlayer(people) {
     }
     A.floor = object3D.position.y - lift; shadeScene(object3D);
   }
-  const halt = () => { A.vx = A.vz = state.speed = state.vy = 0; A.air = A.dip = A.dipV = A.lean = A.roll = A.crouch = A.prevSpeed = 0; A.wind = A.vaultT = -1; A.low = A.posed = A.hang = A.free = A.faceT = 0; state.grounded = true; };
+  const halt = () => { A.airV = A.crouchV = 0; A.vx = A.vz = state.speed = state.vy = 0; A.air = A.dip = A.dipV = A.lean = A.roll = A.crouch = A.prevSpeed = 0; A.wind = A.vaultT = -1; A.low = A.posed = A.hang = A.free = A.faceT = 0; state.grounded = true; };
 
   const act = body.actions;
   // new clothes: a colour for the shirt, or null for the ones you came in
@@ -1835,7 +1843,7 @@ export function createPlayer(people) {
     setVisible(on) { object3D.visible = !!on; },
     /** carried by something else: stand straight, turned about the hips by pitch and roll */
     float(dt, pitch, roll) {
-      A.vx = A.vz = A.air = A.dip = A.dipV = A.lean = A.roll = A.crouch = A.prone = 0; A.wind = A.vaultT = -1; A.gy = state.y - 30; state.landed = false; const h = state.vy; state.vy = 0; state.grounded = true; A.floating = true; pose(dt, null); state.grounded = false; state.vy = h;
+      A.airV = A.crouchV = 0; A.vx = A.vz = A.air = A.dip = A.dipV = A.lean = A.roll = A.crouch = A.prone = 0; A.wind = A.vaultT = -1; A.gy = state.y - 30; state.landed = false; const h = state.vy; state.vy = 0; state.grounded = true; A.floating = true; pose(dt, null); state.grounded = false; state.vy = h;
       body.object3D.rotation.set(pitch, 0, roll); body.object3D.position.set(0, 1 - Math.cos(pitch) * Math.cos(roll), -Math.sin(pitch) * Math.cos(roll)); if (api.poser && !R.mode && dt > 0) api.poser(dt, body.over);
     },
     holds: HOLDS, hold: act.hold, aim: act.aim, recoil: act.recoil, flinch: act.flinch, muzzle: act.muzzle, hands: act.handsUp,
