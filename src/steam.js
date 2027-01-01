@@ -1,0 +1,14 @@
+// STEAM - what rises from the orange chimneys and the covers in New York. The nearest few only: one draw, sixty soft puffs.
+import * as THREE from 'three';
+
+const VENTS = 6, PUFFS = 10;
+export function createSteam({ group }) {
+  let mesh = null, near = []; const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  function make() { const n = 32, a = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const x = (i % n + .5) / n * 2 - 1, y = (Math.floor(i / n) + .5) / n * 2 - 1, k = Math.max(0, 1 - Math.hypot(x, y)); a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = 255; a[i * 4 + 3] = Math.min(1, k * 1.5) ** 1.5 * 255; } const t = new THREE.DataTexture(a, n, n); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    // thin where it starts and where it ends: each puff carries its own strength
+    const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, emissive: '#8d9298', emissiveIntensity: .25 }); mat.onBeforeCompile = (o) => { o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=aK;'); o.fragmentShader = o.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vK;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a*=vK;'); };
+    const G = new THREE.PlaneGeometry(1, 1); G.setAttribute('aK', new THREE.InstancedBufferAttribute(new Float32Array(VENTS * PUFFS), 1)); for (let i = 0; i < 4; i++) G.attributes.normal.setXYZ(i, 0, 1, 0); mesh = new THREE.InstancedMesh(G, mat, VENTS * PUFFS); mesh.frustumCulled = false; mesh.name = 'metro steam'; mesh.renderOrder = 3; group.add(mesh); }
+  return { choose(cities, x, z) { near = []; for (const k in cities) { const V = cities[k]?.vents; if (V) for (let i = 0; i < V.length; i += 2) { const d = (V[i] - x) ** 2 + (V[i + 1] - z) ** 2; if (d < 19600) near.push([d, V[i], V[i + 1]]); } } near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, VENTS); if (near.length && !mesh) make(); if (mesh) mesh.visible = near.length > 0; },
+    update(cam, t) { if (!near.length || !mesh) return; const K = mesh.geometry.attributes.aK; let n = 0; for (const [, x, z] of near) for (let i = 0; i < PUFFS; i++) { const u = (t * .16 + i / PUFFS + Math.abs(x) * .013) % 1, sway = Math.sin(t * .7 + i * 2.1 + x) * .5 * u; p.set(x + sway + u * u * 2.2, 2.7 + u * 5.2, z + sway * .6 + u * .7); q.setFromAxisAngle(UP, Math.atan2(cam.x - p.x, cam.z - p.z)); const k = .7 + u * 3; mesh.setMatrixAt(n, m4.compose(p, q, s.set(k, k, 1))); K.setX(n++, .8 * Math.min(1, u * 8) * (1 - u) ** 1.3); } mesh.count = n; mesh.instanceMatrix.needsUpdate = K.needsUpdate = true; } };
+}
+const UP = new THREE.Vector3(0, 1, 0);

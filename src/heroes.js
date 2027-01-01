@@ -25,10 +25,11 @@ export function createHeroes(ctx) {
     body.object3D.traverse((o) => { if (o.isSkinnedMesh && o !== model.mesh) skins.push([o, o.visible, !!o.material.userData.cloth && !o.material.userData.skin]); }); scene.add(model.mesh); model.mesh.visible = false; model.U.uK.value = 0; let ready = false; const set = () => { ready = true; fx.prime(S.x, S.y + 1, S.z); }; Promise.all([prepare?.(model.mesh), warm()]).then(set, set); for (const p of D.powers) cool[p.id] = 0;
     const mine = side === 'me', C = {
       id, D, body, P: S, side, model, fx, T, hue: D.hue, light: D.light, mobile, side1: 0, slam: null, armour: null, snagged: 1, aim: { o: new V3(), d: new V3(0, 0, 1), p: new V3(), hit: null, L: 60, yaw: 0, fx: 0, fz: 1 }, cool,
-      get k() { return k; }, far: 3.7, get gone() { return out && k <= 0 && rest > (fell ? 1 : .35); }, get power() { return power; }, get ready() { return k >= 1 && !out; }, get leaving() { return out; },
+      get k() { return k; }, far: 3.7, get gone() { return out && k <= 0 && rest > (fell ? .9 : .35) && !(mover.down.p && rest < 3); }, get power() { return power; }, get ready() { return k >= 1 && !out; }, get leaving() { return out; },
       few: (n) => Math.ceil(n * (mobile ? .5 : 1)), flip() { C.side1 = flip = 1 - flip; return flip; },
       at(name, i = 0) { const s = model.spots[name][i] || model.spots[name][0]; s.b.updateWorldMatrix(true, false); return new V3().copy(s.p).applyMatrix4(s.b.matrixWorld); },
       ground: (x, z) => { const r = city.roofAt(x, z); return r > 2.5 && S.y > r - 2 ? r : city.isWater(x, z) ? city.waveAt(x, z) : city.heightAt(x, z); }, wet: (x, z) => city.isWater(x, z), solidAt: (x, z, y) => { const r = city.roofAt(x, z); return r > 2.5 && y < r; },
+      /** how long after the press a blow lands: at once for you, late enough to see it coming for a villain */ soon: (s) => (mine ? s * .42 : s), smear() { if (!mine) return; const L = [C.at('palm', 0), C.at('palm', 1)], col = C.hue.map((v) => v * .35); C.task(.16, () => { for (let i = 0; i < 2; i++) { const p = C.at('palm', i); if (L[i].distanceToSquared(p) > .004) fx.line(L[i], p, .09, col, .13).soft = true; L[i].copy(p); } }); },
       task(dur, each, end) { tasks.push({ t: 0, dur, each, end }); }, tell(s) { if (mine) say(s); }, bump(n) { const d = mine ? 0 : Math.hypot(S.x - P.x, S.z - P.z); onBump(n * clamp(1 - d / 50)); }, recoil(n) { if (mine) F.recoil(C.aim.d, n, mover.flying ? mover.v : null); },
       debris(kind, x, y, z, dir, n = 1) { if (ctx.debris) ctx.debris().burst(kind, x, y, z, dir, n * (mobile ? .6 : 1)); else if (kind === 'dust') T.smoke(x, y, z, 3 * n, 2, 1, .4); },
       /** what the aim meets: { p, who } */
@@ -52,7 +53,7 @@ export function createHeroes(ctx) {
       hide(s, v = false) { if (mine) T.hide(s); if (v) veil = s; }, ghost(s) { ghost = s; }, reveal(s, r) { marks = s; markR = r; },
       foes(r, any = false) { const L = []; if (side === 'boss') { if (Math.hypot(P.x - S.x, P.z - S.z) < r) L.push({ x: P.x, y: P.y + 1, z: P.z }); return L; } if (side === 'show') return L; for (const a of combat.actors) if (a.active && a.alive && a.kind !== 'crew' && !a.calm) L.push({ x: a.x, y: T.personY(a) + 1, z: a.z }); if (any) for (const w of life.walkers) if (!w.dead && !w.w.down) L.push({ x: w.x, y: T.groundY(w.x, w.z) + 1, z: w.z }); const V = F.targets?.list?.(); if (V && !any) for (const q of V) if (q.foe && q.hp > 0) L.push({ x: q.x, y: q.y, z: q.z }); for (const q of L) q.d = Math.hypot(q.x - S.x, q.y - S.y - 1, q.z - S.z); return L.filter((q) => q.d < r).sort((a, b) => a.d - b.d); },
       slow(s, n) { if (mine) { slowT = s; slowK = n; } }, jaw(n) { model.sway.jaw = n; }, guard(s, n) { C.armour = { t: s, k: n }; }, mirrors(s) { mirror = s; makeClones(); },
-      lift() { if (mine) { T.grab(); return true; } }, flank() { const s = Math.random() < .5 ? 1 : -1; return { x: C.aim.fz * s * .9 + C.aim.fx * .4, y: 0, z: -C.aim.fx * s * .9 + C.aim.fz * .4 }; },
+      lift() { if (mine) { mover.gesture('push', .4); T.grab(); return true; } }, flank() { const s = Math.random() < .5 ? 1 : -1; return { x: C.aim.fz * s * .9 + C.aim.fx * .4, y: 0, z: -C.aim.fx * s * .9 + C.aim.fz * .4 }; },
       pull(r, speed, n) { if (side === 'show') return; T.carsNear(S.x, S.y + 1, S.z, r, (c, dx, dz, d) => { if (d < 3.5) return; const m = F.heft(c) * speed * clamp(d / 10, .5, 1); T.toss(c, -dx / d * m, 2.6 * F.heft(c), -dz / d * m); }); if (side === 'boss') { const dx = S.x - P.x, dz = S.z - P.z, d = Math.hypot(dx, dz) || 1; if (d < r) shove(dx / d * 2.2, 0, dz / d * 2.2); } else T.people(S.x, S.y + 1, S.z, r * .6, (w, dx, dz, d) => T.strike(w, n * .3, -dx / d * speed * .7, 2.6, -dz / d * speed * .7)); },
       throwCar(speed) { const to = C.aim.p; let c = null, bd = 20; if (side !== 'show') for (const q of life.cars) { const d = Math.hypot(q.x - S.x, q.z - S.z); if (d < bd) { bd = d; c = q; } }
         if (!c) { C.task(.3, null, () => C.lob(a1.set(S.x, S.y + 2.6, S.z).clone(), speed * .8, { size: [.7, .5, .9], color: '#6b4a2e', hit: (p) => { C.hurt(p.x, p.y, p.z, 3.4, 45, 12, { up: 5, kind: 'car', power: 1 }); C.debris('stone', p.x, p.y + .3, p.z, UP, 1); C.debris('rod', p.x, p.y + .3, p.z, UP, 1); } })); return true; }
@@ -62,8 +63,8 @@ export function createHeroes(ctx) {
       burnt(n) { let tick = 0; return (x, z, r, dt) => { if (Math.random() < dt * 14) { const a = R(0, 6.3), d = R(0, r); T.flame(x + Math.cos(a) * d, C.ground(x, z) + .2, z + Math.sin(a) * d, 1, 1, 1); } if ((tick -= dt) > 0) return; tick = .5; C.hurt(x, C.ground(x, z) + .6, z, r, n, 2, { up: 2.3, people: true, quiet: true }); }; },
       streak() { const p = a1.set(S.x, S.y + 1.05, S.z); if (C.old) fx.line(C.old, p, .13, [C.hue[0] * .3, C.hue[1] * .3, C.hue[2] * .3], .34); (C.old ||= new V3()).copy(p); C.oldT = clock; },
       can: (p) => cool[p.id] <= 0 && k >= 1 && !out,
-      use(p) { if (!C.can(p)) { if (mine && cool[p.id] > .4 && !p.basic) { say(`${p.name}: ${Math.ceil(cool[p.id])} s.`); } return false; } if (p.move) { mover.gesture(...p.move); C.task(p.lead, null, () => p.run(C)); } else if (p.run(C) === false) return false;      // the blow is drawn back first, and only then does anything happen
-        cool[p.id] = p.cool; power = Math.min(1.4, power + (p.basic ? .35 : .9)); calm = 0; return true; },
+      use(p) { if (!C.can(p)) { if (mine && cool[p.id] > .4 && !p.basic) { say(`${p.name}: ${Math.ceil(cool[p.id])} s.`); } return false; } if (p.move) { mover.gesture(...p.move); C.task(C.soon(p.lead), null, () => p.run(C)); } else if (p.run(C) === false) return false;      // the blow is drawn back first, and only then does anything happen
+        cool[p.id] = p.cool; power = Math.min(1.4, power + (p.basic ? .35 : .9)); calm = 0; C.smear(); return true; },
       leave(quick) { out = true; if (quick) k = 0; mover.stop(!!quick); tasks.length = 0; T.drone('hero', 0); },
       update(dt, I) {
         for (const id2 in cool) cool[id2] = Math.max(0, cool[id2] - dt); power *= Math.exp(-1.6 * dt); if (C.armour && (C.armour.t -= dt) <= 0) C.armour = null; ghost = Math.max(0, ghost - dt); veil = Math.max(0, veil - dt); if (C.old && clock - C.oldT > .1) C.old = null;
@@ -102,7 +103,7 @@ export function createHeroes(ctx) {
     function makeClones() { if (clones.length) return; for (let i = 0; i < 3; i++) { const m = new THREE.SkinnedMesh(model.mesh.geometry, model.mesh.material); m.bindMode = 'detached'; m.bind(model.mesh.skeleton, D4.identity()); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.a = (i + 1) * Math.PI / 2; m.userData.t = clock; scene.add(m); clones.push(m); } }
     function place(m) { const e = clamp((clock - m.userData.t) * 2), r = 2.6 * e, x = Math.cos(m.userData.a + S.h) * r, z = Math.sin(m.userData.a + S.h) * r; m.matrix.makeTranslation(x, C.ground(S.x + x, S.z + z) - C.ground(S.x, S.z), z); m.matrixWorldNeedsUpdate = true; m.visible = model.mesh.visible; }
     function dropClones() { for (const m of clones) m.removeFromParent(); clones.length = 0; }
-    body.poser = mover.pose; mover.gesture(mover.way.on, T0.on * .95, { root: false }); return C;
+    mover.brisk = mine; body.poser = mover.pose; mover.gesture(mover.way.on, T0.on * .95, { root: false }); return C;
   }
   /** a car is hit: small blows dent it, big ones send it off */
   function carHit(c, n, vx, vy, vz, far) { if (!c.wreck) blast.shotCar(c, n); if (c.v) c.panic = 9; if (far) T.toss(c, vx, vy, vz); }
@@ -122,7 +123,7 @@ export function createHeroes(ctx) {
   function drop() { if (!me) return; if (T.held) T.drop(); me.leave(true); me.dispose(); me = null; if (!foe) fx.clear(); slowT = 0; slowK = 1; document.body.removeAttribute('data-hero'); }
   const special = () => me.D.powers.filter((p) => !p.basic), basic = (C) => C.D.powers.find((p) => p.basic);
   function key(code) { if (!me || !me.ready) return false; const i = KEYS.indexOf(code), p = special()[i]; if (i < 0) return false; if (p) me.use(p); return true; }
-  function trigger(x) { basicOn = !!x; if (x && T.held) { T.hurl(); me.mover.gesture('throw', .6, { side: 1 }); basicOn = false; } }
+  function trigger(x) { basicOn = !!x; if (x && !T.held && me?.ready) { const p = basic(me); if (me.can(p)) me.use(p); } if (x && T.held) { T.hurl(); me.mover.gesture('throw', .6, { side: 1 }); basicOn = false; } }
   const acts = []; function actions() { if (!me || !me.ready) return null; const L = special(); if (acts.owner !== me) { acts.length = 0; acts.owner = me; for (const p of L) acts.push({ id: p.id, label: p.name.split(' ').pop().replace(/^./, (c) => c.toUpperCase()), about: `${p.name}. ${p.about}`, icon: p.icon, hold: false, ready: 1, lit: false, press() { me?.use(p); }, release() {} }); for (const q of acts) if (acts.some((o) => o !== q && o.label === q.label)) q.label = L.find((p) => p.id === q.id).name.split(' ')[0]; if (me.D.style.fly) acts.push({ id: 'down', label: 'Down', icon: 'pound', hold: true, ready: 1, press() { api.down = true; }, release() { api.down = false; } }); } L.forEach((p, i) => { acts[i].ready = clamp(1 - me.cool[p.id] / p.cool); }); return acts; }
   const ctl = {};
   /** main.js: instead of player.update while a hero. Everybody flies by the same controls: jump takes off and climbs, crouch or Down sinks and lands, sprint or a full stick goes flat out */
@@ -180,8 +181,8 @@ export function createHeroes(ctx) {
     if (me && combat.state.dead && !me.out) { me.out = true; leave(); }
     if (me) {
       if (me.gone) { drop(); } else {
-        T.lookAim(); const A = me.aim, B = T.aim; A.o.copy(B.o); A.d.copy(B.d); A.p.copy(B.p); A.hit = B.hit; A.yaw = Math.atan2(A.d.x, A.d.z); A.fx = Math.sin(A.yaw); A.fz = Math.cos(A.yaw); me.first = Math.hypot(camera.position.x - P.x, camera.position.y - P.y - 1.5, camera.position.z - P.z) < 1; if (me.mover.act.aim && !me.mover.act.fist) me.mover.act.d.copy(A.d); if (me.ready && me.mover.act.t > .1 && !me.mover.flying && P.speed < 1) P.h += wrap(A.yaw - P.h) * (1 - Math.exp(-12 * dt));
-        if (basicOn && me.ready) { const p = basic(me); if (me.can(p)) me.use(p); } if (T.held) { T.carry(dt); me.mover.gesture('carry', .2); }
+        T.lookAim(); const A = me.aim, B = T.aim; A.o.copy(B.o); A.d.copy(B.d); A.p.copy(B.p); A.hit = B.hit; A.yaw = Math.atan2(A.d.x, A.d.z); A.fx = Math.sin(A.yaw); A.fz = Math.cos(A.yaw); me.first = Math.hypot(camera.position.x - P.x, camera.position.y - P.y - 1.5, camera.position.z - P.z) < 1; if (me.mover.act.aim && !me.mover.act.fist) me.mover.act.d.copy(A.d); if (me.ready && me.mover.act.t > .1 && !me.mover.flying && P.speed < 1) P.h += wrap(A.yaw - P.h) * (1 - Math.exp(-(me.mover.act.n < .12 ? 40 : 12) * dt));
+        if (basicOn && me.ready) { const p = basic(me); if (me.can(p)) me.use(p); } if (T.held) { T.carry(dt); me.mover.gesture('carry', .2, { keep: true }); }
         const s = combat.state, now = s.hp + s.armour; if (me.armour && now < hp0) s.hp = Math.min(100, s.hp + (hp0 - now) * (1 - me.armour.k)); if (!s.dead && me.k >= 1) { s.armour = Math.min(T0.armour, s.armour + dt * T0.mend * .6); s.hp = Math.min(100, s.hp + dt * T0.mend * .4); } hp0 = s.hp + s.armour; me.update(slowT > 0 ? Math.min(.05, dt / slowK) : dt); if (combat.state.weapon !== 'fists') combat.select('fists');
       }
     }

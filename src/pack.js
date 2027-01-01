@@ -5,7 +5,9 @@ import * as THREE from 'three';
 /** a list that grows in place: half the memory of a plain array while a city is being built, and none after */
 export class List {
   constructor(T = Float32Array, by = 1) { this.T = T; this.by = by; this.a = new T(96); this.n = 0; }
-  push(...v) { if (this.n + v.length > this.a.length) { const b = new this.T(Math.max(this.a.length * 2, this.n + v.length)); b.set(this.a.subarray(0, this.n)); this.a = b; } for (let i = 0; i < v.length; i++) this.a[this.n++] = this.by === 1 ? v[i] : Math.max(-this.by, Math.min(this.by, Math.round(v[i] * this.by))); return this.n; }
+/** room for n more; returns where they start. Small boxes and walls are written straight in: millions of little lists per city were a third of the work */
+  more(n) { const at = this.n, to = at + n; if (to > this.a.length) { const b = new this.T(Math.max(this.a.length * 2, to)); b.set(this.a.subarray(0, at)); this.a = b; } this.n = to; return at; }
+  push() { const m = arguments.length, by = this.by; let o = this.more(m); const a = this.a; if (by === 1) for (let i = 0; i < m; i++) a[o++] = arguments[i]; else for (let i = 0; i < m; i++) a[o++] = Math.max(-by, Math.min(by, Math.round(arguments[i] * by))); return this.n; }
   get length() { return this.n; }
   set length(n) { this.n = n; if (!n) this.a = new this.T(0); }
   view() { return this.a.subarray(0, this.n); }

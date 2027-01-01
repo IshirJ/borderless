@@ -10,7 +10,7 @@ export const WEAPONS = {
   smg:    { name: 'SMG', damage: 11, rate: 0.085, mag: 30, reload: 1.6, spread: 0.018, bloom: 0.006, range: 60, kick: 0.010, auto: true },
   shotgun: { name: 'Shotgun', look: 'shotgun', damage: 13, pellets: 8, rate: 0.85, mag: 6, reload: 2.2, spread: 0.045, bloom: 0.004, range: 32, kick: 0.05, auto: false },
   rifle:  { name: 'Rifle', look: 'rifle', damage: 24, rate: 0.115, mag: 30, reload: 1.9, spread: 0.007, bloom: 0.007, range: 120, kick: 0.016, auto: true },
-  grenade: { name: 'Grenade', look: 'none', thrown: true, damage: 0, rate: 1.1, mag: 1, reload: 0.5, spread: 0, bloom: 0, range: 40, kick: 0, auto: false },
+  grenade: { name: 'Grenade', look: 'grenade', thrown: true, damage: 0, rate: 1.1, mag: 1, reload: 0.5, spread: 0, bloom: 0, range: 40, kick: 0, auto: false },
   molotov: { name: 'Molotov', look: 'molotov', thrown: true, damage: 0, rate: 1.1, mag: 1, reload: 0.6, spread: 0, bloom: 0, range: 40, kick: 0, auto: false },
   sniper: { name: 'Sniper', look: 'sniper', scope: true, damage: 130, rate: 1.35, mag: 5, reload: 2.6, spread: 0.0004, hip: 0.05, bloom: 0, range: 260, kick: 0.03, auto: false },
   launcher: { name: 'Launcher', look: 'launcher', rocket: true, damage: 0, rate: 1.2, mag: 1, reload: 2.4, spread: 0.002, bloom: 0, range: 220, kick: 0.05, auto: false },
@@ -38,7 +38,7 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
   const state = { hp: 100, armour: 0, weapon: 'fists', ammo: rounds(), mag: 0, owned: ['fists'], dead: false };
   const mags = rounds();
   const ctx = { mode: 'foot', x: 0, z: 0, yaw: 0, pitch: 0, car: null };
-  let held = false, queued = false, cool = 0, reloadT = 0, bloom = 0, aimT = 0, combo = 0, comboT = 0, swingT = -1, swingDamage = 0;
+  let held = false, queued = false, cool = 0, reloadT = 0, bloom = 0, aimT = 0, upT = 0, combo = 0, comboT = 0, swingT = -1, swingDamage = 0;
   let calmT = 99, hitT = 0, lockT = 0, shotCrimeT = 0, scareT = 0, time = 0, pspeed = 0, px = 0, pz = 0, placed = false;
   const lock = { x: 0, y: 0, z: 0 };
 
@@ -279,7 +279,8 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
         let lo = prev, hi = t; for (let k = 0; k < 5; k++) { const mid = (lo + hi) / 2; if (o.y + d.y * mid <= groundY(o.x + d.x * mid, o.z + d.z * mid)) hi = mid; else lo = mid; }
         hit.t = hi; hit.kind = 'ground'; hit.nx = 0; hit.ny = 1; hit.nz = 0; break;
       }
-      const r = wallAt(x, y, z, 0.05);
+      // swept: the wide circle touches anything between two steps, then the gap is walked finely, so a thin wall or fence cannot be stepped over
+      let r = wallAt(x, y, z, 0.05); if (!r && wallAt(x, y, z, 0.24)) for (let q = prev + 0.05; q < t && !r; q += 0.05) { r = wallAt(o.x + d.x * q, o.y + d.y * q, o.z + d.z * q, 0.03); if (r) t = q; }
       if (r) {
         {
           const nx = r.nx, nz = r.nz;
@@ -383,7 +384,7 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
   const aim0 = new THREE.Vector3(), bombs = [], bombGeo = new THREE.SphereGeometry(0.055, 12, 10), bombMat = new THREE.MeshStandardMaterial({ color: '#3b4530', roughness: 0.55, metalness: 0.4 });
   function lob(to) {
     const dx = to.x - M.x, dz = to.z - M.z, far = Math.hypot(dx, dz) || 1, d = clamp(far, 4, 34), v = Math.sqrt(9.8 * d) * 0.98, m = new THREE.Mesh(bombGeo, bombMat); m.castShadow = true; m.position.copy(M); m.position.y += 0.25; scene.add(m);
-    bombs.push({ m, vx: dx / far * v * 0.72, vy: v * 0.68, vz: dz / far * v * 0.72, t: 2.1 }); player?.punch?.(); audio?.punch?.(); aimT = 0;
+    bombs.push({ m, vx: dx / far * v * 0.72, vy: v * 0.68, vz: dz / far * v * 0.72, t: 2.1 }); player?.recoil?.(); audio?.punch?.(); aimT = 0.3;
   }
   /** a round from your crew's grenade launcher: spares you and them */
   function toss(from, to) {
@@ -537,12 +538,14 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
     if (swingT >= 0) { swingT -= dt; if (swingT < 0) land(); }
     if (able && api.wait && !w.melee) { if (!held) queued = queued && api.wait !== 'no'; }      // in cover the arm has to come up first
     else if (able && cool <= 0 && (queued || (held && !w.scope && (w.auto || w.melee)))) {
-      if (w.melee) swing(w);
+      const low = !w.melee && upT < 0.03 && reloadT <= 0 && !api.blind && !!player?.muzzle;      // the gun is still down: two frames to bring it up, then the shot, so it never leaves from the hip
+      if (low) aimT = Math.max(aimT, T.runAim);
+      else if (w.melee) swing(w);
       else if (reloadT <= 0) {
         if (mags[state.weapon] > 0) shoot(w);
         else if (!reload()) { audio?.click?.(); cool = 0.3; say('Out of ammo.'); }
       }
-      queued = false;
+      queued = low;
     } else if (!able) queued = false;
     if (!w.melee && reloadT <= 0 && mags[state.weapon] === 0 && state.ammo[state.weapon] > 0 && cool <= 0 && able) reload();
     state.mag = mags[state.weapon] ?? 0;
@@ -551,7 +554,8 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
     aimT -= dt;
     const run = !!player?.state?.run; if (run && !held) aimT = Math.min(aimT, T.runAim);
     // somebody in the sights raises the gun only while you are not running: a target near you must never hold you at a walk
-    if (!w.melee) player?.aim?.(able && !api.blind && !api.wait && (held || aimT > 0 || (!!api.target && !run)), ctx.pitch, api.target ? Math.atan2(api.target.x - ctx.x, api.target.z - ctx.z) : null);
+    const up = !w.melee && able && !api.blind && !api.wait && (held || aimT > 0 || (!!api.target && !run)); upT = up ? upT + dt : 0;
+    if (!w.melee) player?.aim?.(up, ctx.pitch, api.target ? Math.atan2(api.target.x - ctx.x, api.target.z - ctx.z) : null);
     else player?.aim?.(false, 0);
 
     for (let i = enemies.length - 1; i >= 0; i--) { const e = enemies[i]; if (e.actor.gen !== e.gen || !e.actor.active) enemies.splice(i, 1); else if (e.actor.alive && !ctx.inside) enemyMind(e.actor, dt); }

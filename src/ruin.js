@@ -87,7 +87,7 @@ export function createRuin({ scene, city, metro, blast, life, debris, audio = nu
     let k = -1; for (let i = 0; i < nW; i++) if (W[i].g === b.g) k = i; if (k >= 0) { if (W[k].d <= d) return; } else if (nW < find.max) k = nW++; else { let w = 0; for (let i = 1; i < nW; i++) if (W[i].d > W[w].d) w = i; if (W[w].d <= d) return; k = w; }
     const w = W[k]; w.g = b.g; w.b = b; w.x = px; w.y = py; w.z = pz; w.nx = nx; w.ny = ny; w.nz = nz; w.d = d;
   }
-  function walls(x, y, z, reach, max) { nW = 0; find.x = x; find.y = y; find.z = z; find.reach = reach; find.max = max; parts(x, z, reach, consider); return nW; }
+  function walls(x, y, z, reach, max) { nW = 0; find.x = x; find.y = y; find.z = z; find.reach = reach; find.max = max; parts(x, z, reach, consider); for (let i = 1; i < nW; i++) for (let j = i; j && W[j].d < W[j - 1].d; j--) { const w = W[j]; W[j] = W[j - 1]; W[j - 1] = w; } return nW; }      // the nearest first: that is the one that was hit
 
   /* ================================================================ wounds */
   const recs = Array.from({ length: T.recs }, () => ({ on: false, kind: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, r: 1, sx: 0, sy: 0, sz: 0, len: 0, dur: 0, age: 0, last: 0, seed: 0, burn: 0, fire: 0, wet: 0, due: 0, g: null, up: false, score: 0 })), hurt = new Set(); let live = 0;

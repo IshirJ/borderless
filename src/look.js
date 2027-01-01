@@ -246,7 +246,7 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
     for (let i = 1; i < pyr.length; i++) draw(down, pyr[i], { map: pyr[i - 1].texture, px: [1 / pyr[i - 1].width, 1 / pyr[i - 1].height] });
     const blend = dt > 0 && seen ? 1 - Math.exp(-dt * LOOK.eye.speed) : 1; flip ^= 1; seen = true;
     draw(eye, E[flip], { map: pyr[pyr.length - 1].texture, was: E[flip ^ 1].texture, blend });
-    const amount = state.sunAmount = state.rays && !state.inside ? sunAmount() * Math.min(1, state.glow) : 0;
+    const amount = state.sunAmount = state.warm ? .02 : state.rays && !state.inside ? sunAmount() * Math.min(1, state.glow) : 0;
     if (amount > .01) draw(radial, rayT, { map: pyr[0].texture, depthMap, aspect: w / h, sunAt: [at.x * .5 + .5, at.y * .5 + .5] });
     if (state.bloom) for (let i = pyr.length - 1; i > 0; i--) draw(up, pyr[i - 1], { map: pyr[i].texture, px: [1 / pyr[i].width, 1 / pyr[i].height] });
     camera.getWorldDirection(fw); const flatLen = Math.hypot(fw.x, fw.z) || 1e-3;

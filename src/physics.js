@@ -57,6 +57,8 @@ export const SPECIAL = {
   bubble:  { mass: 420,  torque: 74,  curve: 'road',   redline: 7200,  gears: WIDE,  shift: .2,  top: 31,  front: 1,  grip: .8,   rear: 1.12, brake: .95,  cg: .34,  spring: .7,   lean: 2.4, hold: 5,   traction: 1,   steer: 1.2,  cda: .6 },
   truck:   { mass: 7200, torque: 1050, curve: 'diesel', redline: 3400, gears: WIDE,  shift: .5,  top: 34,  front: 0,  grip: .7,   rear: 1.12, brake: .9,   cg: .8,   spring: .9,   lean: 1.1, hold: 5,   traction: 1,   steer: .95,  cda: 3, aero: 0, quick: 0.62 },
   bus:     { mass: 9800, torque: 1250, curve: 'diesel', redline: 3000, gears: WIDE,  shift: .6,  top: 30,  front: 0,  grip: .68,  rear: 1.14, brake: .85,  cg: .8,   spring: .9,   lean: 1.2, hold: 6,   traction: 1,   steer: 1.1,  cda: 3.4, aero: 0, quick: 0.6 },
+  decker:  { mass: 12400, torque: 1400, curve: 'diesel', redline: 2800, gears: WIDE,  shift: .6,  top: 24,  front: 0,  grip: .66,  rear: 1.14, brake: .85,  cg: .82,  spring: .9,   lean: 1.5, hold: 6,   traction: 1,   steer: 1.1,  cda: 4.2, aero: 0, quick: 0.55 },
+  rick:    { mass: 410,  torque: 34,  curve: 'road',   redline: 6000,  gears: WIDE,  shift: .25, top: 17,  front: 0,  grip: .74,  rear: 1.12, brake: .85,  cg: .36,  spring: .7,   lean: 2.6, hold: 5,   traction: 1,   steer: 1.3,  cda: .9 },
   tank:    { mass: 38000, torque: 9800, curve: 'diesel', redline: 2800, gears: WIDE, shift: .5,  top: 19,  front: .5, grip: .9,   rear: 1.05, brake: .8,   cg: .7,   spring: 1.1,  lean: 1.6, hold: 6,   traction: 1,   steer: 1,    cda: 4, tracks: true, quick: 0.6 },
 };
 export const DRIVES = { ...HANDLING, ...SPECIAL, ...BIKES };

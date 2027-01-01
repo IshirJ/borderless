@@ -214,7 +214,7 @@ export function createMoves(g) {
     const f = movers[M.mode]; if (!f) return false; f(dt, ctl, yaw, world, A); return true;
   }
   function weights(dt) {
-    k.slide = ease(k.slide, M.mode === 'slide' ? 1 : 0, M.mode === 'slide' ? 15 : 9, dt); k.dodge = ease(k.dodge, M.mode === 'dodge' ? 1 : 0, 14, dt); k.block = ease(k.block, M.block && M.mode !== 'dodge' ? 1 : 0, 18, dt); k.cover = ease(k.cover, M.mode === 'cover' ? 1 : 0, 10, dt); k.blind = ease(k.blind, M.mode === 'cover' && combat.blind ? 1 : 0, combat.blind ? 15 : 9, dt);
+    k.slide = ease(k.slide, M.mode === 'slide' ? 1 : 0, M.mode === 'slide' ? 60 : 9, dt); k.dodge = ease(k.dodge, M.mode === 'dodge' ? 1 : 0, M.mode === 'dodge' ? 60 : 14, dt); k.block = ease(k.block, M.block && M.mode !== 'dodge' ? 1 : 0, 18, dt); k.cover = ease(k.cover, M.mode === 'cover' ? 1 : 0, 10, dt); k.blind = ease(k.blind, M.mode === 'cover' && combat.blind ? 1 : 0, combat.blind ? 15 : 9, dt);
     k.grab = ease(k.grab, M.mode === 'takedown' && M.t < T.takedown.let ? 1 : 0, 13, dt);
   }
   player.mover = mover; player.layers.push((dt, o) => { weights(dt); for (let i = 0; i < layers.length; i++) layers[i](dt, o); });

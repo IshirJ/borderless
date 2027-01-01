@@ -426,9 +426,9 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); framed = true;
     for (const id of types) used[id][0] = used[id][1] = used[id][2] = 0; const tallness = camera.projectionMatrix.elements[5] * (camera.userData.lines || 900) * .7;
     let cast = 0, shade = 0, lit = 0, slim = 0;
-    const parked = town ? M.still : null, all = cars.length + (parked ? parked.length : 0);
+    const parked = town ? M.still : null, others = cars.length + (parked ? parked.length : 0), all = others + (api.own ? 1 : 0);
     for (let i = 0; i < all && shade < CAP && cast < CAP && slim < CAP; i++) {
-      const c = i < cars.length ? cars[i] : parked[i - cars.length], d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); ball.center.set(c.x, .9, c.z);
+      const c = i < cars.length ? cars[i] : i < others ? parked[i - cars.length] : api.own, d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); ball.center.set(c.x, .9, c.z);
       const seen = d < 25 || frustum.intersectsSphere(ball), throws = d < SHADOW; c.seen = seen && d < 320; if (!seen && !throws) continue;
       p.set(c.x, c.lift || 0, c.z); if (c.pose) q.copy(c.pose); else q.setFromAxisAngle(Y, c.h); if (c.sag && !c.pose) q.multiply(tip.setFromAxisAngle(Zed, c.sag[0])).multiply(tip.setFromAxisAngle(Ecks, c.sag[1])); if (c.bike && !c.pose) { q.multiply(tip.setFromAxisAngle(Zed, c.lay || c.lean)); if (c.lay) p.y += .16; }
       m.compose(p, q, sc.set(c.wid / (casterSize.x - .04), c.tall / casterSize.y, c.len / casterSize.z));
@@ -608,7 +608,8 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     k.w.setPose(k.x, k.z, k.h); k.owed = (k.owed || 0) + dt;
     // far away or behind you, a person is posed every second to fourth frame
     ball.center.set(k.x, .9, k.z); const every = framed && !frustum.intersectsSphere(ball) ? 4 : d2 > 2500 ? 3 : d2 > 625 ? 2 : 1;
-    if ((k.tick = (k.tick || 0) + 1) % every === 0) { k.w.update(k.owed, v, d2 > 625); k.owed = 0; }
+    if (k.w.object3D.userData.rest = !!((k.tick = (k.tick || 0) + 1) % every) && every === 4) return;      // nobody sees them and nothing of them moved: main.js leaves the whole body where it is
+    if (k.tick % every === 0) { k.w.update(k.owed, v, d2 > 625); k.owed = 0; }
   }
 
   /** the real cities: the same cars and people, on their streets while you are there */
@@ -620,7 +621,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     api.metro = M;
   }
 
-  const api = { setMetro, solid, cars, walkers, nodes, nearest, gap, crush, adopt, unadopt, race, harm, unharm, take, wreck, pack, knock, scare, spawnCar, route, onHit: null, onFightBack: null, act: (k) => { goHome(k); return 0; }, kit: { goHome, step, crumb, clearLine, paved, inView, flee }, pavements: { spots, links },
+  const api = { /** your own car, drawn with the traffic while it stands far off */ own: null, setMetro, solid, cars, walkers, nodes, nearest, gap, crush, adopt, unadopt, race, harm, unharm, take, wreck, pack, knock, scare, spawnCar, route, onHit: null, onFightBack: null, act: (k) => { goHome(k); return 0; }, kit: { goHome, step, crumb, clearLine, paved, inView, flee }, pavements: { spots, links },
     update(dt, px, pz, cam, threat) {
       for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.extra && !c.spawned && Math.hypot(c.x - px, c.z - pz) > (town ? 230 : 170)) cars.splice(i, 1); }
       if (tick % 120 === 7 && cars.length < CAP - 8) for (const r of rare) if (Math.hypot(r[1] - px, r[2] - pz) > 220 && api.mine !== r[0] && !cars.some((c) => c.type === r[0] && !c.moving && !c.wreck)) stock(r);

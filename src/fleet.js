@@ -979,7 +979,7 @@ export const FLEET = {      // the ones marked late below are only built when th
   ...Object.fromEntries(Object.keys(ODD).map((id) => { const O = ODD[id]; return [id, { name: O.name, cls: O.cls, value: O.value, seats: O.seats, size: { x: O.size[0], y: O.size[1], z: O.size[2] }, tune: { mass: O.mass }, wheels: O.wheels, eye: O.eye, odd: O, open: !!O.open, build: (l) => buildOdd(id)(l) }]; })),
   moto: two('moto', 'Sandpiper 650', 'motorbike', 9500, 1), scooter: two('scooter', 'Clementine scooter', 'scooter', 2400, 1), bicycle: two('bicycle', 'Boardwalk bicycle', 'bicycle', 300, 1),
 };
-for (const id of ['lumen', 'undertow', 'petrel', 'squall']) FLEET[id].late = true;
+for (const id of ['lumen', 'undertow', 'petrel', 'squall', 'rick', 'decker']) FLEET[id].late = true;
 
 /* ------------------------------------------------------------ materials */
 // pictures for the licensed coupe: its instrument screen and a plate. corners: bottom left, bottom right, top left, top right as the reader sees them

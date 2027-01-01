@@ -1,0 +1,110 @@
+// SMOOTH - what keeps the frames even. docs/SMOOTH.md says why each part is here.
+import * as THREE from 'three';
+
+/** two objects with the same answer are drawn by the same shaders: what three.js looks at when it picks one, apart from the lights */
+export function shaderKind(o) {
+  const g = o.geometry?.attributes || {}, m = o.geometry?.morphAttributes || {};
+  return [].concat(o.material).map((q) => q.uuid).join() + o.type + !!o.isSkinnedMesh + !!o.isInstancedMesh + !!o.isBatchedMesh + !!o.castShadow + !!o.receiveShadow + !!o.instanceColor + !!o.instancingColor + (o.customDepthMaterial?.uuid || '') + Object.keys(g).sort().join() + (g.color?.itemSize || 0) + (m.position?.length || 0);
+}
+
+/** The sun has two shadow pictures: the ground round you and the ground beyond. The far one covers four times the area, holds most of the work and changes slowly,
+    so it is drawn every second frame; at once after a jump or a quick turn. Returns turn(camera), called once a frame before drawing; turn(null) draws both. */
+export function shareShadow(sun) {
+  const s = sun.shadow, both = s.updateMatrices, count = s.getViewportCount, keep = new THREE.Matrix4(), edge = new THREE.Vector4(), at = new THREE.Vector3(1e9, 0, 0), dir = new THREE.Vector3(), d = new THREE.Vector3(); let full = true, age = 0;
+  s.getViewportCount = function () { return full ? count.call(s) : 1; };
+  s.updateMatrices = function (light, camera) { if (full) return both.call(s, light, camera); keep.copy(s._matrices[1]); edge.copy(s._cascadeData[1]); both.call(s, light, camera); s._matrices[1].copy(keep); s._cascadeData[1].copy(edge); };
+  return (camera) => {
+    const map = s.map; if (!map) return; if (camera) camera.getWorldDirection(d);
+    full = !camera || ++age > 1 || at.distanceToSquared(camera.position) > 1.5 || d.dot(dir) < .9985;
+    if (full) { age = 0; if (camera) { at.copy(camera.position); dir.copy(d); } else at.x = 1e9; }
+    map.scissorTest = !full; map.scissor.set(0, 0, full ? map.width : map.width / 2, map.height);      // only the near half is wiped
+  };
+}
+
+/** Cities, rooms and charts are built in many small steps with a rest in between: setTimeout(f, 0). Several steps could still fall between two frames.
+    While you play, those rests are handed out here, after each frame is drawn, until the time left in it is used up: at least one a frame, never a pile. */
+export function createSlices() {
+  const real = globalThis.setTimeout.bind(globalThis), queue = [], post = new MessageChannel(); let on = false, seen = 0, until = 0, ran = 0, head = 0, watching = false, awake = false; const wake = () => { if (!awake) { awake = true; post.port2.postMessage(0); } };
+  const one = () => { const [f, a] = queue[head++]; if (head === queue.length) queue.length = head = 0; ran++; f(...a); };
+  post.port1.onmessage = () => { awake = false; if (!queue.length || (ran && performance.now() >= until)) return; try { one(); } finally { if (queue.length) wake(); } };
+  // nobody is drawing (a hidden page, a test that steps by hand): carry on as before
+  const watch = () => { if (!queue.length) { watching = false; return; } if (performance.now() - seen > 120) { ran = 0; until = performance.now() + 30; wake(); } real(watch, 60); };
+  globalThis.setTimeout = (f, ms, ...a) => { if (!on || ms > 0 || typeof f !== 'function' || performance.now() - seen > 120) return real(f, ms, ...a); queue.push([f, a]); if (performance.now() < until) wake();      // work that waited for a file or a picture goes on in the same frame
+    if (!watching) { watching = true; real(watch, 60); } return 0; };
+  /** t0: when this frame began; least: ms it may take even if the frame is already full */
+  return { start() { on = true; }, get waiting() { return queue.length - head; }, after(t0, least = 2) { seen = performance.now(); ran = 0; until = Math.max(seen + least, Math.min(t0 + 13, seen + 10)); if (queue.length) wake(); } };
+}
+
+/** Sharpness that follows the graphics chip. It drops a little after a tenth of a second of late frames, not after a whole second of them, and only if the picture
+    is what was late: our own slow code is not helped by fewer pixels. It rises slowly, and remembers a height it could not hold, so it does not go up and down. */
+export function createPace({ min, max, start, apply }) {
+  let k = start, late = 0, calm = 0, rest = 0, raised = 99, lid = max, lidT = 0, held = false, beat = 1 / 60, quick = 0; const set = (v) => { k = Math.min(max, Math.max(min, v)); apply(k); };
+  return {
+    get scale() { return k; }, get beat() { return beat; }, hold(v) { held = false; set(v); held = true; },
+    /** raw: seconds since the last frame, own: ms of our code in it. Returns true if it is at its lowest and still late */
+    tick(raw, own) {
+      if (held || raw > .12 || raw <= 0) return false; rest -= raw; raised += raw; if ((lidT -= raw) < 0) lid = max;
+      quick = raw < .0215 ? quick + 1 : 0; if (beat > .03 && quick > 30) beat = 1 / 60;
+      if (raw > beat * 1.29) { calm = 0; late += own < 12 || own < raw * 650 ? 1 : .15; }      // Safari counts part of the drawing as our time, so long lateness always counts in the end
+      else { calm += raw; late = Math.max(0, late - .2); }
+      if (late >= 6 && rest <= 0) { late = 0; rest = .6;
+        if (k <= min + .01) { if (raw < .036 && beat < .03) { beat = 1 / 30; lid = max; set(start); return false; } return true; }      // fewer pixels did not help and it runs at an even 30: the device is saving power. Give the sharpness back and keep to that beat
+        if (raised < 10) { lid = k - .05; lidT = 90; } set(k - .15); }
+      else if (calm > 4 && k < lid - .01) { calm = 0; raised = 0; set(Math.min(lid, k + .05)); }
+      return false;
+    },
+  };
+}
+
+/** A person has eighty bones, and three.js asks each of them, three times a frame, whether it is something to draw. Bones are marked unseen unless something hangs on them;
+    the skin still follows them. Returns look(scene): call it now and then, it finds people who have joined since. */
+export function quietBones() {
+  const add = THREE.Object3D.prototype.add, solid = (o) => !o.isBone || o.children.some(solid), mark = (b) => { let any = false; for (const c of b.children) any = (c.isBone ? mark(c) : true) || any; b.visible = any; return any; };
+  THREE.Bone.prototype.add = function (...a) { add.apply(this, a); if (a.some((o) => o && solid(o))) for (let q = this; q?.isBone; q = q.parent) q.visible = true; return this; };
+  const find = (o) => { for (const c of o.children) if (c.isBone) mark(c); else if (c.children.length) find(c); };
+  return (scene, skip) => { for (const o of scene.children) if (o !== skip && o.children.length) find(o); };
+}
+
+/** What stands behind the big buildings. Round the camera there are 256 directions; for each one, and for a few distances, this keeps how steeply the roofs there rise.
+    Something further away whose top stays under that line, all the way across, cannot be seen. look(eye, lists): lists of buildings { P: outline, lo, h, x0.. }. hides(box or sphere) */
+export function createHorizon() {
+  const N = 256, RING = [20, 35, 55, 80, 120, 180, 260, 400], R = RING.length, up = new Float32Array(N * R), K = N / (Math.PI * 2); let ex = 0, ey = 0, ez = 0, n = 0, near = [], nx = 1e9, nz = 0, sum = -1;
+  const build = (b) => {
+    if (b.lo > 1 || b.h < 7 || b.down || b.g?.gone || b.g?.sup || b.g?.cutAt || b.box?.dead) return; const P = b.P, cx = (b.x0 + b.x1) / 2 - ex, cz = (b.z0 + b.z1) / 2 - ez, r = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2, d0 = Math.hypot(cx, cz); if (d0 - r > 300 || d0 < r + .5) return;
+    const a0 = Math.atan2(cz, cx); let lo = 9, hi = -9, far = 0;
+    for (let i = 0; i < P.length; i++) { const x = P[i].x - ex, z = (P[i].y ?? P[i].z) - ez; let a = Math.atan2(z, x) - a0; if (a > Math.PI) a -= 6.2831853; else if (a < -Math.PI) a += 6.2831853; if (a < lo) lo = a; if (a > hi) hi = a; const d = x * x + z * z; if (d > far) far = d; }
+    far = Math.sqrt(far); let ring = 0; while (ring < R && RING[ring] < far) ring++; if (ring === R) return; const rise = (b.h - .6 - ey) / far, from = Math.ceil((lo + a0) * K + .15), to = Math.floor((hi + a0) * K - .15);      // only directions it fills from side to side
+    for (let i = from; i < to; i++) { const q = ((i % N) + N) % N * R + ring; if (up[q] < rise) up[q] = rise; } n++;
+  };
+  return {
+    get count() { return n; },
+    look(eye, lists) { ex = eye.x; ey = eye.y; ez = eye.z; n = 0; up.fill(-9); let all = 0; for (const L of lists) all += L.length;
+      // a big city has thousands of parts: the ones in reach are picked again every 25 m
+      if (all !== sum || (ex - nx) ** 2 + (ez - nz) ** 2 > 625) { sum = all; nx = ex; nz = ez; near.length = 0; const take = (b) => { if (b.lo <= 1 && b.h >= 7 && Math.hypot((b.x0 + b.x1) / 2 - ex, (b.z0 + b.z1) / 2 - ez) - Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2 < 325) near.push(b); }; for (const L of lists) for (const b of L) if (b.parts) b.parts.forEach(take); else if (b.i !== undefined) take(b); }      // a city building without a number has a landmark in its place
+      for (const b of near) build(b); for (let i = 0; i < N * R; i += R) for (let k = 1; k < R; k++) if (up[i + k] < up[i + k - 1]) up[i + k] = up[i + k - 1]; },
+    hides(box, s) {
+      const x = s.center.x - ex, z = s.center.z - ez, r = box ? Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2 : s.radius, bx = box ? (box.min.x + box.max.x) / 2 - ex : x, bz = box ? (box.min.z + box.max.z) / 2 - ez : z, d = Math.hypot(bx, bz), near = d - r; if (near < RING[0]) return false;
+      const top = (box ? box.max.y : s.center.y + s.radius) - ey, rise = top / (top > 0 ? near : d + r); let ring = R - 1; while (RING[ring] > near) ring--;
+      const a = Math.atan2(bz, bx), w = Math.asin(Math.min(1, r / d)), from = Math.floor((a - w) * K), to = Math.ceil((a + w) * K); for (let i = from; i < to; i++) if (up[((i % N) + N) % N * R + ring] <= rise) return false; return true;
+    },
+  };
+}
+
+/** The still parts of a city are asked about once per frame here, for the view and both shadow pictures together; three.js then only walks past what can matter.
+    show(groups, camera, reach): before drawing. hide(): gives the groups all their parts back. What the view does not show may still throw a shadow into it, so shadows have a list of their own. */
+export function createViewList(renderer, horizon) {
+  const F = new THREE.Frustum(), pv = new THREE.Matrix4(), open = [], lists = new Map(), map = renderer.shadowMap, cast = map.render, box = new THREE.Box3(), still = (o) => { if (o.__still === undefined) { const e = o.matrixWorld.elements; o.__still = !o.matrixAutoUpdate && e[0] === 1 && e[5] === 1 && e[10] === 1 && !e[12] && !e[13] && !e[14] && !e[1] && !e[2]; } return o.__still; };
+  map.render = function (...a) { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 3]; try { cast.apply(map, a); } finally { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 2]; } };
+  const api = {
+    hidden: 0, seen: 0, occlude: true,
+    show(groups, camera, reach) {
+      F.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const at = camera.position; api.hidden = api.seen = 0;
+      for (const g of groups) { let L = lists.get(g); if (!L) lists.set(g, L = [[], []]); const [V, S] = L; V.length = S.length = 0;
+        for (const o of g.children) { if (!o.visible) continue; if (o.isMesh && o.frustumCulled && !o.children.length && still(o)) { const s = o.boundingSphere || o.geometry.boundingSphere; if (s) {
+          if (o.castShadow && s.center.distanceToSquared(at) < (reach + s.radius) ** 2) S.push(o);
+          if (F.intersectsSphere(s)) { const b = o.isInstancedMesh ? o.boundingBox : o.geometry.boundingBox; if (b && !F.intersectsBox(b)) continue; if (api.occlude && horizon.hides(b, s)) api.hidden++; else { api.seen++; V.push(o); } } continue; } } V.push(o); S.push(o); }
+        open.push(g, g.children, V, S); g.children = V; }
+    },
+    hide() { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 1]; open.length = 0; },
+  }; return api;
+}

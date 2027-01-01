@@ -214,7 +214,7 @@ export function createCar(model) {
     sprung.add(kit.body, ...kit.extra); for (const w of kit.wheels) object3D.add(w.pivot);
     shade.scale.set(kit.blob[0], 1, kit.blob[1]); eye.fromArray(kit.eye); siren = false; sprung.position.set(0, 0, 0); sprung.rotation.order = kit.bike ? 'ZXY' : 'XYZ'; stance.reset();
     const W = FLEET[id].wheels;
-    phys.tune({ type: id, halfL: kit.length / 2, halfW: kit.width / 2, ...(W && { front: W.f, rear: W.b, track: W.x * 2, wheelRadius: W.r }) });   // how each type drives: HANDLING in physics.js
+    phys.tune({ type: id, halfL: kit.length / 2, halfW: kit.width / 2, ...(W && { front: W.f, rear: W.b, track: (W.x || W.xb) * 2, wheelRadius: W.r }) });   // how each type drives: HANDLING in physics.js
     phys.reset(state.x, state.z, state.h); seen = state.hits; apply(false); api?.onFresh?.();
   }
 

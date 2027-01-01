@@ -14,6 +14,9 @@ const MIX = {
 };
 const KERB = { nyc: ['gt', 'suv', 'moto', 'bicycle', 'muscle', 'van', 'wedge', 'sedan', 'taxi', 'classic', 'rally', 'scooter'], miami: ['suv', 'roadster', 'scooter', 'bicycle', 'wedge', 'muscle', 'coupe', 'classic', 'desert', 'hyper', 'gt', 'bubble'], la: ['classic', 'roadster', 'suv', 'moto', 'pickup', 'bicycle', 'rod', 'wedge', 'muscle', 'van', 'gt', 'rally', 'desert'] };
 const FULL = {}, CROWD = {}; for (const id in CITIES) { const c = CITIES[id]; FULL[id] = c.full; CROWD[id] = c.crowd; if (c.mix) { MIX[id] = c.mix; KERB[id] = c.kerb; } }
+// what taxis and buses wear in each city
+const TOWN = { nyc: { bus: '#dfe5ea' }, midtown: { bus: '#dfe5ea' }, miami: { bus: '#e9ebe6', taxi: '#e7c21a' }, beach: { bus: '#dfeee8', taxi: '#e7c21a' }, la: { bus: '#c9581c', taxi: '#e0b322' }, london: { taxi: '#0c0d0f', decker: '#a3141a' }, dubai: { taxi: '#e6dcc4', bus: '#a81f24' }, singapore: { taxi: '#1b4c93', bus: '#3c8a3a', decker: '#3c8a3a' }, hongkong: { taxi: '#a8161b', decker: '#b01c20', bus: '#e2c21e' }, bangalore: { taxi: '#eceae2', bus: '#2a61a6', rick: '#1c6b38' } };
+const PAINTS = { london: ['#15171a', '#3a4046', '#b9bdc1', '#e4e4e0', '#1c2c44', '#5a1418', '#1f3a2c'], dubai: ['#f0efea', '#f0efea', '#0f1012', '#c9c4b8', '#8e8f92', '#d8b35a', '#a01218'], bangalore: ['#eceae4', '#c9ccce', '#8c1a1c', '#eceae4', '#3b4046', '#1e3f78', '#a8a196'], singapore: ['#e9e9e6', '#16181b', '#9da2a6', '#2b3f66', '#7a1519', '#c8ccd0'], hongkong: ['#eceae6', '#101114', '#9fa3a8', '#eceae6', '#26344a', '#c9a24a'], beach: ['#8fd0cf', '#f2c6c4', '#f3ead2', '#e8553c', '#f2d04a', '#ffffff', '#5fa8c8'] };
 const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const rest = () => new Promise((ok) => setTimeout(ok, 0)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), FAST = /motor|trunk|link/, OFF = /pedestrian|service|living/;
 const key = (x, z, s) => Math.floor(x / s) * 65536 + Math.floor(z / s);
@@ -219,7 +222,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     }
     return false;
   }
-  const dress = (c) => { if (c.town === net.id) return; c.town = net.id; if (!c.guest) c.was_ ||= [c.type, c.color]; const M = MIX[net.id], t = M[(c.no = c.no ?? cars.indexOf(c)) % M.length]; kit.setType(c, t, livery[t] || paint[(c.no * 5 + 2) % paint.length]); };
+  const dress = (c) => { if (c.town === net.id) return; c.town = net.id; if (!c.guest) c.was_ ||= [c.type, c.color]; const M = MIX[net.id], t = M[(c.no = c.no ?? cars.indexOf(c)) % M.length]; kit.setType(c, t, coat(net.id, t, (c.no * 5 + 2))); }, coat = (id, t, n) => { const L = PAINTS[id] || paint; return TOWN[id]?.[t] || livery[t] || L[n % L.length]; };
 
   /* ================================================================ cars at the kerb */
   function slotsOf(e) {
@@ -227,7 +230,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     for (const side of [1, -1]) { if (!(side > 0 ? e.pr : e.pl)) continue; const p = polyline(shifted(e.P, side * (e.w / 2 - 1.28), e.ta, e.tb)), pad = (K) => (K.gate ? T.zebra + 4.5 : 3.5);
       for (let s = pad(e.ka), i = 0; s < p.L - pad(e.kb); s += 6.1 + hash(e.id, i) * .9, i++) { if (hash(e.id * 3 + side, i + .5) > FULL[id] * (mobile ? .8 : 1)) continue; at(p, s, O); const { x, z, dx, dz } = O;
         if (!asphalt(x, z) || !asphalt(x + dx * 2.4, z + dz * 2.4) || !asphalt(x - dx * 2.4, z - dz * 2.4) || city.resolveCircle(x, z, 1.4).hit || onOther(e, x, z)) continue;
-        const r = hash(i + 7, e.id), K = KERB[id], type = K[Math.floor(r * K.length)], flip = side * driveSide(id) < 0 && !e.one; out.push({ x, z, h: Math.atan2(dx, dz) + (flip ? Math.PI : 0) + (hash(i, e.id) - .5) * .03 + (type === 'moto' || type === 'bicycle' || type === 'scooter' ? .75 : 0), type, color: livery[type] || paint[Math.floor(hash(e.id, i * 3) * paint.length)], car: null, gone: false }); } }
+        const r = hash(i + 7, e.id), K = KERB[id], type = K[Math.floor(r * K.length)], flip = side * driveSide(id) < 0 && !e.one; out.push({ x, z, h: Math.atan2(dx, dz) + (flip ? Math.PI : 0) + (hash(i, e.id) - .5) * .03 + (type === 'moto' || type === 'bicycle' || type === 'scooter' ? .75 : 0), type, color: coat(id, type, Math.floor(hash(e.id, i * 3) * 997)), car: null, gone: false }); } }
     return out;
   }
   function onOther(e, x, z) { const l = net.C.segs.get(key(x, z, 30)); if (!l) return false; for (const s of l) { if (s.r.w <= 5 || OFF.test(s.r.kind)) continue; const t = Math.max(0, Math.min(s.L, (x - s.ax) * s.dx + (z - s.az) * s.dz)), d = Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t); if (d < s.r.w / 2 - 1.6) return true; } return false; }

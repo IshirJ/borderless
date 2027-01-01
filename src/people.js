@@ -18,7 +18,7 @@ const WALK = 1.6, SPRINT = 5.5, READY = 2.9, GRAVITY = 15, JUMP_V = Math.sqrt(2 
 const PEDS = ['ped0', 'ped1', 'ped2'];                 // the bodies the police, gang and clerk outfits are cut for
 const STILL = ['phone', 'talk', 'listen', 'look'];      // captured things to do while standing, on top of the plain idle
 const TUNE = {
-  windUp: 0.085, hang: 0.6, hangV: 1.4,                 // jump: crouch time (s), gravity share and speed band at the apex
+  windUp: 0.07, hang: 0.6, hangV: 1.4,                 // jump: how long the legs fold on the way up (s), gravity share and speed band at the apex
   drain: 9, refill: 6, winded: 0.2,                    // stamina (s to empty, s to fill, share needed to sprint again)
   vaultMin: 0.15, vaultMax: 1.2, vaultFrom: 2.5,       // obstacle height (m) and speed needed to vault
   comboGap: 0.45, guard: 1.6,                          // s to chain the next punch, s the fists stay up
@@ -894,6 +894,9 @@ const BAT = {
 // which shoulder leads each hit (+ = right shoulder drives forward)
 const TWIST = [-1, 1, -1], BAT_TWIST = [1, -1, 0.4];
 const PUNCH = { fist: { dur: 0.44, hitAt: 0.18 }, bat: { dur: 0.66, hitAt: 0.26 } };
+// the player's own blows answer the button: fully drawn back within two frames, home a moment later, and the rest of the time is follow-through
+const SWIFT = { fist: { dur: 0.52, hitAt: 0.085 }, bat: { dur: 0.74, hitAt: 0.115 }, draw: 0.03, snap: 115 };
+const COCK_R = hp(-0.12, -0.15, -0.08, -0.6, -0.35, -1, 0.3, 0.35, 0.9, 0.8, 0.1, -0.3), COCK_L = mirror(COCK_R);      // the fist back by the ribs, elbow behind
 
 /* ragdoll: joint particles, their ground radius, the rigid links and the soft joint limits */
 const P = { pelvis: 0, chest: 1, head: 2, shL: 3, shR: 4, elL: 5, elR: 6, haL: 7, haR: 8, hipL: 9, hipR: 10, knL: 11, knR: 12, ftL: 13, ftR: 14 };
@@ -1011,7 +1014,7 @@ function createBody(model, object3D, outfit, who = {}) {
     pT: -1, pI: 0, pBat: false, pQueued: false, pSince: 9,
     rec: newSpring(), flX: newSpring(), flZ: newSpring(), sp: newSpring(), hd: newSpring(), arm: newSpring(), flare: newSpring(),
     px: 0, pz: 0, vx: 0, vz: 0, hy: 0, hvy: 0, fresh: true, key: 0, twist: 0, gs: 0, gv: 0, run: 0, beat: 0,
-    vault: 0, reach: 0, foot: 0, lastDt: 1 / 60,
+    vault: 0, reach: 0, foot: 0, lastDt: 1 / 60, swift: false, snap: 0,
   };
   const feet = SIDES.map((s) => ({ thigh: B(s + '_Thigh'), calf: B(s + '_Calf'), foot: B(s + '_Foot'), toe: B(s + '_Toe0'),
     pos: new THREE.Vector3(), q: new THREE.Quaternion(), sq: new THREE.Quaternion(), to: new THREE.Vector3(), lock: false, lx: 0, lz: 0, ox: 0, oz: 0, vx: 0, vz: 0, down: false }));
@@ -1028,11 +1031,11 @@ function createBody(model, object3D, outfit, who = {}) {
         iq.copy(b.quaternion).invert();
         qLog(ie.copy(e.o1).multiply(iq), e.x0);
         qLog(ie.copy(e.o2).multiply(iq), iv);
-        e.v0.subVectors(e.x0, iv).divideScalar(S.lastDt).clampLength(0, 12); e.t = 0;
+        e.v0.subVectors(e.x0, iv).divideScalar(S.lastDt).clampLength(0, 12); e.t = 0; S.snap = S.swift && ((key % K.vault >= K.punch && S.pT >= 0) || key === K.aimPistol || key === K.aimLong || key === K.cocked) ? SWIFT.snap : 0;
       }
       if (e.t < 0.6) {
         e.t += dt;
-        const w = key % K.vault >= K.punch ? TUNE.inert * 2 : TUNE.inert, k = Math.exp(-w * e.t);
+        const w = S.snap || (key % K.vault >= K.punch ? TUNE.inert * 2 : TUNE.inert), k = Math.exp(-w * e.t);
         iv.copy(e.v0).addScaledVector(e.x0, w).multiplyScalar(e.t).add(e.x0).multiplyScalar(k).clampLength(0, 3.1);
         keep(b); b.quaternion.premultiply(qExp(iv, iq));
       }
@@ -1080,6 +1083,7 @@ function createBody(model, object3D, outfit, who = {}) {
   // wind up, strike, follow through, come back
   function swing(i, t) {
     const k = BAT.swings[i];
+    if (S.swift) { if (t < 0.115) mixBat(k[0], k[1], clamp((t - SWIFT.draw) / 0.085, 0, 1)); else if (t < 0.25) { const u = (t - 0.115) / 0.135; mixBat(k[1], k[2], u * (2 - u)); } else mixBat(k[2], BAT.ready, smooth(0.34, 0.74, t)); return; }
     if (t < 0.17) mixBat(BAT.ready, k[0], smooth(0, 0.16, t));
     else if (t < 0.26) mixBat(k[0], k[1], (t - 0.17) / 0.09);
     else if (t < 0.38) mixBat(k[1], k[2], (t - 0.26) / 0.12);
@@ -1087,6 +1091,9 @@ function createBody(model, object3D, outfit, who = {}) {
   }
 
   const strike = (t, o, rise, back) => smooth(o, o + rise, t) * (1 - smooth(back, back + 0.17, t)) - 0.22 * Math.sin(Math.PI * clamp((t - o + 0.03) / 0.07, 0, 1));
+
+  // the same for a blow that starts drawn back: -0.6 at once, 1 at the hit, home again slowly
+  const swift = (t, o, back) => { const u = smooth(SWIFT.draw + o, 0.085 + o, t); return -0.6 * (1 - u) + u * (1 - smooth(back, back + 0.28, t)); };
 
   /* upper body: decides what the arms and chest are doing this frame */
   function actions(dt) {
@@ -1096,7 +1103,7 @@ function createBody(model, object3D, outfit, who = {}) {
     if (S.pT < 0) S.pSince += dt;
     else {
       S.pT += dt;
-      const def = S.pBat ? PUNCH.bat : PUNCH.fist;
+      const def = (S.swift ? SWIFT : PUNCH)[S.pBat ? 'bat' : 'fist'];
       if (S.pQueued && S.pT > def.hitAt + 0.08) { S.pQueued = false; S.pT = 0; S.pI = (S.pI + 1) % 3; }
       else if (S.pT >= def.dur) { S.pT = -1; S.pSince = 0; }
     }
@@ -1108,6 +1115,7 @@ function createBody(model, object3D, outfit, who = {}) {
         const s = BAT_TWIST[i], late = 0.09;
         hipYaw = 0.45 * s * strike(t, late, 0.14, 0.4); chestYaw = 0.55 * s * strike(t, late + 0.03, 0.13, 0.42);
         lean = (i === 2 ? 0.35 : 0.08) * strike(t, late + 0.03, 0.14, 0.4);
+        if (S.swift) { hipYaw = 0.45 * s * swift(t, 0.01, 0.34); chestYaw = 0.55 * s * swift(t, 0.025, 0.36); lean = (i === 2 ? 0.35 : 0.1) * swift(t, 0.02, 0.32); }
         swing(i, t); batOn = true; curlL = curlR = 1;
       } else {
         const s = TWIST[i];
@@ -1116,7 +1124,11 @@ function createBody(model, object3D, outfit, who = {}) {
         shoulder = 0.22 * s * strike(t, 0.065, 0.09, 0.25); lean = 0.12 * strike(t, 0.04, 0.12, 0.25);
         const ext = smooth(0.085, 0.18, t) * (1 - smooth(0.22, 0.4, t));
         set(0, GUARD_L); set(1, GUARD_R);
-        if (i === 0) set(0, GUARD_L, JAB, ext);
+        if (S.swift) {
+          hipYaw = 0.36 * s * swift(t, 0, 0.19); chestYaw = 0.46 * s * swift(t, 0.006, 0.21); shoulder = 0.24 * s * swift(t, 0.012, 0.23); lean = 0.15 * swift(t, 0, 0.2);
+          const n = i === 1 ? 1 : 0, o = hPose[n], from = i === 2 ? HOOK_OUT : n ? COCK_R : COCK_L, to = i === 2 ? HOOK : n ? CROSS : JAB, home = n ? GUARD_R : GUARD_L, q = smooth(SWIFT.draw, 0.088, t), z = smooth(0.17, 0.48, t);
+          for (let j = 0; j < 12; j++) { o[j] = from[j] + (to[j] - from[j]) * q; o[j] += (home[j] - o[j]) * z; }
+        } else if (i === 0) set(0, GUARD_L, JAB, ext);
         else if (i === 1) set(1, GUARD_R, CROSS, ext);
         else { set(0, GUARD_L, HOOK_OUT, smooth(-0.02, 0.13, t)); const o = hPose[0], q = smooth(0.08, 0.21, t), z = smooth(0.23, 0.44, t); for (let j = 0; j < 12; j++) { o[j] += (HOOK[j] - o[j]) * q; o[j] += (GUARD_L[j] - o[j]) * z; } }      // one sweep: out, round and home
         curlL = curlR = 1;
@@ -1566,14 +1578,14 @@ function createBody(model, object3D, outfit, who = {}) {
     give(m) { if (S.given) S.given.removeFromParent(); S.given = m; if (!m) return; const h = hands[1], y = h.th, z = h.f; basis(m.quaternion, v5.crossVectors(y, z), y); m.position.copy(z).multiplyScalar(0.075).addScaledVector(h.palm, 0.03).addScaledVector(y, 0.03).divideScalar(h.scale); m.scale.setScalar(1 / h.scale); h.hand.add(m); },
     punch() {
       if (R.mode || S.hands || S.vault > 0) return { hitAt: Infinity };
-      const bat = S.hold === 'bat', def = bat ? PUNCH.bat : PUNCH.fist;
+      const bat = S.hold === 'bat', def = (S.swift ? SWIFT : PUNCH)[bat ? 'bat' : 'fist'];
       S.guard = TUNE.guard;
       if (S.pT >= 0 && S.pBat === bat) {
         if (S.pT < def.hitAt + 0.08) { S.pQueued = true; return { hitAt: def.hitAt + 0.08 - S.pT + def.hitAt }; }
         S.pI = (S.pI + 1) % 3;
       } else S.pI = S.pSince < TUNE.comboGap && S.pBat === bat ? (S.pI + 1) % 3 : 0;
       S.pT = 0; S.pBat = bat; S.pQueued = false; S.key = K.restart;
-      return { hitAt: def.hitAt };
+      return { hitAt: def.hitAt - (S.swift ? 0.02 : 0) };      // the count starts a frame late
     },
     /** yaw: where the gun points when that is not where the camera looks (null: the camera) */
     aim(on, pitch = 0, yaw) { S.aim = !!on && !R.mode; if (yaw !== undefined) S.ayaw = yaw; S.pitch = clamp(pitch || 0, -0.9, 0.9); },
@@ -1629,7 +1641,7 @@ const WALKERS = [];
 export function createPlayer(people) {
   const object3D = new THREE.Group(); object3D.name = 'player';
   const body = createBody(people.models.player, object3D);
-  const S = body.S, R = body.R;
+  const S = body.S, R = body.R; S.swift = true;
   contactShade(object3D, body, () => A.floor); viewer = object3D;
 
   const state = { x: 0, y: 0, z: 0, h: 0, vy: 0, grounded: true, speed: 0, landed: false, step: 0, stamina: 1, down: false };
@@ -1637,6 +1649,20 @@ export function createPlayer(people) {
     wind: -1, crouch: 0, winded: false, prone: 0, low: 0, posed: 0, hang: 0, free: 0, fp: 0, fr: 0, limp: 0, back: 1, face: 0, faceT: 0, vaultT: -1, vaultDur: 0, vaultH: 0, x0: 0, z0: 0, y0: 0, x1: 0, z1: 0, world: null };
   const motion = { speed: 0, phase: 0, air: 0, airSide: 1, fall: 0, dip: 0, crouch: 0, vault: 0, top: 0, lite: false, mood: '', gaze: 0, puff: 0 };
   let idle = 0;
+  /* a pale streak behind a fast fist or bat: one small strip, drawn only for the few frames it lasts */
+  const streak = { n: 9, t: 9, at: null, mesh: null, pos: new Float32Array(54), col: new Float32Array(54), a: new THREE.Vector3(), b: new THREE.Vector3() };
+  function smear(at) {
+    if (!streak.mesh) { const g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < streak.n - 1; i++) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(streak.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(streak.col, 3)); streak.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); streak.mesh.frustumCulled = false; streak.mesh.name = 'streak'; }
+    streak.at = at; streak.t = 0; streak.first = true;
+  }
+  function drawSmear(dt) {
+    const k = streak; if (!k.at) return; k.t += dt; if (k.t > 0.24 || R.mode || !object3D.parent) { k.at = null; k.mesh.visible = false; return; }
+    if (k.mesh.parent !== object3D.parent) object3D.parent.add(k.mesh); k.mesh.visible = object3D.visible; k.at(k.a, k.b); const p = k.pos, f = k.t < SWIFT.draw;
+    if (k.first || f) { k.first = false; for (let i = 0; i < k.n; i++) { k.a.toArray(p, i * 6); k.b.toArray(p, i * 6 + 3); } } else { p.copyWithin(6, 0, (k.n - 1) * 6); k.a.toArray(p, 0); k.b.toArray(p, 3); }
+    const on = (1 - smooth(0.11, 0.24, k.t)) * 0.17; for (let i = 0; i < k.n; i++) { const c = on * (1 - i / (k.n - 1)) ** 1.5; for (let j = 0; j < 6; j++) k.col[i * 6 + j] = c * (j < 3 ? 1 : 0.5); }
+    k.mesh.geometry.attributes.position.needsUpdate = k.mesh.geometry.attributes.color.needsUpdate = true;
+  }
+  const fistAt = [0, 1].map((i) => { const h = body.bones['Bip01_' + 'LR'[i] + '_Hand'], e = body.bones['Bip01_' + 'LR'[i] + '_Forearm']; return (a, b) => { h.getWorldPosition(a); e.getWorldPosition(b).lerp(a, 0.72); b.y -= 0.04; a.y += 0.05; }; }), batAt = (a, b) => { body.actions.muzzle(a); body.bones.Bip01_R_Hand.getWorldPosition(b).lerp(a, 0.45); };
   const ground = (world, x, z) => (world ? world.heightAt(x, z) : 0);
 
   // running into something low: find the far side and check there is room to come down
@@ -1713,16 +1739,13 @@ export function createPlayer(people) {
     const travelled = Math.hypot(nx - ox, nz - oz);
     state.speed = Math.min(Math.hypot(A.vx, A.vz), travelled / dt + 1e-6);
 
-    /* vertical: a very short crouch, then the launch */
+    /* vertical: you rise on the press; the legs fold and push while you are already on the way up */
     const bed = ground(world, nx, nz), wet = !!(world && world.isWater(nx, nz)), sea = wet ? (world.waveAt ? world.waveAt(nx, nz) : -0.6) : 0, was = state.swim; state.swim = wet && sea - bed > 1.2 && state.y < sea + 0.2;
     A.prone += ((state.swim ? smooth(0.3, 1.2, state.speed) : 0) - A.prone) * (1 - Math.exp(-4 * dt));
     const gy = wet ? Math.max(bed, sea - lerp(1.42, 0.1, A.prone)) : bed; if (state.swim && !was) state.splash = Math.max(1, -state.vy);
-    if (state.grounded && !state.swim && ctl.jump && !A.jumpHeld && A.wind < 0) A.wind = 0;
+    if (state.grounded && !state.swim && ctl.jump && !A.jumpHeld && A.wind < 0) { A.wind = 0; state.vy = JUMP_V; state.grounded = false; A.airSide = frac(A.phase) < 0.5 ? -1 : 1; }
     A.jumpHeld = !!ctl.jump;
-    if (A.wind >= 0) {
-      A.wind += dt; ease(A, 'crouch', 'crouchV', 1.25, 34, dt);
-      if (A.wind >= TUNE.windUp - 1e-6) { A.wind = -1; if (state.grounded) { state.vy = JUMP_V; state.grounded = false; A.airSide = frac(A.phase) < 0.5 ? -1 : 1; } }
-    } else ease(A, 'crouch', 'crouchV', 0, 24, dt);
+    if (A.wind >= 0) { A.wind += dt; ease(A, 'crouch', 'crouchV', 1.3, 75, dt); if (A.wind >= TUNE.windUp) A.wind = -1; } else ease(A, 'crouch', 'crouchV', 0, 17, dt);
     if (state.grounded) {
       if (gy < state.y - 0.35) { state.grounded = false; state.vy = 0; } else { state.y += (gy - state.y) * (1 - Math.exp(-25 * dt)); state.vy = 0; }
     }
@@ -1830,7 +1853,7 @@ export function createPlayer(people) {
         const n = Math.ceil(dt / (1 / 60) - 1e-6), ctl = controls || {};
         for (let i = 0; i < n; i++) { step(dt / n, ctl, cameraYaw, world); dipSpring(dt / n); }
       } else if (dt > 0) state.stamina = Math.min(1, state.stamina + dt / TUNE.refill);
-      A.floating = false; pose(dt, world); if (!R.mode && dt > 0) for (let i = 0; i < api.layers.length; i++) api.layers[i](dt, body.over); if (api.poser && !R.mode && dt > 0) api.poser(dt, body.over);
+      A.floating = false; pose(dt, world); if (!R.mode && dt > 0) for (let i = 0; i < api.layers.length; i++) api.layers[i](dt, body.over); if (api.poser && !R.mode && dt > 0) api.poser(dt, body.over); drawSmear(dt);
       state.down = !!R.mode;
     },
     setPose(x, z, h, y) {
@@ -1844,10 +1867,12 @@ export function createPlayer(people) {
     /** carried by something else: stand straight, turned about the hips by pitch and roll */
     float(dt, pitch, roll) {
       A.airV = A.crouchV = 0; A.vx = A.vz = A.air = A.dip = A.dipV = A.lean = A.roll = A.crouch = A.prone = 0; A.wind = A.vaultT = -1; A.gy = state.y - 30; state.landed = false; const h = state.vy; state.vy = 0; state.grounded = true; A.floating = true; pose(dt, null); state.grounded = false; state.vy = h;
-      body.object3D.rotation.set(pitch, 0, roll); body.object3D.position.set(0, 1 - Math.cos(pitch) * Math.cos(roll), -Math.sin(pitch) * Math.cos(roll)); if (api.poser && !R.mode && dt > 0) api.poser(dt, body.over);
+      body.object3D.rotation.set(pitch, 0, roll); body.object3D.position.set(0, 1 - Math.cos(pitch) * Math.cos(roll), -Math.sin(pitch) * Math.cos(roll)); if (api.poser && !R.mode && dt > 0) api.poser(dt, body.over); drawSmear(dt);
     },
     holds: HOLDS, hold: act.hold, aim: act.aim, recoil: act.recoil, flinch: act.flinch, muzzle: act.muzzle, hands: act.handsUp,
-    punch() { return A.vaultT >= 0 ? { hitAt: Infinity } : act.punch(); },
+    punch() { if (A.vaultT >= 0) return { hitAt: Infinity }; const r = act.punch(); if (S.pT === 0) smear(S.pBat ? batAt : fistAt[S.pI === 1 ? 1 : 0]); return r; },
+    /** a streak behind a fast hand (0 left, 1 right), for powers that punch */
+    smear(i) { smear(fistAt[i]); },
     ragdoll(vx, vy, vz) { halt(); act.ragdoll(vx, vy, vz); state.down = true; },
     die(vx, vy, vz) { halt(); act.die(vx, vy, vz); state.down = true; },
     revive() { body.stand(); halt(); state.down = false; state.stamina = 1; A.winded = false; pose(0, null); },

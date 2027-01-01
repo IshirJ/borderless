@@ -13,6 +13,9 @@ export const ODD = {
   squall: { name: 'Squall', cls: 'vintage single-seater', value: 142000, seats: 1, size: [1.72, 1.12, 4.0], mass: 610, wheels: { r: .325, rb: .345, w: .19, wb: .26, x: .73, xb: .71, f: 1.40, b: -1.22 }, rim: [16, '#c3c8ce', .68], eye: [0, .93, -.2], steerAt: [0, .70, .02], pipe: .4, open: true, helm: .15, helmet: '#e8e6e0' },
   kart: { name: 'Skipjack', cls: 'go-kart', value: 3800, seats: 1, size: [1.34, .98, 1.86], mass: 172, wheels: { r: .13, rb: .14, w: .13, wb: .21, x: .56, xb: .555, f: .54, b: -.51 }, rim: [0, '#c9a44a', .5], eye: [0, .84, -.36], steerAt: [0, .51, -.2], pipe: .3, open: true, helm: .15, helmet: '#c22418' },
   bubble: { name: 'Guppy', cls: 'three-wheeler', value: 12500, seats: 2, size: [1.5, 1.42, 2.9], mass: 420, wheels: { r: .25, rb: .25, w: .14, wb: .16, x: .61, xb: 0, f: .78, b: -.98 }, rim: [0, '#d3d7da', .58], eye: [.23, 1.10, -.2], steerAt: [.23, .80, .08], pipe: .4, helm: .17, white: true },
+  // the two that only live in some cities. late: built when the first one is needed, given back after the last
+  rick: { name: 'Bumble', cls: 'auto rickshaw', value: 4200, seats: 2, late: true, size: [1.32, 1.74, 2.72], mass: 410, wheels: { r: .215, rb: .215, w: .11, wb: .12, x: 0, xb: .54, f: .92, b: -.82 }, rim: [0, '#c9ccd0', .58], eye: [0, 1.33, .12], steerAt: [0, .96, .50], pipe: .3, open: true, helm: .17 },
+  decker: { name: 'Topdeck', cls: 'double-decker bus', value: 145000, seats: 2, late: true, size: [2.52, 4.3, 10.4], mass: 12400, wheels: { r: .48, rb: .48, w: .28, wb: .42, x: 1.06, xb: 1.0, f: 3.35, b: -2.75 }, rim: [0, '#8d9297', .6], eye: [.55, 2.05, 3.8], steerAt: [.55, 1.56, 4.28], pipe: .6, helm: .23 },
   tank: { name: 'Bulwark', cls: 'tank', value: 950000, seats: 1, size: [3.3, 2.5, 6.6], mass: 38000, wheels: { r: .36, w: .5, x: 1.33, f: 2.05, b: -2.05 }, eye: [0, 2.62, -.1], pipe: .9, tracks: true, turretAt: [0, 1.52, -.15], muzzle: [0, .36, 4.35] },
 };
 const quality = (l) => (l === 'player' ? { n: PHONE ? 14 : 28, t: PHONE ? 6 : 10, near: true, player: true } : l === 'near' ? { n: 16, t: 7, near: true } : l === 'mid' ? { n: 10, t: 5 } : { n: 7, t: 3, far: true });
@@ -152,6 +155,29 @@ function bubble(G, Q, O) {
   if (Q.player) { G.patch('trim', '#cfc3a8', [-.5, .34, .8], [.5, .34, .8], [.5, .34, -.7], [-.5, .34, -.7]); G.loft('paint', P, [ring([0, .78, .62], [.52, 0, 0], [0, .07, 0], 6, n), ring([0, .78, .55], [.52, 0, 0], [0, .065, 0], 6, n)].reverse()); dials(G, .23, .785, .545, .05); seat(G, 0, .36, -.3, .98, '#d9512c', '#f0e6cc', n + 6); const c = ring([-.25, .785, .543], [.05, 0, 0], [0, .05, 0], 2, 16); G.tube('rim', C.chrome, c, .005, 5); }
 }
 
+/* ---------------------------------------------------------------- the auto rickshaw: a nose over one wheel, a canvas hood, a bench for two (or five) */
+function rick(G, Q, O) {
+  const { n, t, near, far } = Q, W = O.wheels, P = '#ffffff', Y = '#d9a312', K = C.dark, slab = (key, col, L) => G.loft(key, col, L.map(([z, y, w, h, q = 5]) => ring([0, y, z], [w, 0, 0], [0, h, 0], q, n)));
+  hull(G, 'paint', P, [[1.27, .62, .10, .18, 2.4], [1.2, .62, .2, .27, 2.6], [1.0, .66, .36, .33, 3], [.78, .68, .50, .34, 4], [.66, .68, .54, .32, 5]], n); G.box('paint', P, 0, .345, .1, 1.14, .09, 1.7); both((s) => { G.box('paint', P, s * .575, .65, .14, .05, .54, 1.12); G.box('paint', P, s * .585, .88, -.74, .05, .14, .68); if (!far) G.box('trim', Y, s * .604, .84, .14, .008, .05, 1.06); });      // half doors
+  hull(G, 'paint', P, [[-.36, .60, .62, .27, 6], [-1.1, .60, .63, .28, 6], [-1.3, .62, .58, .25, 5], [-1.34, .62, .5, .2, 4]], n);      // nose, floor, tail
+  slab('trim', Y, [[-1.3, 1.50, .55, .14], [-1.24, 1.56, .62, .15], [-.2, 1.60, .64, .13], [.52, 1.56, .62, .11], [.68, 1.50, .58, .07]]); both((s) => { G.box('trim', Y, s * .60, 1.14, -1.02, .05, .74, .56); G.tube('trim', K, [[s * .55, .9, .74], [s * .57, 1.5, .58]], .024, t); G.tube('trim', K, [[s * .61, .86, -.34], [s * .61, 1.5, -.34]], .02, t); if (!far) G.tube('rim', C.steel, [[s * .6, .86, -.3], [s * .6, .86, .1], [s * .56, .5, .3]], .014, t); }); G.box('trim', Y, 0, 1.18, -1.27, 1.14, .62, .05); G.box('glass', C.glass, 0, 1.27, -1.30, .5, .2, .02);
+  if (!Q.player) G.patch('glass', C.glass, [-.54, .98, .78], [.54, .98, .78], [.54, 1.48, .60], [-.54, 1.48, .60]); G.tube('trim', K, [[-.55, .96, .78], [.55, .96, .78]], .02, t);
+  for (const [y, z, h] of [[.60, -.86, .12], [.95, -1.14, .5]]) G.box('trim', '#26292c', 0, y + .2, z, 1.08, h, h > .3 ? .12 : .5); G.box('trim', '#26292c', 0, .66, .0, .44, .1, .34);
+  G.loft('paint', P, [[1.18, .44, .05, .05], [1.1, .48, .1, .07], [.9, .50, .11, .08], [.7, .46, .09, .06]].map(([z, y, w, h]) => ring([0, y, z], [w, 0, 0], [0, h, 0], 2.6, n)).reverse()); G.tube('trim', K, [[0, .22, .92], [0, .62, 1.0]], .03, t);
+  { const at = (z, k) => ring([0, .76, z], [.09 * k, 0, 0], [0, .09 * k, 0], 2, far ? 7 : 14); G.loft('head_l', C.head, [at(1.18, 1), at(1.27, .8), at(1.28, .02)], false); } both((s) => { G.box(s > 0 ? 'tail_l' : 'tail_r', C.tail, s * .46, .66, -1.335, .12, .08, .03); if (!far) { G.tube('rim', C.chrome, [[s * .5, 1.02, .76], [s * .68, 1.12, .8]], .009, 4); G.box('trim', K, s * .70, 1.16, .8, .03, .15, .1); } });
+  if (!far) { G.box('trim', C.white, 0, .46, -1.35, .36, .12, .01); G.box('trim', C.white, 0, 1.58, .70, .5, .07, .02); G.box('trim', '#8a1512', -.34, .98, .58, .12, .14, .1); }      // the meter
+  if (near) for (let k = 0; k < 9; k++) { const a = k / 8 * Math.PI; G.tube('trim', k % 2 ? '#e88b1a' : '#f3efe0', [[Math.cos(a) * .42, 1.45 - Math.sin(a) * .13, .67], [Math.cos(a) * .42, 1.41 - Math.sin(a) * .13, .68]], .03, 5); }      // a string of flowers
+}
+/* ---------------------------------------------------------------- the double-decker: two rows of windows, the stairs somewhere inside */
+function decker(G, Q, O) {
+  const { n, t, near, far } = Q, P = '#ffffff', zf = 5.1, zb = -5.15, w = 1.25, S = (z, k, y0 = .42, y1 = 4.3) => ring([0, (y0 + y1) / 2, z], [w * k, 0, 0], [0, (y1 - y0) / 2 * (k > .97 ? 1 : .985), 0], 9, n + 8);
+  G.loft('paint', P, [S(zb, .93), S(zb + .1, .99), S(zb + .4, 1), S(zf - .5, 1), S(zf - .12, .985), S(zf, .93)]); both((s) => { const x = s * (w + .004), strip = (y0, y1, a, b) => (s > 0 ? G.patch('glass', C.glass, [x, y0, b], [x, y0, a], [x, y1, a], [x, y1, b]) : G.patch('glass', C.glass, [x, y0, a], [x, y0, b], [x, y1, b], [x, y1, a])), nb = far ? 1 : 6, L = 9.2 / nb;
+    for (let k = 0; k < nb; k++) { const a = -4.65 + k * L, b = a + L - (far ? 0 : .09); strip(1.46, 2.34, a, b); strip(3.02, 3.84, a, b); } G.box('trim', '#e9e4d6', x, 2.68, 0, .012, .07, 9.9); G.box('trim', C.seal, s * (w - .02), .46, 0, .06, .16, 9.7); for (const z of [O.wheels.f, O.wheels.b]) G.loft('trim', C.seal, [ring([x - s * .01, .5, z], [0, 0, .62 * s], [0, .62, 0], 2, n + 4), ring([x + s * .004, .5, z], [0, 0, .6 * s], [0, .6, 0], 2, n + 4)]);
+    const h = (k) => ring([s * .92, .86, zf + .02 + (1 - k) * .03], [.13 * k, 0, 0], [0, .13 * k, 0], 2, far ? 7 : 14); G.loft(s > 0 ? 'head_l' : 'head_r', C.head, [h(1), h(.5), h(.02)], false); G.box(s > 0 ? 'tail_l' : 'tail_r', C.tail, s * 1.0, 1.1, zb - .01, .14, .36, .04); if (!far) { G.tube('trim', C.dark, [[s * 1.16, 2.3, zf - .1], [s * 1.42, 2.25, zf + .12], [s * 1.42, 2.0, zf + .12]], .018, t); G.box('trim', C.dark, s * 1.42, 1.85, zf + .12, .16, .36, .06); } });
+  const F = (y0, y1, k = 1.08) => { G.patch('glass', C.glass, [-k, y0, zf + .02], [k, y0, zf + .02], [k, y1, zf + .015], [-k, y1, zf + .015]); }; F(1.25, 2.34); F(3.0, 3.86); G.patch('glass', C.glass, [.95, 3.05, zb - .02], [-.95, 3.05, zb - .02], [-.95, 3.8, zb - .02], [.95, 3.8, zb - .02]); G.box('trim', C.seal, 0, 2.66, zf + .01, 1.7, .36, .04); G.box('trim', '#f2b53a', -.18, 2.66, zf + .035, 1.0, .18, .01); G.box('trim', '#f2b53a', .6, 2.66, zf + .035, .34, .22, .01); G.box('trim', C.seal, 0, .5, zf + .01, 2.2, .18, .08);
+  if (!far) { G.box('trim', C.seal, -w - .006, 1.36, 4.1, .012, 2.0, 1.1); G.box('glass', C.glass, -w - .014, 1.42, 4.1, .01, 1.7, .98); G.box('trim', C.seal, 0, .98, zb - .015, 1.5, .5, .03); G.box('trim', C.white, 0, .66, zb - .02, .5, .13, .02); G.box('trim', C.seal, 0, 1.62, zf + .03, .03, .9, .01); }
+}
+
 /* ---------------------------------------------------------------- the tank */
 const LINK = .2, BELT = [[2.62, .86], [2.86, .74], [2.86, .56], [2.55, .24], [2.05, .03], [-2.05, .03], [-2.6, .22], [-2.92, .52], [-2.92, .72], [-2.62, .88]];
 function tank(G, Q) {
@@ -193,15 +219,15 @@ const LEN = BELT.map((a, i) => { const b = BELT[(i + 1) % BELT.length]; return M
 export const BELT_LENGTH = LEN.reduce((a, b) => a + b, 0), BELT_X = 1.33, ROAD_WHEELS = [2.05, 1.23, .41, -.41, -1.23, -2.05];
 export function beltAt(s, out) { s = ((s % BELT_LENGTH) + BELT_LENGTH) % BELT_LENGTH; let i = 0; while (s > LEN[i] && i < LEN.length - 1) s -= LEN[i++]; const a = BELT[i], b = BELT[(i + 1) % BELT.length], f = s / LEN[i]; out[0] = a[0] + (b[0] - a[0]) * f; out[1] = a[1] + (b[1] - a[1]) * f; out[2] = Math.atan2(b[1] - a[1], -(b[0] - a[0])); return out; }
 
-const BODY = { rod, formula, squall, kart, bubble, tank };
+const BODY = { rod, formula, squall, kart, bubble, tank, rick, decker };
 export const buildOdd = (id) => (l = 'near') => {
   const only = /[-#]$/.exec(l)?.[0]; if (only) l = l.slice(0, -1);      // the tank in two pieces: name- is the hull, name# the turret about its own ring
   const O = ODD[id], Q = quality(l); if (only === '#') return { geo: turret(Q).finish() }; const G = bag(false, l === 'player'), W = O.wheels; BODY[id](G, Q, O);
   if (l === 'player') { const w = (s, back) => { const g = bag(); wheel(g, O, [0, 0, 0], s, back, Q); return g.finish(); };
     if (id === 'tank') return { geo: G.finish(), wheel: [{}, {}], roads: [roadWheel(Q, 1), roadWheel(Q, -1)], link: shoe(), brake: [{}, {}], turret: turret(Q).finish(), turretAt: O.turretAt };
-    return { geo: G.finish(), wheel: [w(1, false), w(-1, false), w(1, true), id === 'bubble' ? {} : w(-1, true)], brake: [{}, {}], steerAt: O.steerAt, steerR: O.helm || .165, steer: helm(O.helm || .165, id === 'bubble' ? '#efe6cf' : '#17181a', C.chrome, Q), driver: O.helmet ? helmet(O.helmet) : null }; }
+    return { geo: G.finish(), wheel: [w(1, false), w(-1, false), w(1, true), id === 'bubble' ? {} : w(-1, true)].map((q, i) => (i === 1 && !W.x ? {} : q)), brake: [{}, {}], steerAt: O.steerAt, steerR: O.helm || .165, steer: helm(O.helm || .165, id === 'bubble' ? '#efe6cf' : '#17181a', C.chrome, Q), driver: O.helmet ? helmet(O.helmet) : null }; }
   if (id === 'tank' && only) return { geo: G.finish() };
   if (id === 'tank') { const T = turret(Q, O.turretAt).finish(), g = G.finish(); for (const k in T) g[k + '#t'] = T[k]; return { geo: g }; }
-  if (l !== 'caster') both((s) => { wheel(G, O, [s * W.x, W.r, W.f], s, false, Q); if (W.xb || s > 0) wheel(G, O, [s * W.xb, W.rb, W.b], s, true, Q); });
+  if (l !== 'caster') both((s) => { if (W.x || s > 0) wheel(G, O, [s * W.x, W.r, W.f], s, false, Q); if (W.xb || s > 0) wheel(G, O, [s * W.xb, W.rb, W.b], s, true, Q); });
   return { geo: G.finish() };
 };

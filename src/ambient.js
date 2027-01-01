@@ -16,11 +16,11 @@ export function createAmbient(g, { mobile }) {
   function walls(id, L, slot) {
     const G = sets[id] = new Map(), put = (o) => { const k = key(o.x, o.z); if (!G.has(k)) G.set(k, []); G.get(k).push(o); }; let run = 0;
     for (const w of L) {
-      const r = hash(w.x, w.z); if (w.L < 4 || w.rd > 8) continue; run += w.L; const glass = w.b.h > 9 && (w.b.st?.[1] ?? .37) > .22, kind = run > 210 ? 'machine' : !glass && r < .5 ? 'paint' : glass && r < .17 ? 'shut' : r < .45 ? 'bill' : null;      // paint only on bare walls: shop windows get posters
+      const r = hash(w.x, w.z); if (w.L < 4 || w.rd > 8) continue; run += w.L; const free = w.segs && w.segs.filter((q) => (q.g < 2 || q.g === 24) && q.b - q.a > 3.4).sort((p, q) => q.b - q.a - p.b + p.a)[0]; if (w.segs && !free) continue; const glass = !w.segs && w.b.h > 9 && (w.b.st?.[1] ?? .37) > .22, kind = run > 210 ? 'machine' : !glass && r < .5 ? 'paint' : glass && r < .17 ? 'shut' : r < .45 ? 'bill' : null;      // paint only on bare walls: shop windows get posters
       if (!kind) continue;
       if (kind === 'shut') {      // a closed shop: the shutter fills one window bay exactly
         const n = Math.max(1, Math.floor(w.L / 4.8 + .5)), cw = w.L / n, k0 = Math.floor(hash(w.z, w.x) * n); for (let i = 0; i < n; i++) { const o = ((k0 + i) % n + .5) * cw - w.L / 2; if (w.used.some((u) => Math.abs(u - o) < cw / 2 + .75)) continue; w.used.push(o); put({ x: w.x + w.tx * o, z: w.z + w.tz * o, nx: w.nx, nz: w.nz, h: w.h, kind, c: 12 + Math.floor(r * 997) % 6, w: cw * .93, hh: 2.8, y: .44 }); break; } continue; }
-      const t0 = (hash(w.z, w.x) - .5) * (w.L - 3), a = slot(w, t0, kind === 'paint' ? 3.6 : 2.4); if (a === null) continue; w.used.push(a); const at = (o) => ({ x: w.x + w.tx * o, z: w.z + w.tz * o, nx: w.nx, nz: w.nz, h: w.h });
+      const t0 = free ? (free.a + free.b) / 2 - w.L / 2 : (hash(w.z, w.x) - .5) * (w.L - 3), a = slot(w, t0, kind === 'paint' ? 3.6 : 2.4); if (a === null || (free && (a + w.L / 2 < free.a + 1.2 || a + w.L / 2 > free.b - 1.2))) continue; w.used.push(a); const at = (o) => ({ x: w.x + w.tx * o, z: w.z + w.tz * o, nx: w.nx, nz: w.nz, h: w.h });
       if (kind === 'machine') { run = 0; put({ ...at(a), kind, cash: r < .5, taken: 0 }); }
       else if (kind === 'paint') put({ ...at(a), kind, c: Math.floor(r * 997) % 6, w: 3.1, hh: 1.5, y: .35 + r });
       else for (let i = 0, n = 1 + Math.floor(r * 37) % 3; i < n; i++) put({ ...at(a + (i - (n - 1) / 2) * .74), kind, c: 6 + (Math.floor(r * 997) + i * 2) % 6, w: .66, hh: .96, y: 1.05 + hash(i, r) * .12, tilt: (hash(r, i) - .5) * .06 });

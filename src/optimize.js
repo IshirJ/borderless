@@ -20,6 +20,8 @@ export function byThickness(idx, pos) {
 /** how much of a cell to draw when things thinner than `least` metres cannot be seen */
 export function drawThick(g, steps, least) { let b = 0; while (b < THICK.length - 1 && THICK[b + 1] <= least) b++; if (g.drawRange.count !== steps[b]) g.setDrawRange(0, steps[b]); }
 
+// A cell that holds next to nothing costs as much to start drawing as a full one. Where cells come out nearly empty they are made larger.
+const roomy = (cell, tris, cells, most) => cell * Math.min(most, tris / cells < 400 ? 3 : tris / cells < 1500 ? 2 : 1);
 export function chunkWorld(group, { cell = 240, propRange = 420 } = {}) {
   // one material used by coloured and plain copies makes three.js look its shader up again at every switch: plain ones get a white tint, which changes nothing
   const tinted = new Set(); for (const m of group.children) if (m.isInstancedMesh && m.instanceColor) tinted.add(m.material);
@@ -31,12 +33,8 @@ export function chunkWorld(group, { cell = 240, propRange = 420 } = {}) {
     if (mesh.isInstancedMesh) {
       const at = where[mesh.name] = new Array(mesh.count);
       if (mesh.count < 12) { for (let i = 0; i < mesh.count; i++) at[i] = [mesh, i]; continue; }
-      const cells = new Map();
-      for (let i = 0; i < mesh.count; i++) {
-        mesh.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
-        const k = Math.floor(v.x / cell) + ',' + Math.floor(v.z / cell);
-        if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i);
-      }
+      const sort = (size) => { const cells = new Map(); for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); const k = Math.floor(v.x / size) + ',' + Math.floor(v.z / size); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); } return cells; };
+      let cells = sort(cell); { const size = roomy(cell, mesh.count * (g.index ? g.index.count : g.attributes.position.count) / 3, cells.size, 3); if (size > cell) cells = sort(size); }
       g.computeBoundingSphere();
       for (const ids of cells.values()) {
         const c = new THREE.InstancedMesh(g, mesh.material, ids.length);
@@ -48,12 +46,12 @@ export function chunkWorld(group, { cell = 240, propRange = 420 } = {}) {
     } else {
       const pos = g.attributes.position, n = g.index ? g.index.count : pos.count;
       if (n < 6000) continue;
-      const at = g.index ? (i) => g.index.getX(i) : (i) => i, cells = new Map();
-      for (let i = 0; i < n; i += 3) {
-        const a = at(i), b = at(i + 1), c = at(i + 2);
-        const k = Math.floor((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 / cell) + ',' + Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / cell);
-        if (!cells.has(k)) cells.set(k, []); cells.get(k).push(a, b, c);
-      }
+      const at = g.index ? (i) => g.index.getX(i) : (i) => i, sort = (size) => { const cells = new Map();
+        for (let i = 0; i < n; i += 3) {
+          const a = at(i), b = at(i + 1), c = at(i + 2), k = Math.floor((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 / size) + ',' + Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / size);
+          if (!cells.has(k)) cells.set(k, []); cells.get(k).push(a, b, c);
+        } return cells; };
+      let cells = sort(cell); { const size = roomy(cell, n / 3, cells.size, 3); if (size > cell) cells = sort(size); }
       if (cells.size < 2 || cells.size > 120) continue;
       for (const idx of cells.values()) {
         const p = new THREE.BufferGeometry();          // shares vertex data, owns only its index list
