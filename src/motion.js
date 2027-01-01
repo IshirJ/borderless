@@ -82,7 +82,7 @@ export function createMotion(player) {
       if (fresh) for (const e of moves) e.was.copy(e.b.position); for (const e of moves) { e.vs.copy(e.b.position).sub(e.was).divideScalar(dt); e.was.copy(e.b.position); }      // noted before the hips sink: that part has its own spring
       if (low > .002 || st) { B.begin(); B.drop(0, -low * scale, (-low * .12 - (st ? st.k * st.back : 0)) * scale); }      // the hips go down after that: the fall goes on into the knees
       jolted = false; if (goal.ground) plant(dt, B, goal); else for (const f of feet) { f.foot.getWorldPosition(f.was); f.on = false; f.o.set(0, 0, 0); f.v.set(0, 0, 0); f.held = false; }
-      if (st && !goal.ground) hang(B, st); if (st) hands(dt, B, st, met, goal); for (const e of elbows) { if (!e.foot) { e.sure = goal.rush?.[e.i] ? 9 : st ? st.handK : 0; glide(e, dt, B); } if (st) { const w = e.b.quaternion.angleTo(e.q), most = (e.foot ? 20 : st.quick ? 19 : 12.5) * dt; if (w > most) e.b.quaternion.copy(q.copy(e.q).slerp(e.b.quaternion, most / w)), e.b.updateWorldMatrix(false, true); } e.q.copy(e.b.quaternion); } for (const h of palmAt) { h.go.copy(h.was); h.b.getWorldPosition(h.was).sub(last); h.go.sub(h.was).divideScalar(-dt); }
+      if (st && !goal.ground) hang(B, st); if (st) hands(dt, B, st, met, goal); for (const e of elbows) { if (!e.foot) { e.sure = goal.rush?.[e.i] ? 9 : st ? st.handK : 0; glide(e, dt, B); } if (e.foot) stride(e, dt, !!st); else if (st) { const w = e.b.quaternion.angleTo(e.q), most = (st.quick ? 19 : 12.5) * dt; if (w > most) e.b.quaternion.copy(q.copy(e.q).slerp(e.b.quaternion, most / w)), e.b.updateWorldMatrix(false, true); } e.q.copy(e.b.quaternion); } for (const h of palmAt) { h.go.copy(h.was); h.b.getWorldPosition(h.was).sub(last); h.go.sub(h.was).divideScalar(-dt); }
       if (fresh) { for (const e of rows) { e.was.copy(e.b.quaternion); e.vs.set(0, 0, 0); } fresh = false; } remember(dt); wdt = dt;
     },
   };
@@ -94,7 +94,13 @@ export function createMotion(player) {
     c.copy(a).sub(e.w); const k = a.lengthSq() > e.w.lengthSq() ? up : down, late = c.length() > k; if (late) a.copy(e.w).add(c.setLength(k));
     if (late || cut) { B.bend(e.n, 1, 0, 0, 1.1e-4); Q.copy(exp(b.copy(a).multiplyScalar(dt), q).multiply(e.q)).normalize(); e.b.updateWorldMatrix(false, true); } e.w.copy(a);
   }
-  const elbows = ['UpperArm', 'Forearm', 'Hand', 'Calf', 'Foot'].flatMap((n) => SIDE.map((s, i) => ({ i, n: `${s}_${n}`, w: new V3(), sure: 0, foot: n === 'Foot' || n === 'Calf', b: J[`Bip01_${s}_${n}`], q: J[`Bip01_${s}_${n}`].quaternion.clone() })));
+  /** a leg in a landing has a top speed (20 rad/s) and cannot reverse in one frame: the walk underneath may swap legs at any moment */
+  function stride(e, dt, held) {
+    const Q = e.b.quaternion; if (fresh) { e.w.set(0, 0, 0); return; } log(q.copy(Q).multiply(q2.copy(e.q).invert()), a).divideScalar(dt); if (!held) { e.w.copy(a); return; }
+    let cut = false; if (a.length() > 20) { a.setLength(20); cut = true; } c.copy(a).sub(e.w); if (c.length() > 1500 * dt) { a.copy(e.w).add(c.setLength(1500 * dt)); cut = true; }
+    if (cut) { Q.copy(exp(b.copy(a).multiplyScalar(dt), q).multiply(e.q)).normalize(); e.b.updateWorldMatrix(false, true); } e.w.copy(a);
+  }
+  const elbows = ['UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot'].flatMap((n) => SIDE.map((s, i) => ({ i, n: `${s}_${n}`, w: new V3(), sure: 0, foot: n === 'Foot' || n === 'Calf' || n === 'Thigh', b: J[`Bip01_${s}_${n}`], q: J[`Bip01_${s}_${n}`].quaternion.clone() })));
   /** the same limit on reach, but only k of it, so that it comes and goes with the stance */
   const ease = (full, a0, a1, k) => { const x = tmp[0], y = tmp[1], z = tmp[2]; reach(tmp, 0, full, a0, a1); tmp[0] = x + (tmp[0] - x) * k; tmp[1] = y + (tmp[1] - y) * k; tmp[2] = z + (tmp[2] - z) * k; };
   // a point of the stance in the world
