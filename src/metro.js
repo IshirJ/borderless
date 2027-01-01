@@ -61,7 +61,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   const bulbMat = new THREE.MeshStandardMaterial({ color: '#8a8478', emissive: '#ffb062', emissiveIntensity: .15, roughness: .4 }), bulbGeo = new THREE.BoxGeometry(.24, .05, .62).translate(0, 8.34, 2.4);
   // the same walls and street fronts, able to show damage (ruin.js puts them on the blocks that need it)
   const ID = 'floor(color.a*255.+.5)', HEAD = 'attribute vec4 color;', twins = [[wallMat, surface('wall', WALL, shared, true), ruinDepth({ mobile, id: ID, head: HEAD })], [nearMat, ruinTwin(nearMat, { mobile, id: ID }), null]]; twins[1][2] = twins[0][2];
-  const marks = createLandmarks(), signs = createStreetSigns({ group, mobile }), steam = createSteam({ group }); const poleMat = new THREE.MeshStandardMaterial({ color: '#3b4145', roughness: .5, metalness: .6 });
+  const marks = createLandmarks(shared.uNight), signs = createStreetSigns({ group, mobile }), steam = createSteam({ group }); const poleMat = new THREE.MeshStandardMaterial({ color: '#3b4145', roughness: .5, metalness: .6 });
 
   /* --------------------------------------------------------------- geometry store */
   const free = (g) => (mobile ? letGo(g) : g);

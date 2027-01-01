@@ -7,8 +7,8 @@ const BOX = { london: [51.4985, -0.13, 51.5165, -0.073], dubai: [25.184, 55.26, 
 const STONE = '#b9a47c', GOLD = '#c9a227', WHITE = '#e8e6df', STEEL = '#8d969c', GLASS = '#4d6472', DARK = '#2a2d30', LEAD = '#7d868a', BLUE = '#4f7fa6';
 
 function kit() {
-  const P = [], N = [], C = [], I = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), n3 = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Matrix4(); let gain = 1;
-  const add = (g, col, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(base); n3.getNormalMatrix(m); c.set(col); const k = P.length / 3, p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(c.r * gain, c.g * gain, c.b * gain); } if (g.index) for (const i of g.index.array) I.push(i + k); else for (let i = 0; i < p.count; i++) I.push(i + k); g.dispose(); };
+  const P = [], N = [], C = [], G = [], I = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), n3 = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), base = new THREE.Matrix4(); let gain = 1;
+  const add = (g, col, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(base); n3.getNormalMatrix(m); c.set(col); const k = P.length / 3, p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(c.r * gain, c.g * gain, c.b * gain); G.push(0, 0); } if (g.index) for (const i of g.index.array) I.push(i + k); else for (let i = 0; i < p.count; i++) I.push(i + k); g.dispose(); };
   const K = {
     solid: add, /** a lit box: colours over 1 shine by themselves */ glow(w, h, d, col, x, y, z) { gain = 5; add(new THREE.BoxGeometry(w, h, d), col, x, y + h / 2, z); gain = 1; },
     at(x, y, z, h = 0) { base.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h), new THREE.Vector3(1, 1, 1)); return K; },
@@ -18,8 +18,15 @@ function kit() {
     ball: (r, col, x, y, z, s = 12) => add(new THREE.SphereGeometry(r, s, s * .7 | 0), col, x, y, z),
     /** a straight bar between two points */ rod(a, b, r, col, s = 5) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B); if (L < .01) return; const g = new THREE.CylinderGeometry(r, r, L, s, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); add(g, col); },
     /** an outline pushed upwards */ slab(pts, h, col, y = 0) { const s = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, -b))); add(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2), col, 0, y, 0); },
+    /** a wall round an outline [x, z] from y0 to y1, with a roof. kind 1: glass with steel fins and floors, 2: louvres of a plant floor, 3: bright steel. Corners flatter than about 50 degrees are rounded off in the light */
+    wall(pts, y0, y1, col, kind = 1, roof = '#7f8a90') {
+      let a2 = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a2 += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; if (a2 > 0) pts = pts.slice().reverse(); const n = pts.length, E = pts.map((p, i) => { const q = pts[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz) || 1; return [-dz / L, dx / L, L]; });
+      c.set(col); n3.getNormalMatrix(base); let u = 0; const put = (p, y, nx, nz, uu) => { v.set(p[0], y, p[1]).applyMatrix4(base); P.push(v.x, v.y, v.z); v.set(nx, 0, nz).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(c.r, c.g, c.b); G.push(uu, kind); };
+      for (let i = 0; i < n; i++) { const e = E[i], a = E[(i + n - 1) % n], b = E[(i + 1) % n], na = e[0] * a[0] + e[1] * a[1] > .62 ? [e[0] + a[0], e[1] + a[1]] : e, nb = e[0] * b[0] + e[1] * b[1] > .62 ? [e[0] + b[0], e[1] + b[1]] : e, k = P.length / 3, q = pts[(i + 1) % n]; put(pts[i], y0, na[0], na[1], u); put(q, y0, nb[0], nb[1], u + e[2]); put(q, y1, nb[0], nb[1], u + e[2]); put(pts[i], y1, na[0], na[1], u); I.push(k, k + 1, k + 2, k, k + 2, k + 3); u += e[2]; }
+      if (roof) K.slab(pts, .35, roof, y1 - .3);
+    },
     raw(tri, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3)); g.computeVertexNormals(); add(g, col); },
-    done() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeBoundingSphere(); return g; },
+    done() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(G, 2)); g.setIndex(I); g.computeBoundingSphere(); return g; },
   };
   return K;
 }
@@ -75,8 +82,18 @@ const BUILD = {
     return ['Elizabeth Tower', [[51.50346, -.11964, 22, 2], [51.51385, -.09835, 58], [51.50558, -.07529, 30], [51.50071, -.12455, 9], [51.51447, -.08032, 27], [51.50585, -.07514, 9], [51.50518, -.0756, 9]]];
   },
   dubai(K, at) {
-    // the tallest tower: three wings that step back in a spiral round a core
-    at(25.19719, 55.27415, .35); const steps = 26; for (let i = 0; i < steps; i++) { const y0 = i * 22.5, w = i % 3; for (let k = 0; k < 3; k++) { const n = Math.floor((i + (k - w + 3) % 3) / 3), len = 44 - n * 4.7; if (len < 6) continue; const a = k * 2.0944, half = 9.5 - n * .45, mid = len / 2; K.box(half * 2, 22.5, len, i % 2 ? '#8fa3ae' : '#879ba7', Math.sin(a) * mid, y0, Math.cos(a) * mid, a); K.cyl(half, half, 22.5, '#9db0ba', Math.sin(a) * len, y0, Math.cos(a) * len, 14); if (i % 7 === 6) { K.box(half * 2 + .5, 5, len + .5, '#55646d', Math.sin(a) * mid, y0 + 17, Math.cos(a) * mid, a); } } } K.cyl(12, 9, 585, '#93a6b1', 0, 0, 0, 18); K.cyl(8, 5.5, 60, '#a5b6bf', 0, 585, 0, 14); K.cyl(4.6, 3, 60, '#b4c2c9', 0, 645, 0, 12); K.cyl(2.4, 1.2, 70, '#c5d0d5', 0, 705, 0, 10); K.cyl(1, .3, 53, '#d5dde0', 0, 775, 0, 8);
+    // the tallest tower, 828 m: three wings of bundled round bays; 27 times one wing steps back, going round in a spiral, until only the core and its spire are left
+    at(25.19719, 55.27415, .35); const PLANT = [74, 156, 243, 330, 412, 498, 578], GL = ['#a9bcc7', '#a2b6c2', '#afc1cb'], arc = (x, z, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [x + Math.sin(a) * r, z + Math.cos(a) * r]; }), turn = (L, a) => { const S = Math.sin(a), C = Math.cos(a); return L.map(([x, z]) => [x * C + z * S, -x * S + z * C]); };
+    // one storey-high stack: glass, broken by the plant floors, with a steel lip and a rail on top
+    const tier = (o, y0, y1, col, top = true) => { let y = y0; for (const p of PLANT) if (p > y + 2 && p + 7 < y1) { K.wall(o, y, p, col, 1, null); K.wall(o, p, p + 7, '#6d7b84', 2, null); y = p + 7; } K.wall(o, y, y1, col, 1); if (top) { const big = (d) => o.map(([x, z]) => { const l = Math.hypot(x, z) || 1; return [x * (1 + d / l), z * (1 + d / l)]; }); K.wall(big(.35), y1 - .5, y1 + 1.3, '#d3dade', 3, null); } };
+    // the end of a wing seen from above: a round nose between two shorter round bays
+    const wing = (L, w) => { const r = w * .42, b = w * .31, o = w - b, back = L - w * .78; return [[-w, 0], ...arc(-o, back - b, b, -Math.PI / 2, .75, 6), ...arc(0, L - r, r, -1.45, 1.45, 10), ...arc(o, back - b, b, -.75, Math.PI / 2, 6), [w, 0]]; };
+    const last2 = [0, 0, 0]; for (let s = 0; s < 27; s++) { const k = s % 3, j = (s - k) / 3, L = 55 - j * 4.75, w = 12.6 - j * .52, y1 = 62 + 530 * (s / 26) ** .9, o = turn(wing(L, w), k * 2.0944); tier(o, last2[k], y1, GL[k]); last2[k] = y1 - .2; }
+    // core and spire: each drum slimmer than the last, with a collar where it steps
+    const round = (r, n = 18) => arc(0, 0, r, 0, 6.2832 * (1 - 1 / n), n - 1); K.wall(round(13.5), 0, 604, GL[1], 1); let yy = 603; for (const [r, y1, kd] of [[10.4, 636, 1], [8.2, 664, 1], [6.3, 694, 3], [4.7, 724, 3], [3.3, 752, 3], [2.1, 782, 3], [1.2, 808, 3], [.5, 828, 3]]) { K.wall(round(r, r > 4 ? 18 : 10), yy, y1, kd === 1 ? GL[0] : '#c9d3d9', kd); K.wall(round(r + .45, r > 4 ? 18 : 10), y1 - 1.6, y1 + .3, '#e2e7ea', 3); yy = y1 - .2; for (let i = 0; i < 3 && r > 2; i++) { const a = i * 2.0944 + .5; K.rod([Math.sin(a) * r, y1, Math.cos(a) * r], [Math.sin(a) * r * .8, y1 + 11, Math.cos(a) * r * .8], .32, '#dfe5e8', 5); } } K.glow(.9, .9, .9, '#ff2a1c', 0, 828, 0); for (const y of [604, 694, 752]) for (let i = 0; i < 3; i++) K.glow(.6, .6, .6, '#ff2a1c', Math.sin(i * 2.0944) * 6, y + 1, Math.cos(i * 2.0944) * 6);
+    // at the foot: a stone terrace, a glass entrance drum with its canopy at the end of every wing, and bronze-trimmed garden walls between them
+    K.wall(round(74, 48), 0, .5, '#b7ab95', 0, '#c6bba6'); for (let k = 0; k < 3; k++) { const a = k * 2.0944, S = Math.sin(a), C = Math.cos(a), R = 60, mv = (L) => L.map(([x, z]) => [x + S * R, z + C * R]); K.wall(mv(round(10.5, 26)), .5, 11, '#b8cbd4', 1); K.wall(mv(round(13.6, 26)), 11, 11.9, '#e3e6e6', 3, '#d6dadb'); K.wall(mv(round(11, 26)), 5.2, 5.7, '#dfe3e4', 3); for (let i = 0; i < 12; i++) { const b = i / 12 * 6.2832; K.cyl(.22, .22, 10.6, '#dfe3e4', S * R + Math.sin(b) * 13, .5, C * R + Math.cos(b) * 13, 8); }
+      for (const q of [.62, 1.047, 1.47]) { const b = a + q, X = Math.sin(b) * 52, Z = Math.cos(b) * 52; K.cyl(6, 6, .9, '#a5977c', X, .5, Z, 24); K.cyl(5.5, 5.5, .2, '#4c6a34', X, 1.35, Z, 24); K.ball(1.5, '#3f6130', X + 2, 2.2, Z, 9); K.ball(1.2, '#557a3c', X - 2, 2, Z + 1.4, 9); K.cyl(.28, .2, 7.5, '#8a7458', X, 1.4, Z, 7); for (let i = 0; i < 9; i++) { const f = i / 9 * 6.2832, t = [X + Math.sin(f) * 1.9, 9.3, Z + Math.cos(f) * 1.9], e = [X + Math.sin(f) * 3.5, 7.6, Z + Math.cos(f) * 3.5]; K.rod([X, 8.8, Z], t, .16, '#4f7336', 4); K.rod(t, e, .1, '#4f7336', 4); } } }
     // the opera house, a dhow with a glass prow
     at(25.19562, 55.27197, .9); K.slab([[-24, -44], [24, -44], [27, 10], [16, 40], [0, 54], [-16, 40], [-27, 10]], 26, '#5d737e'); K.slab([[-27, -48], [27, -48], [31, 10], [19, 44], [0, 62], [-19, 44], [-31, 10]], 3, WHITE, 26); K.slab([[-16, -30], [16, -30], [14, 14], [0, 26], [-14, 14]], 14, '#c9c2b2', 29);
     return ['Burj', [[25.19719, 55.27415, 62], [25.19562, 55.27197, 50]]];
@@ -120,9 +137,26 @@ const BUILD = {
 
 /** a place on the map (latitude, longitude) in the world */
 export function spot(id, a, o) { const B = BOX[id], S = CITIES[id], la = (B[0] + B[2]) / 2, lo = (B[1] + B[3]) / 2; return [(o - lo) * 111320 * Math.cos(la * Math.PI / 180) + S.x, -(a - la) * 110950 + S.z]; }
-export function createLandmarks() {
+export function createLandmarks(uNight = { value: 0 }) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .08 }); mat.name = 'landmarks';
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'float lit = step(1.3, max(vColor.r, max(vColor.g, vColor.b))); diffuseColor.rgb *= mix(vColor.rgb, vec3(.04), lit);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * lit * .28;'); };
+  // vG: metres along the wall, and what it is made of. Panes, fins, floors and lit rooms are drawn here, sharp at any distance, for no extra shapes
+  mat.onBeforeCompile = (s) => { s.uniforms.uNight = uNight;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aG; varying vec2 vG; varying vec3 vLp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=aG; vLp=(modelMatrix*vec4(transformed,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 vG; varying vec3 vLp; uniform float uNight; float lmRo=-1., lmMe=0.; vec3 lmEm=vec3(0.); vec2 lmN=vec2(0.);
+      float lmH(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+      float lmL(float x, float w, float px){ float d=abs(fract(x+.5)-.5), f=clamp(w*2.,0.,1.); return mix(1.-smoothstep(w,w+px,d),f,smoothstep(.25,.9,px)); }      // a line of half width w on whole numbers, which turns into its average when it gets too fine to see`)
+      .replace('#include <color_fragment>', `float lit = step(1.3, max(vColor.r, max(vColor.g, vColor.b))); diffuseColor.rgb *= mix(vColor.rgb, vec3(.04), lit);
+      if(vG.y>.5&&vG.y<1.5){ vec2 q=vec2(vG.x/1.3,vLp.y/3.2), px=fwidth(q)+1e-4, id=floor(q); float fin=lmL(q.x,.045,px.x), slab=lmL(q.y,.065,px.y), mid=lmL(q.y+.62,.018,px.y), near=1.-smoothstep(.3,1.,max(px.x,px.y)), r1=lmH(id), r2=lmH(floor(id/vec2(3.,1.))+7.);
+        vec3 pane=vColor.rgb*vec3(.30,.39,.46)*(.82+.36*mix(.5,r1,near)), steel=vColor.rgb*1.25; float blind=step(.72,r2)*smoothstep(.35,.45,fract(q.y)-r1*.3)*near; pane=mix(pane,vec3(.42,.40,.36),blind*.5);
+        float m=max(fin,max(slab*.9,mid*.7)); diffuseColor.rgb=mix(pane,steel,m); lmRo=mix(.09+.06*r1*near,.30,m); lmMe=mix(.82,.9,m); lmN=vec2((fract(q.x+.5)-.5)*fin*near*3.+(r1-.5)*.018*near,(r2-.5)*.014*near);
+        float on=step(.74,lmH(floor(id/vec2(2.,1.))+19.))*(1.-m); lmEm=mix(vec3(1.,.74,.44),vec3(.85,.92,1.),step(.7,r2))*mix(.20,on,near)*uNight*.5+vec3(.75,.88,1.)*fin*uNight*.05; }
+      else if(vG.y>1.5&&vG.y<2.5){ float a=lmL(vLp.y/.55,.28,fwidth(vLp.y/.55)), b=lmL(vG.x/2.6,.05,fwidth(vG.x/2.6)); diffuseColor.rgb=vColor.rgb*mix(.35,1.1,max(a,b)); lmRo=.42; lmMe=.7; }
+      else if(vG.y>2.5){ float a=lmL(vLp.y/2.4,.012,fwidth(vLp.y/2.4)), b=lmL(vG.x/1.6,.014,fwidth(vG.x/1.6)); diffuseColor.rgb*=1.-.5*max(a,b); lmRo=.22; lmMe=.92; }
+      else if(lit<.5&&vColor.r>vColor.b*1.14){ float y=vLp.y/.62, px=fwidth(y), row=floor(y), x=(abs(vNormal.x)>.0?vLp.x+vLp.z:vLp.x)/1.25+.5*mod(row,2.); diffuseColor.rgb*=(1.-.30*max(lmL(y,.018,px),lmL(x,.011,fwidth(x)))*(1.-smoothstep(.1,.5,px)))*(.93+.14*lmH(vec2(floor(x),row))*(1.-smoothstep(.2,.9,px))); }      // stone in courses`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(lmRo>=0.) roughnessFactor=lmRo;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif(lmRo>=0.) metalnessFactor=lmMe;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(lmRo>=0.){ vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz), sd=normalize(cross(up,normal)+1e-5); normal=normalize(normal+sd*lmN.x+up*lmN.y); }')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * lit * .28 + lmEm;'); };
   return { mat, has: (id) => !!BUILD[id],
     /** the shape for one city, in world places, and the map buildings it stands in for: x, z, reach, and how tall they may still be to bump into (0: as they are) */
     build(id) {
