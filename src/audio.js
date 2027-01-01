@@ -58,7 +58,7 @@ const GUN = {
 };
 
 export function createAudio() {
-  let ctx = null, n = null, muted = false;
+  let ctx = null, n = null, n_ = null, muted = false, seenT = -1, seenAt = 0;
   const heard = { type: '', hz: 0, beat: 0, deep: 0, tone: 1, air: 0, wave: '', bright: 1, loud: 1 };
   let musicOn = false, gear = 1, shift = 0, rpm = 850, time = 0, drive = 0;
   let chord = 0, nextChord = 0, nextPluck = 0, nextBeat = 0, beat = 0, nextGull = 4;
@@ -88,7 +88,8 @@ export function createAudio() {
   function build() {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.ratio.value = 4; comp.attack.value = 0.008; comp.release.value = 0.25;
-    comp.connect(ctx.destination);
+    // up to a full level for a phone's small speaker, with a hard stop above it
+    const wall = ctx.createDynamicsCompressor(); wall.threshold.value = -3; wall.knee.value = 0; wall.ratio.value = 20; wall.attack.value = .001; wall.release.value = .08; comp.connect(gainNode(1.45, wall)); wall.connect(ctx.destination); n_ = wall;
     const out = gainNode(0, comp);
     n = { out, sfx: gainNode(0.8, out), music: gainNode(0.55, out) };
     const len = ctx.sampleRate * 2;
@@ -225,6 +226,7 @@ export function createAudio() {
     start() {
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) return;
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older phones */ }      // like a video or a music app: heard with the ring switch on silent too
       if (!ctx) {
         try { ctx = new AC(); build(); } catch { ctx = null; n = null; return; }
         set(n.out.gain, muted ? 0 : 0.7, 0.3);
@@ -233,6 +235,11 @@ export function createAudio() {
     },
     setMuted(v) { muted = !!v; if (ctx) set(n.out.gain, muted ? 0 : 0.7, 0.05); },
     get muted() { return muted; }, /** what the engine is playing now, for tests */ get heard() { return heard; },
+    /** call from a touch: starts sound again if the phone stopped it, or if its clock stands still although it says it runs */
+    wake() {
+      if (!ctx || ctx.state === 'closed') { ctx = null; n = null; live.length = 0; this.start(); return; }
+      if (ctx.state !== 'running') { this.resume(); return; } const t = performance.now(); if (ctx.currentTime !== seenT) { seenT = ctx.currentTime; seenAt = t; } else if (t - seenAt > 1500) { seenAt = t; ctx.suspend().then(() => ctx.resume()).catch(() => {}); }
+    },
     suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
     resume() { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); },
 
@@ -384,7 +391,7 @@ export function createAudio() {
     },
     /** how near the nearest siren is (0 to 1) and which side it is on; silent unless a real police car is close */
     siren(level, pan = 0) { if (ctx) { set(n.siren, clamp(+level || 0) ** 2 * 0.1, 0.12); if (n.sirenPan) set(n.sirenPan.pan, clamp(pan, -1, 1), 0.1); } },
-    get ctx() { return ctx; }, get out() { return n?.out; },
+    get ctx() { return ctx; }, get out() { return n?.out; }, get last() { return n_; },
     get music() { return musicOn; }, set music(v) { musicOn = !!v; if (ctx) set(n.music.gain, musicOn ? 0.55 : 0, 0.3); },
     horn(on) { if (ctx) set(n.horn, on && !muted ? 0.12 : 0, 0.015); },
     cash() {

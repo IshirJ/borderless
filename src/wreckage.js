@@ -81,7 +81,7 @@ export function createWreckage({ scene, car, life, city, player, combat, props, 
       if (parts[lid]?.s === 'ajar' && v > 9) drop(lid, 1.3); else if (v > 9) ajar(lid, 3 + v * .2);
       if (v > 11) smash(f ? 8 : 4); if (v > 16) { drop('mirrorL'); drop('mirrorR'); smash(side > 0 ? 1 : 2); }
     } else { if (v > 6) drop(side > 0 ? 'mirrorL' : 'mirrorR'); if (v > 7) smash(side > 0 ? 1 : 2); if (v > 12 && more(.5)) puncture(side > 0 ? (z > 0 ? 0 : 2) : z > 0 ? 1 : 3); if (v > 13) smash(4);
-      if (v > (FLEET[car.type].size.y > 1.7 ? 10 : 13.5)) roll(side, v); }
+      if (v > (FLEET[car.type].size.y > 1.7 ? 15 : 21)) roll(side, v); }
   }
 
   /* ---------- bullets: where on a car did this one land? */
@@ -116,14 +116,28 @@ export function createWreckage({ scene, car, life, city, player, combat, props, 
   /* ---------- over on its roof, and back */
   let tumble = null, turned = null;      // tumble: rolling now. turned: lying wrong way up { q, y, k: how far it has been rocked back }
   const place = (P, q) => { S.x = P.x; S.z = P.z; S.y = P.y; car.object3D.position.copy(P); car.object3D.quaternion.copy(q); car.sprung.rotation.set(0, 0, 0); };
+  /** side: which side the blow came from. The car keeps its speed and its pose, is thrown up and over, and lands on its corners: worked out here every step, so it never jumps from one pose to another */
   function roll(side = 1, v = 12) {
-    if (tumble || turned || sea) return; const size = FLEET[car.type].size, R = rigid(), s = Math.sin(S.h), c = Math.cos(S.h), pos = new THREE.Vector3(S.x, (S.y || 0) + .2, S.z), q = new THREE.Quaternion().setFromAxisAngle(UP, S.h), way = -side, w = clamp(v * .34, 3.6, 6.4); car.held = true; tumble = { t: 0, q: q.clone(), done: false };
-    const end = () => { if (!tumble) return; const T_ = tumble; tumble = null; W.copy(UP).applyQuaternion(T_.q); if (W.y > .72) { W.set(0, 0, 1).applyQuaternion(T_.q); car.held = false; car.setPose(S.x, S.z, Math.atan2(W.x, W.z)); } else { turned = { q: T_.q.clone(), y: S.y, k: 0 }; say('The car is over. Press the door button to roll it back.', 'bad'); } S.speed = 0; };
-    // along the car's own long axis: the side that was hit goes up and over away from the blow
-    const run = clamp(S.speed, -14, 14); S.speed = 0;
-    if (R) R.add({ size: [car.width, size.y * .92, car.length * .96], middle: new THREE.Vector3(0, size.y * .48, 0), pos, quat: q, vel: [s * run * .7 + c * way * v * .35, 3.2 + v * .13, c * run * .7 - s * way * v * .35], spin: [s * -way * w, 0, c * -way * w], density: 90, life: 5.5, onPose: (P, k) => { if (!tumble) return; tumble.q.copy(k); place(P, k); }, onRest: end });
-    else { tumble.q.multiply(Q.setFromAxisAngle(W.set(0, 0, 1), Math.PI)); place(pos.set(S.x, size.y, S.z), tumble.q); end(); }
-    shake(1); audio.impact(1); for (const b of [1, 2]) smash(b, false); smash(8, false); drop('mirrorL'); drop('mirrorR');
+    if (tumble || turned || sea) return; const size = FLEET[car.type].size, way = -side; car.held = true;
+    tumble = { t: 0, left: 0, still: 0, w: car.width / 2, hh: size.y * .48, a: S.roll || 0, va: -way * clamp(v * .2, 2.4, 4.6), x: S.x, z: S.z, h: S.h, y: (S.y || 0) + size.y * .48, vy: clamp(1.4 + v * .11, 2, 4), side: way * clamp(v * .26, 2, 6), run: clamp(S.speed, -26, 26), q: new THREE.Quaternion(), pos: new THREE.Vector3(), loud: 0 };
+    shake(.8); audio.impact(.9); smash(side > 0 ? 1 : 2, false); drop(side > 0 ? 'mirrorL' : 'mirrorR');
+  }
+  const HZ = 1 / 240;
+  function tumbling(dt) {
+    const T = tumble, sn = Math.sin(T.h), cs = Math.cos(T.h), I = (T.w * T.w + T.hh * T.hh) / 3 * 1.15; T.t += dt; T.left = Math.min(T.left + dt, .1); T.loud -= dt;
+    for (; T.left >= HZ; T.left -= HZ) {
+      T.vy -= 9.81 * HZ; T.a += T.va * HZ; T.y += T.vy * HZ; T.x += (sn * T.run + cs * T.side) * HZ; T.z += (cs * T.run - sn * T.side) * HZ;
+      const g = city.heightAt(T.x, T.z), ca = Math.cos(T.a), sa = Math.sin(T.a); let deep = 0, touch = 0;
+      for (let k = 0; k < 4; k++) { const px = k & 1 ? T.w : -T.w, py = k & 2 ? T.hh : -T.hh, rx = px * ca - py * sa, ry = px * sa + py * ca, d = g - (T.y + ry); if (d <= 0) continue; deep = Math.max(deep, d); touch++;
+        const vn = T.vy + T.va * rx; if (vn >= 0) continue; const jn = -(vn < -1.2 ? 1.18 : 1) * vn / (1 + rx * rx / I); T.vy += jn; T.va += jn * rx / I;
+        const vt = T.side - T.va * ry, jt = clamp(-vt / (1 + ry * ry / I), -.55 * jn, .55 * jn); T.side += jt; T.va -= jt * ry / I;
+        if (vn < -2 && T.loud <= 0) { T.loud = .18; const k_ = clamp(-vn / 7, .2, 1); audio.impact(k_); shake(k_ * .7); if (Math.cos(T.a) < .3) { smash(8, false); smash(T.va > 0 ? 1 : 2, false); } } }
+      if (touch) { T.y += deep * .25; const slow = 5.5 * HZ; T.run -= clamp(T.run, -slow, slow); T.va *= 1 - 1.1 * HZ; }
+    }
+    const w = city.resolveCircle(T.x, T.z, T.w + .3); if (w?.hit) { const dx = w.x - T.x, dz = w.z - T.z, L = Math.hypot(dx, dz) || 1, give = Math.min(1, .22 / L); T.x += dx * give; T.z += dz * give; const nx = dx / L, nz = dz / L, vx = sn * T.run + cs * T.side, vz = cs * T.run - sn * T.side, into = vx * nx + vz * nz; if (into < 0) { T.run -= 1.2 * into * (sn * nx + cs * nz); T.side -= 1.2 * into * (cs * nx - sn * nz); } }
+    T.q.setFromAxisAngle(UP, T.h).multiply(Q.setFromAxisAngle(W.set(0, 0, 1), T.a)); T.pos.set(0, -T.hh, 0).applyQuaternion(T.q); T.pos.x += T.x; T.pos.y += T.y; T.pos.z += T.z; place(T.pos, T.q); S.speed = T.run;
+    T.still = Math.abs(T.va) < .2 && Math.abs(T.vy) < .3 ? T.still + dt : 0; if (T.still < .25 && T.t < 9) return;      // at rest: on its wheels, on its side or on its roof
+    const up = Math.cos(T.a) > .985; tumble = null; if (up) { car.held = false; car.setPose(T.x, T.z, T.h); S.speed = 0; } else { S.speed = 0; turned = { q: T.q.clone(), y: S.y - city.heightAt(T.x, T.z), k: 0, t: 0 }; }
   }
   // turning about the edge it lies on: k 0 (on its roof) to 1 (on its wheels)
   function right(dt, push) {
@@ -177,8 +191,8 @@ export function createWreckage({ scene, car, life, city, player, combat, props, 
       else { const s = HANG[n], drag = Math.min(1, p.t * 3); p.a = .13 * drag + Math.abs(Math.sin(clock * 21)) * Math.min(.025, v * .002); const b = p.G.userData.box, y = (b.min.y + b.max.y) / 2, z = s > 0 ? b.max.z : b.min.z, e = p.side * car.width * .4; p.G.rotation.set(0, 0, p.side * p.a); p.G.position.set(-Math.sin(p.G.rotation.z) * -y, (1 - Math.cos(p.a)) * y - Math.sin(p.a) * Math.abs(e) * 1.05, s * .02);
         if (v > 3) { p.run = (p.run || 0) + v * dt; if ((p.due = (p.due || 0) - dt) < 0) { p.due = .09; world(-e, .06, z); props.burst(V.x, .05, V.z, 2, 2); } if (p.run > 130) drop(n, .6); } } }
     for (let i = fallen.length - 1; i >= 0; i--) { const it = fallen[i]; it.t += dt; if (!it.body && !it.still) { it.vel.y -= 9.8 * dt; it.G.position.addScaledVector(it.vel, dt); E.set(it.spin.x * dt, it.spin.y * dt, it.spin.z * dt); it.G.quaternion.multiply(Q2.setFromEuler(E)); W.copy(it.mid).applyQuaternion(it.G.quaternion).add(it.G.position); const g = city.heightAt(W.x, W.z) + .08; if (W.y < g) { it.G.position.y += g - W.y; it.vel.multiplyScalar(.45); it.vel.y = Math.abs(it.vel.y); it.spin.multiplyScalar(.5); if (it.vel.length() < .5) it.still = true; } } if (it.t > T.keep && it.G.position.distanceTo(camera.position) > 45) clearFallen(it); }
-    if (tumble) { tumble.t += dt; if (tumble.t > 7) { turned = { q: tumble.q.clone(), y: S.y, k: 0 }; tumble = null; } }
-    else if (turned) { const push = turned.helped ? 1.15 : driving ? (Math.abs(input.steer) > .3 ? .55 : -.5) : 0; if (push) right(dt, push); }
+    if (tumble) tumbling(dt);
+    else if (turned) { turned.t += dt; const push = turned.helped || driving && turned.t > 1.3 ? .8 : driving ? (Math.abs(input.steer) > .3 ? .55 : -.5) : 0; if (push) right(dt, push); }
     else if (sea) swim(dt, input, driving);
     else if (!car.held && deep(S.x, S.z)) { sea = { t: 0, v: S.speed * .5, y: S.y || 0, due: 0, last: car.bike ? .3 : T.floats * clamp(FLEET[car.type].size.y / 1.6, .8, 1.4) }; car.held = true; props.burst(S.x, .2, S.z, 40, 6); audio.land(1); if (driving && !car.bike) say('Afloat, but not for long. Get out or paddle for the shore.', 'bad'); }
     if (wire > 0) { input.throttle = 0; wire -= dt; if (wire <= 0) { audio.door(true); audio.click(); } }

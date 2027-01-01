@@ -214,7 +214,7 @@ combat.onBoom = (x, z, mate) => blast.explode(x, z, { mate });
 let rigid = null, sparks = null;
 if (!params.has('bake')) { createNav(city).then((n) => { combat.nav = n; }); if (!mobile || params.has('jolt')) createRigid(city).then((r) => { rigid = props.rigid = blast.rigid = r; }); }
 const tank = createTank({ scene, car, player, city, life, blast, audio, fx, say }), FAST = new Set(['coupe', 'muscle', 'moto', 'wedge', 'hyper', 'gt', 'roadster', 'rally', 'rod', 'formula', 'squall', 'kart', 'lumen', 'undertow', 'petrel']);
-blast.onBoom = (x, y, z) => { sparks?.play('sparks', x, y + 1, z, .55, .4); sparks?.play('embers', x, y + .6, z, .5, 5); const s = car.state, dx = x - s.x, dz = z - s.z; if (!carDead && !car.bike && Math.hypot(dx, dz) < 5.5) wreckage.roll(dx * Math.cos(s.h) - dz * Math.sin(s.h) > 0 ? 1 : -1, 14); };
+blast.onBoom = (x, y, z) => { sparks?.play('sparks', x, y + 1, z, .55, .4); sparks?.play('embers', x, y + .6, z, .5, 5); const s = car.state, dx = x - s.x, dz = z - s.z; if (!carDead && !car.bike && Math.hypot(dx, dz) < 3.2) wreckage.roll(dx * Math.cos(s.h) - dz * Math.sin(s.h) > 0 ? 1 : -1, 14); };
 blast.onPlayer = (n, x, z) => { if (game.mode === 'car' && car.type === 'tank') n *= .15; const hp = combat.state.hp; combat.hurt(hp > 12 ? Math.min(n, 65, hp - 10) : n, x, z); };      // one blast alone never kills: it leaves you hurt, with a moment to get away
 blast.onShake = (k) => { fx.shake = Math.max(fx.shake, k); if (k > .2) buzz(60); };
 blast.onOwn = () => { carDead = true; damage = 100; ownPaint = car.color; car.paint('#0d0c0b'); car.state.speed = 0; for (let i = 0; i < 5; i++) car.dent((Math.random() - .5) * 1.6, (Math.random() - .5) * 4, 1); if (game.mode === 'car') combat.hurt(500, car.state.x, car.state.z); };
@@ -870,6 +870,8 @@ function frame(now) {
 }
 renderer.setAnimationLoop(frame);
 if (!params.has('bake') && !params.has('nofx') && (!mobile || params.has('jolt'))) createFx(renderer).then((f) => { sparks = f; if (f) fxLook.state.after = (cam) => f.draw(cam); });
+// phones put sound to sleep after a call, a lock or a switch of app, and only a touch may wake it
+for (const n of ['pointerup', 'touchend', 'keydown']) addEventListener(n, () => { if (game.started && !audio.muted) audio.wake(); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { releaseAll(); renderer.setAnimationLoop(null); audio.suspend(); }
   else { last = performance.now(); renderer.setAnimationLoop(frame); if (game.started) audio.resume(); }
