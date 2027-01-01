@@ -123,6 +123,18 @@ const SHAPE = {
   roadster: { as: 'gt', open: true, wheel: { r: .34, x: .86, f: 1.44, b: -1.36, w: .28, spokes: 12 }, doors: [.46, -.66], side: [-.98], cut: .04, lean: .04, crease: .68, bow: [.2, .14], rake: [-.04, .12], hump: [.05, .06], draw: [.16, .12], flare: .045,
     body: [[2.2, .18, .58, .63, .86], [1.9, .15, .71, .76, .93], [1.42, .15, .79, .85, .96], [.6, .15, .84, .90, .94], [-.6, .15, .86, .93, .94], [-1.36, .17, .92, .97, .99], [-1.9, .22, .90, .96, .95], [-2.2, .36, .86, .93, .88]],
     cabin: [.62, .90, .06, -.60, -1.24, .95, 1.27, .80, .56], kit: { skirt: 1, pipes: [.42, .52], vents: 2, duck: .04 } },
+  // FOR THE RACE ISLAND. electric, one smooth drop with the cabin far forward
+  lumen: { as: 'super', wheel: { r: .35, rb: .36, x: .89, f: 1.46, b: -1.42, w: .31, spokes: 9 }, doors: [.84, -.52], side: [-.82], cut: .07, lean: .05, crease: .5, bow: [.24, .16], rake: [.2, .22], hump: [.07, .05], draw: [.2, .16], valley: true, flare: .05, arc: .05,
+    body: [[2.2, .17, .50, .53, .84], [1.94, .14, .60, .63, .92], [1.46, .13, .71, .74, .98], [1.12, .13, .74, .78, .95], [0, .13, .80, .85, .92], [-.9, .14, .87, .91, .98], [-1.46, .16, .90, .93, 1.0], [-2.2, .36, .86, .89, .90]],
+    cabin: [1.22, .80, .12, -.52, -1.9, .90, 1.16, .80, .54], kit: { splitter: .05, skirt: 1, diffuser: 5, duck: .05, pipes: [] } },
+  // a track car with number plates: every edge moves air
+  undertow: { as: 'super', wheel: { r: .335, rb: .355, x: .90, f: 1.40, b: -1.36, w: .35, spokes: 10 }, doors: [.74, -.52], side: [-.76], cut: .12, lean: .04, crease: .56, crisp: true, bow: [.18, .06], rake: [.42, .02], hump: [.16, .12], draw: [.12, .04], valley: true, flare: .08,
+    body: [[2.3, .12, .41, .43, .93], [2.02, .11, .53, .54, .98], [1.42, .11, .65, .66, 1.01], [1.02, .11, .66, .69, .94], [0, .11, .71, .76, .90], [-.84, .12, .82, .85, .98], [-1.4, .14, .86, .87, 1.03], [-2.24, .34, .81, .84, 1.0]],
+    cabin: [1.12, .735, .12, -.38, -1.76, .86, 1.09, .73, .42], kit: { splitter: .15, skirt: 1, intake: [-.64, .4, .24], snorkel: 1, louvre: 6, wing: [1.2, -2.1, .92, .3], pipes: [.08], diffuser: 9, hoodvent: 2, canard: 1 } },
+  // small, light, nothing it does not need
+  petrel: { as: 'gt', wheel: { r: .31, x: .80, f: 1.22, b: -1.16, w: .24, spokes: 6 }, doors: [.46, -.62], side: [-.88], cut: .04, lean: .05, crease: .68, bow: [.26, .2], rake: [-.02, .16], hump: [.07, .05], draw: [.16, .13], flare: .05, arc: .04,
+    body: [[1.94, .18, .55, .60, .78], [1.68, .15, .68, .72, .86], [1.22, .15, .77, .82, .91], [.6, .15, .81, .87, .88], [-.5, .15, .84, .91, .88], [-1.16, .17, .89, .94, .93], [-1.62, .23, .87, .93, .89], [-1.92, .36, .83, .90, .81]],
+    cabin: [.62, .87, -.08, -.6, -1.36, .94, 1.24, .76, .5], kit: { splitter: .03, skirt: 1, duck: .05, pipes: [.3], hoodvent: 1 } },
   medic: { as: 'medic', wheel: { r: .40, x: .92, f: 1.92, b: -1.70, w: .27, spokes: 0 }, doors: [1.70, .62], side: [.62], tall: true, solid: true, cut: .02, crease: .62, flare: .03, bow: [.14, .02], rake: [.1, 0],
     body: [[2.78, .32, .98, 1.06, .95], [2.54, .27, 1.09, 1.17, 1.01], [2.1, .27, 1.16, 1.25, 1.03], [1.5, .27, 1.19, 1.27, 1.04], [-2.84, .32, 1.19, 1.27, 1.04]],
     cabin: [2.2, 1.24, 1.24, -2.70, -2.80, 1.27, 2.50, .95, .92], kit: { rescue: 1 } },
@@ -316,6 +328,7 @@ function wheelInto(G, W, cx, cy, cz, side, seg, lite, plain) {
 /* ------------------------------------------------------------ one car */
 const LOOKS = {
   wedge: { head: [.25, .024, 6, .5, .2], tail: [.44, .034, 9, 0, 0], grille: [0, .05, 3, 0] }, hyper: { head: [.20, .036, 3, .8, .35], tail: [.46, .018, 9, 0, 0], grille: [0, .05, 3, 0] },
+  lumen: { head: [.17, .022, 6, .3, .12], tail: [.36, .018, 9, 0, 0], grille: [0, .05, 3, 0] }, undertow: { head: [.13, .06, 5, .6, .4], tail: [.12, .05, 7, .3, .2], grille: [0, .05, 3, 0] }, petrel: { head: [.095, .095, 2.1, 0, .06], tail: [.075, .075, 2, 0, 0], grille: [.24, .05, 2.6, 0] },
   roadster: { head: [.105, .085, 2.3, 0, .12], tail: [.10, .055, 2.4, 0, 0], grille: [.30, .085, 2.4, 6] },
   gt: { head: [.15, .055, 2.4, .5, .3], tail: [.30, .024, 5, .3, .1], grille: [.36, .095, 2.6, 5] }, rally: { head: [.135, .062, 4, .3, .12], tail: [.07, .13, 4, 0, 0], grille: [.36, .06, 5, 1] },
   desert: { head: [.11, .085, 4, 0, 0], tail: [.055, .17, 6, 0, 0], grille: [.38, .13, 6, 1] }, classic: { head: [.074, .074, 2, 0, 0], tail: [.12, .04, 3, 0, 0], grille: [.5, .08, 3, 5] },
@@ -330,7 +343,7 @@ const LOOKS = {
 };
 // player: the car you drive. near: every detail, no cabin. mid: the same shape and parts with fewer steps in the curves. far: a few dozen pixels
 // bumpers: material, colour, how far proud, lower and upper edge above the floor
-const BUMP = { wedge: ['trim', '#17191c', .03, -.01, .11], hyper: ['trim', '#17191c', .03, -.01, .1], gt: ['paint', C.white, .025, .03, .2], roadster: ['rim', C.chrome, .05, .06, .17], rally: ['paint', C.white, .035, .03, .24], desert: ['trim', C.dark, .05, .0, .2], classic: ['rim', C.chrome, .06, .09, .23], truck: ['rim', C.chrome, .06, -.04, .22], bus: ['trim', C.dark, .05, .0, .3], medic: ['trim', C.dark, .05, -.02, .28], sedan: ['paint', C.white, .034, .055, .225], van: ['trim', C.dark, .045, -.02, .25], suv: ['trim', C.dark, .055, .02, .27], muscle: ['rim', C.chrome, .05, .13, .235], taxi: ['rim', C.chrome, .055, .1, .21], police: ['paint', C.white, .034, .055, .25], pickup: ['rim', C.chrome, .07, .03, .25] };
+const BUMP = { lumen: ['trim', '#17191c', .02, -.01, .09], undertow: ['trim', '#17191c', .04, -.01, .12], petrel: ['paint', C.white, .02, .03, .18], wedge: ['trim', '#17191c', .03, -.01, .11], hyper: ['trim', '#17191c', .03, -.01, .1], gt: ['paint', C.white, .025, .03, .2], roadster: ['rim', C.chrome, .05, .06, .17], rally: ['paint', C.white, .035, .03, .24], desert: ['trim', C.dark, .05, .0, .2], classic: ['rim', C.chrome, .06, .09, .23], truck: ['rim', C.chrome, .06, -.04, .22], bus: ['trim', C.dark, .05, .0, .3], medic: ['trim', C.dark, .05, -.02, .28], sedan: ['paint', C.white, .034, .055, .225], van: ['trim', C.dark, .045, -.02, .25], suv: ['trim', C.dark, .055, .02, .27], muscle: ['rim', C.chrome, .05, .13, .235], taxi: ['rim', C.chrome, .055, .1, .21], police: ['paint', C.white, .034, .055, .25], pickup: ['rim', C.chrome, .07, .03, .25] };
 function shape(id, level, who = false) {
   const S = SHAPE[id], F = profile(S), G = bag(id === 'police', level === 'player', bend(S, F)), as = S.as || id, KIT = S.kit || {}, far = level === 'far' || level === 'caster', mid = level === 'mid', player = level === 'player', fine = player && !PHONE, W = S.wheel;
   const [zc, yc, zrf, zrr, zr, yr0, yr, wb, wr] = S.cabin, police = id === 'police', { z0, z1, R, RB } = F;
@@ -702,6 +715,9 @@ function shape(id, level, who = false) {
 // Each cabin is its own: colours, dash shape, dials, what sits in the middle and what is bolted on.
 // dash: soft (rolled moulding), flat (tall slab), retro (padded brow over a painted metal face)
 const CABIN = {
+  lumen: { like: 'sedan', dash: 'soft', top: '#d6d2c8', face: '#e6e2d8', door: '#d6d2c8', seat: '#ece8de', bolster: '#8fb7c4', dials: 'modern', accent: '#8fb7c4', floor: .22 },
+  undertow: { like: 'sedan', dash: 'flat', top: '#0e0f11', face: '#17191c', door: '#17191c', seat: '#1b1d20', bolster: '#e06a1a', dials: 'modern', accent: '#e06a1a', floor: .2 },
+  petrel: { like: 'muscle', dash: 'retro', top: '#1b1c1e', face: 'paint', door: '#2a2c2f', seat: '#3a4a5e', bolster: '#d8d2c4', dials: 'retro', accent: C.chrome, floor: .28 },
   wedge: { like: 'sedan', dash: 'flat', top: '#0f1012', face: '#1a1b1e', door: '#8f1f16', seat: '#8f1f16', bolster: '#141517', dials: 'modern', accent: '#c8ccd0', floor: .22 },
   hyper: { like: 'sedan', dash: 'soft', top: '#0d1114', face: '#141a1f', door: '#1b2730', seat: '#d9d4c8', bolster: '#1f9aa8', dials: 'modern', accent: '#1f9aa8', floor: .2 },
   gt: { like: 'muscle', dash: 'retro', top: '#1d120b', face: '#6b4022', door: '#7a4a28', seat: '#a4683a', bolster: '#6e4224', dials: 'retro', accent: C.chrome, floor: .28 },
@@ -863,6 +879,7 @@ function interior(G, S, F, id) {
 // one wheel and the steering wheel, for the car you drive
 const S_TALL = new Set(['taxi', 'desert', 'classic', 'truck', 'bus', 'medic']);
 const RIMS = {
+  lumen: { n: 9, a: .03, b: .045, dish: .008, color: '#c9ccd0', cap: '#17191c', cal: '#8fb7c4' }, undertow: { n: 10, a: .018, b: .02, dish: .03, color: '#2b2e31', cap: '#e06a1a', cal: '#e06a1a' }, petrel: { n: 6, a: .034, b: .026, dish: .025, color: '#d3d7da', cap: '#1a1c1f', cal: '#6b6f74' },
   wedge: { n: 5, a: .06, b: .05, dish: .03, color: '#c9a44a', cap: '#1a1c1f', cal: '#c22418' }, hyper: { n: 7, a: .024, b: .03, dish: .018, color: '#3a3f45', cap: '#1f9aa8', cal: '#1f9aa8' }, gt: { n: 12, a: .014, b: .011, dish: .03, color: '#c3c8ce', cap: C.chrome, cal: '#7d8186' }, roadster: { n: 12, a: .012, b: .010, dish: .035, color: '#d3d7da', cap: C.chrome, cal: '#8a2a1c' },
   rally: { n: 8, a: .024, b: .028, dish: .02, color: '#ece9e0', cap: '#1a1c1f', cal: '#b3261a' }, desert: { n: 6, a: .05, b: .055, dish: .07, color: '#2b2e31', cap: '#c26a12', cal: '#6b6f74' }, classic: { steel: 0, color: '#d3d7da', cap: C.chrome, cal: '#6b6f74' },
   truck: { n: 8, a: .05, b: .05, dish: .09, color: '#b4bac0', cap: C.chrome, cal: '#6b6f74' }, bus: { steel: 10, color: '#b4bac0', cap: C.chrome, cal: '#6b6f74' }, medic: { steel: 8, color: '#c9ccd0', cap: C.chrome, cal: '#6b6f74' },   // spokes, half width at the root and tip, dish, colour, cap; `steel` is a pressed wheel with holes
@@ -908,6 +925,7 @@ function brakeParts(id, side) {
 
 // drawn a little down the column from the group's origin, so the whole boss sits in view and clear of the dash
 const HELM = {   // radius, grip thickness, grip colour, spoke angles, spoke style, boss
+  lumen: [.165, .02, '#e6e2d8', [0, Math.PI], 'pad', '#d6d2c8'], undertow: [.15, .023, '#141517', [-.2, Math.PI + .2], 'pad', '#e06a1a'], petrel: [.175, .015, '#17181a', [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], 'metal', '#111112'],
   wedge: [.16, .021, '#141517', [-.1, Math.PI + .1, -Math.PI / 2], 'pad', '#8f1f16'], hyper: [.155, .022, '#1a1f24', [-.25, Math.PI + .25], 'pad', '#1f9aa8'], gt: [.182, .013, '#7a4020', [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], 'metal', '#111112'], rally: [.165, .02, '#1b1d20', [-.1, Math.PI + .1, -Math.PI / 2], 'pad', '#c22418'],
   roadster: [.182, .012, '#6b3a1c', [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], 'metal', '#2a1a12'],
   desert: [.18, .021, '#1b1b18', [.1, Math.PI - .1, -Math.PI / 2], 'pad', '#c26a12'], classic: [.205, .011, '#f0e8d2', [0, Math.PI, -Math.PI / 2], 'metal', '#1f7a80'], truck: [.22, .013, '#17181a', [-.5, Math.PI + .5], 'pad', '#25292d'], bus: [.235, .014, '#17181a', [-.4, Math.PI + .4], 'pad', '#25292d'], medic: [.19, .016, '#17181a', [-.3, Math.PI + .3], 'pad', '#25292d'],
@@ -943,7 +961,7 @@ const make = (id) => (level = 'near') => {
 const car = (id, name, cls, value, seats, size, tune) => ({ name, cls, value, seats, size: { x: size[0], y: size[1], z: size[2] }, tune, open: !!SHAPE[id]?.open, toe: SHAPE[id] ? toeOf(id) : undefined, wheels: SHAPE[id]?.wheel, eye: SHAPE[id] ? eyeFor(id) : null, build: SHAPE[id] ? make(id) : () => null });
 const two = (id, name, cls, value, seats) => ({ name, cls, value, seats, bike: true, size: { x: BIKE[id].wid, y: BIKE[id].tall, z: BIKE[id].len }, wheels: { f: BIKE[id].front, b: BIKE[id].rear, r: BIKE[id].r, x: .2, w: .12 }, eye: BIKE[id].eye, build: (l) => buildBike(id)(l) });
 // tune: mass kg, power and grip and steer as a share of the coupe's, top speed m/s; cg height, rear tyre share, spring stiffness
-export const FLEET = {
+export const FLEET = {      // the ones marked late below are only built when the first of them stands somewhere
   coupe: car('coupe', 'Solano GT', 'sports', 42000, 2, [2.0, 1.24, 4.6], { mass: 1420, power: 1, grip: 1, top: 69.6, steer: 1, cg: .44, rear: 1, spring: 1 }),
   sedan: car('sedan', 'Marlin', 'sports saloon', 26000, 4, [1.92, 1.37, 4.68], { mass: 1500, power: .6, grip: .93, top: 54, steer: 1, cg: .5, rear: 1, spring: .9 }),
   van: car('van', 'Hauler', 'van', 14000, 2, [2.02, 2.1, 5.08], { mass: 2350, power: .62, grip: .8, top: 40, steer: .84, cg: .74, rear: 1.02, spring: .85 }),
@@ -956,10 +974,12 @@ export const FLEET = {
   roadster: car('roadster', 'Marisol', 'convertible', 54000, 2, [2.0, 1.29, 4.44], { mass: 1290 }),
   gt: car('gt', 'Corsair', 'grand tourer', 86000, 2, [2.0, 1.26, 4.8], { mass: 1560 }), rally: car('rally', 'Gravel Fox', 'rally hatch', 47000, 2, [2.02, 1.5, 4.0], { mass: 1260 }),
   desert: car('desert', 'Dune Baron', 'desert truck', 64000, 2, [2.24, 2.06, 5.0], { mass: 2300 }), classic: car('classic', 'Calypso', 'custom classic', 58000, 3, [2.02, 1.3, 5.3], { mass: 1780 }),
+  lumen: car('lumen', 'Lumen E', 'electric supercar', 164000, 2, [2.06, 1.18, 4.42], { mass: 1890 }), undertow: car('undertow', 'Undertow', 'track supercar', 228000, 2, [2.1, 1.25, 4.56], { mass: 1120 }), petrel: car('petrel', 'Petrel', 'light sports car', 31000, 2, [1.9, 1.26, 3.88], { mass: 1180 }),
   truck: car('truck', 'Packhorse', 'lorry', 38000, 2, [2.3, 2.9, 6.5], { mass: 5200 }), bus: car('bus', 'Shoreliner', 'bus', 72000, 12, [2.5, 3.06, 8.9], { mass: 8800 }), medic: car('medic', 'Medic 7', 'ambulance', 52000, 2, [2.12, 2.66, 5.7], { mass: 3300 }),
-  ...Object.fromEntries(Object.keys(ODD).map((id) => { const O = ODD[id]; return [id, { name: O.name, cls: O.cls, value: O.value, seats: O.seats, size: { x: O.size[0], y: O.size[1], z: O.size[2] }, tune: { mass: O.mass }, wheels: O.wheels, eye: O.eye, odd: O, build: (l) => buildOdd(id)(l) }]; })),
+  ...Object.fromEntries(Object.keys(ODD).map((id) => { const O = ODD[id]; return [id, { name: O.name, cls: O.cls, value: O.value, seats: O.seats, size: { x: O.size[0], y: O.size[1], z: O.size[2] }, tune: { mass: O.mass }, wheels: O.wheels, eye: O.eye, odd: O, open: !!O.open, build: (l) => buildOdd(id)(l) }]; })),
   moto: two('moto', 'Sandpiper 650', 'motorbike', 9500, 1), scooter: two('scooter', 'Clementine scooter', 'scooter', 2400, 1), bicycle: two('bicycle', 'Boardwalk bicycle', 'bicycle', 300, 1),
 };
+for (const id of ['lumen', 'undertow', 'petrel', 'squall']) FLEET[id].late = true;
 
 /* ------------------------------------------------------------ materials */
 // pictures for the licensed coupe: its instrument screen and a plate. corners: bottom left, bottom right, top left, top right as the reader sees them

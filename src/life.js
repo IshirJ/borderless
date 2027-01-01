@@ -6,10 +6,10 @@ import { isBike } from './bikes.js';
 import { createMetroLife } from './metrolife.js';
 
 const PAINT = ['#e8c21c', '#1b1f24', '#c4301a', '#1a6f8a', '#e9e7e2', '#24405e', '#e0701a', '#2f6a4a', '#8f9aa3', '#5a1019', '#4fb0a8', '#0f2a6a', '#101214', '#a83a1e', '#c7a13a', '#5b3a86', '#c4c8ca', '#7aa63a'];
-const LIVERY = { taxi: '#f0b51e', police: '#14171b', medic: '#eceae2', tank: '#59603f', formula: '#e0401a', rod: '#7a1a10', bus: '#e6e1d2' };
+const LIVERY = { taxi: '#f0b51e', police: '#14171b', medic: '#eceae2', tank: '#59603f', formula: '#e0401a', kart: '#1f8fa0', squall: '#1d5a3a', lumen: '#dfe6e8', undertow: '#e06a1a', petrel: '#2f6fb0', rod: '#7a1a10', bus: '#e6e1d2' };
 const MIX = ['wedge', 'suv', 'roadster', 'moto', 'muscle', 'taxi', 'gt', 'classic', 'van', 'rally', 'hyper', 'desert', 'moto', 'police', 'coupe', 'scooter', 'sedan', 'bus', 'rod', 'truck', 'pickup'];
 // one of a kind: always to be found at their own place, even after you have used one up
-const RARE = [['tank', -176, 548, Math.PI / 2, 'army'], ['formula', 112, 157.9, Math.PI / 2], ['bubble', -118, 157.9, Math.PI / 2], ['medic', -240.2, 6, 0], ['bus', 150, 157.6, Math.PI / 2]];
+const RARE = [['tank', -176, 548, Math.PI / 2, 'army'], ['formula', 112, 157.9, Math.PI / 2], ['bubble', -118, 157.9, Math.PI / 2], ['kart', 86, 157.6, Math.PI / 2], ['medic', -240.2, 6, 0], ['bus', 150, 157.6, Math.PI / 2]];
 // metres and seconds
 const T = { traffic: 17, trafficPhone: 14, spawned: 8, ave: { x: 14, z: 150 }, halfRoad: 7, halfAvenue: 9, lane: 1.9, laneAvenue: 2.3,
   accel: 2.4, brake: 7.5, comfort: 2.8, turnRight: 4.4, turnLeft: 5.6, far: 200, spawnMin: 60, spawnMax: 175, giveUp: 14 };
@@ -37,7 +37,8 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   const cars = [], n = mobile ? T.trafficPhone : T.traffic, frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 3.4);
   let framed = false;
   const inView = (x, z) => { if (!framed) return false; ball.center.set(x, .8, z); return frustum.intersectsSphere(ball); };
-  function setType(c, type, color) { const F = FLEET[type] || FLEET.coupe; c.type = FLEET[type] ? type : 'coupe'; c.len = F.size.z; c.wid = F.size.x - .04; c.tall = F.size.y; c.color = color; c.bike = isBike(c.type); c.lean = -.2; c.lay = 0; c.squash = c.hurt = c.flat = 0; c.sag = c.parts = null; c.turret = 0; c.aim = null; c.armour = c.type === 'tank' ? ARMOUR : null; }
+  let need = null;
+  function setType(c, type, color) { need?.(type); const F = FLEET[type] || FLEET.coupe; c.type = FLEET[type] ? type : 'coupe'; c.len = F.size.z; c.wid = F.size.x - .04; c.tall = F.size.y; c.color = color; c.bike = isBike(c.type); c.lean = -.2; c.lay = 0; c.squash = c.hurt = c.flat = 0; c.sag = c.parts = null; c.turret = 0; c.aim = null; c.armour = c.type === 'tank' ? ARMOUR : null; }
   function makeCar(type, color) {
     const c = { x: 0, z: 0, h: 0, v: 0, moving: false, hit: 0, want: 11, from: 0, to: 0, next: 0, s: 0, L: 1, Ln: 0, a: new Float64Array(8), b: new Float64Array(8), turning: false, turn: 0, holds: -1, stuck: 0, wait: 0, panic: 0, left: false, spawned: null, path: null, siren: false, seen: false, lod: 1 };
     setType(c, type, color); return c;
@@ -115,11 +116,14 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   /* ---------- meshes: two detail levels per type, one shadow shape, one soft contact shade */
   const CAP = cars.length + T.spawned + (mobile ? METRO.roomPhone : METRO.room), street = streetMaterial(), col = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3();
   const instanced = (geo, mat, name, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.name = name; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (geo.attributes.surf) geo.setAttribute('hurt', new THREE.InstancedBufferAttribute(new Float32Array(count), 1)); im.count = 0; im.visible = false; scene.add(im); return im; };
-  const types = [...Object.keys(FLEET), 'moto+', 'scooter+', 'roadster+', 'tank#'], meshes = {}, used = {};      // moto+ has somebody riding it
-  for (const id of types) {
+  const types = [...Object.keys(FLEET).filter((id) => !FLEET[id].late), 'moto+', 'scooter+', 'roadster+', 'tank#'], meshes = {}, used = {};      // moto+ has somebody riding it
+  const build = (id) => {
     meshes[id] = streetLevels(id === 'tank' ? 'tank-' : id, model).map((geo) => { if (!geo) return null; const im = instanced(geo, street, 'traffic', CAP); im.receiveShadow = true; for (let i = 0; i < CAP; i++) im.setColorAt(i, col.set('#888888')); im.instanceColor.setUsage(THREE.DynamicDrawUsage); return im; });
     used[id] = [0, 0, 0];
-  }
+  };
+  types.forEach(build); need = (id) => { if (meshes[id] || !FLEET[id]?.late) return; types.push(id); build(id); };
+  // a late type gives its memory back when the last one is gone
+  const spare = (id) => { if (!meshes[id] || !FLEET[id].late || cars.some((c) => c.type === id)) return; for (const im of meshes[id]) if (im) { scene.remove(im); im.geometry.dispose(); im.dispose(); } delete meshes[id]; delete used[id]; types.splice(types.indexOf(id), 1); };
   const casterSize = FLEET.sedan.size, caster = instanced(streetGeometry(Object.entries(FLEET.sedan.build('caster').geo)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 'traffic shadow', CAP); caster.castShadow = true;
   const thin = instanced(streetGeometry(Object.entries(FLEET.moto.build('far').geo)), caster.material, 'bike shadow', CAP); thin.castShadow = true;
   const blobMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
@@ -368,6 +372,17 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   // a car that was only scenery (street.js) becomes one you can take, push and wreck, and goes back when nobody touched it
   function adopt(type, color, x, z, h) { if (cars.length > CAP - 12) return null; const c = makeCar(type, color); Object.assign(c, { x, z, h, extra: true }); cars.push(c); return c; }
   function unadopt(c) { const i = cars.indexOf(c); if (i < 0 || c.left || c.moving || c.wreck || c.loose || c.spawned || c.hurt || c.flat || c.pose || c.hp !== undefined) return false; cars.splice(i, 1); return true; }
+  /* one car at a time from the race menu: put there, and taken away again wherever it has got to */
+  let racing = 0;      // the number of the race car you have taken, 0 when you drive something else
+  const race = {
+    /** stand a car there; its number, or 0 when the street is full */
+    put(type, color, x, z, h, n) { if (cars.length > CAP - 6) return 0; const c = makeCar(type, color); Object.assign(c, { x, z, h, race: n }); cars.push(c); return n; },
+    /** take number n away. True when it is gone, 'yours' when it is the one you have taken */
+    off(n) { if (racing === n) return 'yours'; const i = cars.findIndex((c) => c.race === n); if (i < 0) return true; const c = cars[i]; release(c); cars.splice(i, 1); spare(c.type); return true; },
+    /** the car you had before stands where you left it: hand it back and forget the race car */
+    back() { const i = cars.findIndex((c) => c.lent === racing && !c.moving && !c.wreck); racing = 0; if (i < 0) return null; const c = cars[i]; release(c); cars.splice(i, 1); return c; },
+    tidy: (type) => spare(type), get mine() { return racing; },
+  };
   // how far you are from a car as its door sees it: the side of a bus is as near as the side of a small car
   const gap = (c, x, z) => Math.min(Math.hypot(c.x - x, c.z - z), toCar(c, x, z) - c.wid / 2 + 1.1);
   function nearest(x, z, reach = 3.4) { let b = -1, bd = reach; for (let i = 0; i < cars.length; i++) { const c = cars[i], d = gap(c, x, z); if (d < bd && c.v < 2.5 && !c.wreck) { bd = d; b = i; } } return b; }
@@ -395,6 +410,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
       let k = null; for (const w of walkers) if (!w.dead && !w.down && !w.idle && (!k || Math.hypot(w.x - c.x, w.z - c.z) > Math.hypot(k.x - c.x, k.z - c.z))) k = w;
       if (k) { const q = world.resolveCircle(c.x + Math.cos(c.h) * 1.9, c.z - Math.sin(c.h) * 1.9, .35); k.x = q.x; k.z = q.z; k.ground = ground; k.mode = 'walk'; flee(k, 9, c.h + 2.4); }
     }
+    const n = c.race || 0; c.race = racing; c.lent = n && !racing ? n : 0; racing = n;
     release(c); setType(c, old.type || 'coupe', old.color);
     Object.assign(c, { x: old.x, z: old.z, h: old.h, v: 0, moving: false, left: true, spawned: null, path: null, siren: false, stuck: 0, lay: old.lay || 0, hp: undefined, pose: old.pose || null, lift: old.lift || 0, hurt: 0, flat: 0, sag: null, parts: null }); if (old.harm) { harm(c, old.harm.hurt, old.harm.flat, old.harm.parts); c.dirt = old.harm.dirt; } return got;
   }
@@ -602,7 +618,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     api.metro = M;
   }
 
-  const api = { setMetro, solid, cars, walkers, nodes, nearest, gap, crush, adopt, unadopt, harm, unharm, take, wreck, pack, knock, scare, spawnCar, route, onHit: null, onFightBack: null, act: (k) => { goHome(k); return 0; }, kit: { goHome, step, crumb, clearLine, paved, inView, flee }, pavements: { spots, links },
+  const api = { setMetro, solid, cars, walkers, nodes, nearest, gap, crush, adopt, unadopt, race, harm, unharm, take, wreck, pack, knock, scare, spawnCar, route, onHit: null, onFightBack: null, act: (k) => { goHome(k); return 0; }, kit: { goHome, step, crumb, clearLine, paved, inView, flee }, pavements: { spots, links },
     update(dt, px, pz, cam, threat) {
       for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; if (c.extra && !c.spawned && Math.hypot(c.x - px, c.z - pz) > (town ? 230 : 170)) cars.splice(i, 1); }
       if (tick % 120 === 7 && cars.length < CAP - 8) for (const r of rare) if (Math.hypot(r[1] - px, r[2] - pz) > 220 && api.mine !== r[0] && !cars.some((c) => c.type === r[0] && !c.moving && !c.wreck)) stock(r);

@@ -56,6 +56,7 @@ export function createBystanders(g) {
   for (const b of hold.benches) for (const s of [-.42, .42]) { const c = Math.cos(b.h), n = Math.sin(b.h), x = b.x + c * s * b.s, z = b.z - n * s * b.s; seats.push({ x: x - n * .1, z: z - c * .1, h: b.h, y: .445 * b.s, fx: x + n * .56, fz: z + c * .56, b, who: null, eat: false }); }
   for (const o of street.items) if (o.t === 'cafe') { for (const e of [-1, 1]) { const c = Math.cos(o.h), n = Math.sin(o.h), x = o.x + c * .62 * e, z = o.z - n * .62 * e; for (const q of [1, -1]) if (free(x + n * .72 * q, z + c * .72 * q, .25)) { seats.push({ x, z, h: Math.atan2(-c * e, n * e), y: .45, fx: x + n * .72 * q, fz: z + c * .72 * q, b: { box: o.box, o }, who: null, eat: true }); break; } } }
   for (const o of [...(city.shades || []), ...street.items.filter((q) => q.t === 'awning')]) for (const e of [-.24, .24].map((q) => q * (o.w || 3.5))) { const c = Math.cos(o.h), n = Math.sin(o.h); for (const d of [.6, .85, 1.1]) { const x = o.x + c * e + n * d, z = o.z - n * e + c * d; if (free(x, z, .28)) { roofs.push({ x, z, h: o.h, who: null }); break; } } }
+  const unsafe = (o) => !!boom && clock - boom.t < 30 && Math.hypot(o.x - boom.x, o.z - boom.z) < 60;      // nobody sits down or queues next to a fresh blast
   const broken = (s) => s.b.box?.dead || s.b.o?.gone;
 
   /* ---------- lending and handing back */
@@ -79,7 +80,7 @@ export function createBystanders(g) {
       if (a.me) { a.x = P.x; a.y = (P.y || 0) + 1.2; a.z = P.z; } const dx = a.x - k.x, dz = a.z - k.z, d = Math.hypot(dx, dz) || 1; turn(k, Math.atan2(dx, dz), dt); a.pitch += (clamp(Math.atan2(a.y - 1.5, d), -.2, .95) - a.pitch) * (1 - Math.exp(-4 * dt)); k.w.film = a.type === 'film' && a.w.film > .35;
       if (a.t > a.stay || d > 120) end(k); return 0;
     }
-    if (a.type === 'shelter') { const s = a.spot; if (!s) { end(k); return 0; } if (!a.u) { const v = go(k, s.x, s.z, 2.7, dt); if (there) { a.u = 1; say(k, SAY.rain, 9); } return v; } turn(k, s.h + Math.sin(a.beat) * .5, dt, 4); if (weather.state.rain < T.rain.off && (a.stay -= dt) < 0) end(k); return 0; }
+    if (a.type === 'shelter') { const s = a.spot; if (!s) { end(k); return 0; } if (!a.u) { if (weather.state.rain < T.rain.off) { end(k); return 0; } const v = go(k, s.x, s.z, 2.7, dt); if (there) { a.u = 1; say(k, SAY.rain, 9); } return v; } turn(k, s.h + Math.sin(a.beat) * .5, dt, 4); if (weather.state.rain < T.rain.off && (a.stay -= dt) < 0) end(k); return 0; }
     if (a.type === 'sit') {
       const s = a.spot; if (!s) { end(k); return 0; } if (a.stuck < 9) { const v = go(k, s.fx, s.fz, 1.25, dt); if (there && a.type) { a.stuck = 9; a.t = 0; } return v; }      // at the front edge: turn round and sit back
       const up = a.t > a.stay || broken(s) || (weather.state.rain > T.rain.on && !s.eat); a.u = clamp(a.u + (up ? -dt : dt) / .9, 0, 1); turn(k, s.h, dt, 9); const e = smooth(.35, 1, a.u); k.x = s.fx + (s.x - s.fx) * e; k.z = s.fz + (s.z - s.fz) * e; a.w.sit = e; if (up && a.u <= 0) { a.w.sit = 0; end(k); } else if (s.eat && a.t > 3 && a.u >= 1) snack(k, !up); return 0;
@@ -117,23 +118,26 @@ export function createBystanders(g) {
     const S = T.suit, air = suit.flying, on = suit.on && P.y !== undefined;
     for (const k of life.walkers) {
       if (k.dead || k.down > 0 || k.idle || k.mode === 'fight') continue; const a = k.act, y = a?.type; if (y === 'serve') continue;
-      if (boom && clock - boom.t < T.boom.late && a?.seen !== boom.id) { const d = Math.hypot(k.x - boom.x, k.z - boom.z); if (d < T.boom.far && d > T.boom.near && k.mode !== 'flee' && y !== 'sit') { const r = Math.random(), late = clock - boom.t; if (r < T.boom.film) { const q = lend(k, 'film', 7 + Math.random() * 5); q.x = boom.x; q.y = boom.y; q.z = boom.z; q.seen = boom.id; if (late > .8) say(k, SAY.film); } else if (r < T.boom.film + T.boom.look) { const q = lend(k, 'point', 5 + Math.random() * 3); q.x = boom.x; q.y = boom.y; q.z = boom.z; q.seen = boom.id; } else { lend(k, '', 0).seen = boom.id; kit.flee(k, 4, Math.atan2(k.x - boom.x, k.z - boom.z)); } continue; } }
+      if (boom && clock - boom.t < T.boom.late && a?.seen !== boom.id) { const d = Math.hypot(k.x - boom.x, k.z - boom.z); if (d < T.boom.far && d > T.boom.near && (k.mode !== 'flee' || clock - boom.t > .5 + k.no % 4 * .45) && y !== 'sit') { const r = Math.random(), late = clock - boom.t;      // they run first, then stop and look back
+        if (r < T.boom.film) { const q = lend(k, 'film', 7 + Math.random() * 5); q.x = boom.x; q.y = boom.y; q.z = boom.z; q.seen = boom.id; if (late > .8) say(k, SAY.film); } else if (r < T.boom.film + T.boom.look) { const q = lend(k, 'point', 5 + Math.random() * 3); q.x = boom.x; q.y = boom.y; q.z = boom.z; q.seen = boom.id; } else { lend(k, '', 0).seen = boom.id; kit.flee(k, 4, Math.atan2(k.x - boom.x, k.z - boom.z)); } continue; } }
+      if (!calm && a?.me && k.mode === 'act' && (y === 'cheer' || y === 'film')) { end(k); a.suitT = -99; }      // shots: the cheering stops
       if (!on || !idle(k) || (a && clock - a.suitT < S.again)) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d > (air ? S.air : S.foot) || (air && (P.y || 0) - 1 > d * 2.5 + 25)) continue; const r = Math.random(), q = lend(k, '', 0); q.suitT = clock; if (!calm || r > S.cheer + S.film) { if (!calm || d < 25) { kit.flee(k, 4 + Math.random() * 2, Math.atan2(k.x - P.x, k.z - P.z)); say(k, SAY.run, 4); } else kit.goHome(k); } else { const film = r > S.cheer; Object.assign(lend(k, film ? 'film' : 'cheer', 5 + Math.random() * 5), { me: true, suitT: clock }); say(k, film ? SAY.film : SAY.cheer, 4); note('suit'); }
     }
   }
+  const full = () => { let n = 0, all = 0; for (const k of life.walkers) if (!k.dead && !k.idle) { all++; if (k.mode === 'act') n++; } return n >= all * .55; };      // the rest keep walking, near a cart or not
   function sitDown(dry) {
-    if (!dry || lent('sit') >= T.seats.max[m] || Math.random() < .4) return; let b = null, k = null, way = false; const i0 = Math.random() * seats.length | 0;
-    for (let i = 0; i < seats.length && !k; i++) { const s = seats[(i + i0) % seats.length], d = Math.hypot(s.x - P.x, s.z - P.z); if (s.who || d > T.seats.see || d < 2 || broken(s)) continue; b = s; if (hidden(s.x, s.z)) { k = unseen(); way = false; if (k) break; } k = nearest(s.fx, s.fz, T.seats.reach); way = !!k; }
+    if (!dry || full() || lent('sit') >= T.seats.max[m] || Math.random() < .4) return; let b = null, k = null, way = false; const i0 = Math.random() * seats.length | 0;
+    for (let i = 0; i < seats.length && !k; i++) { const s = seats[(i + i0) % seats.length], d = Math.hypot(s.x - P.x, s.z - P.z); if (s.who || d > T.seats.see || d < 2 || broken(s) || unsafe(s)) continue; b = s; if (hidden(s.x, s.z)) { k = unseen(); way = false; if (k) break; } k = nearest(s.fx, s.fz, T.seats.reach); way = !!k; }
     if (!k) return; const a = lend(k, 'sit', T.seats.stay[0] + Math.random() * (T.seats.stay[1] - T.seats.stay[0])); a.spot = b; b.who = k; if (!way) { k.h = b.h; place(k, b.fx, b.fz); a.stuck = 9; a.u = 1; }
   }
   function shelter(rain) {
-    if (rain < T.rain.on) return; for (const k of life.walkers) { if (!idle(k) || k.no % 4 === 1 || (k.x - P.x) ** 2 + (k.z - P.z) ** 2 > 6400) continue; let b = null, bd = T.rain.reach; for (const s of roofs) { if (s.who) continue; const d = Math.hypot(s.x - k.x, s.z - k.z); if (d < bd && kit.clearLine(k.x, k.z, s.x, s.z, .25, true)) { bd = d; b = s; } } if (b) { const a = lend(k, 'shelter', 1 + Math.random() * 6); a.spot = b; b.who = k; } }
+    if (rain < T.rain.on) return; for (const k of life.walkers) { if (!idle(k) || k.no % 4 === 1 || (k.x - P.x) ** 2 + (k.z - P.z) ** 2 > 6400) continue; let b = null, bd = T.rain.reach; for (const s of roofs) { if (s.who) continue; const d = Math.hypot(s.x - k.x, s.z - k.z); if (d < bd && kit.clearLine(k.x, k.z, s.x, s.z, .25, true)) { bd = d; b = s; } } if (b) { const a = lend(k, 'shelter', .5 + Math.random() * 4); a.spot = b; b.who = k; } }
   }
   function queues(dry) {
     for (const c of carts) {
       const d = Math.hypot(c.x - P.x, c.z - P.z); c.o.visible = d < 170; if (d > 80) { if (c.seller || c.line.length) { for (const k of [...c.line]) end(k); if (c.seller) end(c.seller); } continue; }
-      if (!c.seller) { const x = c.x - Math.sin(c.h) * .8, z = c.z - Math.cos(c.h) * .8, k = hidden(x, z) || d > 45 ? unseen() : null; if (k) { const a = lend(k, 'serve', 1e9); a.spot = c; c.seller = k; k.h = c.h; place(k, x, z); } continue; }
-      if (!dry) { for (const k of [...c.line]) end(k); continue; } const i = c.line.length, r = 1 + i * T.queue.gap, x = c.x + Math.sin(c.h) * r, z = c.z + Math.cos(c.h) * r; if (i >= T.queue.max[m] || Math.random() < .5) continue; const out = hidden(x, z) ? unseen() : null, k = out || nearest(x, z, T.queue.reach); if (!k) continue; const a = lend(k, 'queue', 1e9); a.spot = c; c.line.push(k); if (out) { k.h = c.h + Math.PI; place(k, x, z); a.u = 1; }
+      if (!c.seller && unsafe(c)) continue; if (!c.seller) { const x = c.x - Math.sin(c.h) * .8, z = c.z - Math.cos(c.h) * .8, k = hidden(x, z) || d > 45 ? unseen() : null; if (k) { const a = lend(k, 'serve', 1e9); a.spot = c; c.seller = k; k.h = c.h; place(k, x, z); } continue; }
+      if (!dry || unsafe(c)) { for (const k of [...c.line]) end(k); continue; } const i = c.line.length, r = 1 + i * T.queue.gap, x = c.x + Math.sin(c.h) * r, z = c.z + Math.cos(c.h) * r; if (i >= T.queue.max[m] || Math.random() < .5 || full()) continue; const out = hidden(x, z) ? unseen() : null, k = out || nearest(x, z, T.queue.reach); if (!k) continue; const a = lend(k, 'queue', 1e9); a.spot = c; c.line.push(k); if (out) { k.h = c.h + Math.PI; place(k, x, z); a.u = 1; }
     }
   }
   function serve(dt) {

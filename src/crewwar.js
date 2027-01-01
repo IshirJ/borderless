@@ -30,7 +30,7 @@ export function createCrewWar(g, me, list, { hostile, up, mobile = false }) {
   /** a clear line from somebody (standing on the ground, a roof or in the air) to a target */
   function sees(a, f, high = false) {
     if (!high && (a.y || 0) < city.heightAt(a.x, a.z) + 1 && !(f.mark && f.kind === 'air')) return combat.sight(a.x, a.z, f.x, f.z);
-    o3.set(a.x, a.y + 1.5, a.z); d3.set(f.x, f.y + 1.15, f.z).sub(o3); const d = d3.length(); d3.divideScalar(d || 1); const h = combat.cast(o3, d3, d); return !h.kind || h.actor === f || h.kind === 'actor' || h.kind === 'craft' || h.kind === 'walker' || h.t > d - (f.r || .9) - 1.4;
+    o3.set(a.x, a.y + 1.5, a.z); d3.set(f.x, f.y + 1.15, f.z).sub(o3); let d = d3.length(); d3.divideScalar(d || 1); const skip = a.own ? Math.min(2.6, d * .5) : 0; o3.addScaledVector(d3, skip); d -= skip; const h = combat.cast(o3, d3, d); return !h.kind || h.actor === f || h.kind === 'actor' || h.kind === 'craft' || h.kind === 'walker' || h.t > d - (f.r || .9) - 1.4;      // from a seat: start outside their own vehicle
   }
   /** the best target for one of them: danger to you first, then what the others are on, then what is near */
   function pick(m, reach, high = false) {
@@ -44,8 +44,8 @@ export function createCrewWar(g, me, list, { hostile, up, mobile = false }) {
       } else {
         if (f.aim > 0 && !f.tgt) s -= T.worth.shooter; if (dm < 9) s -= T.worth.close; if (f.tgt === a) s -= 6; if (f.weapon === 'rifle') s -= 3; s -= (1 - f.hp / (f.maxHp || 100)) * 8;
       }
-      let n = 0; for (const q of list) if (q !== m && q.foe === f) n++; s += n === 1 ? (f.mark && !heavy(f) ? 2 : -T.focus * .5) : n > 1 ? (f.hp > 150 ? 3 : T.crowd) : 0; if (f === m.foe) s -= 6; if (f === given) s -= 60; if (f === m.avoid && m.avoidT > 0) s += 30; if (hold && !f.mark && dm > 40) s += 15;
-      if (s - 16 > bs) continue; const c = sees(a, f, high); if (!c) s += f.mark ? 60 : m.blind > .7 ? 50 : 16; if (s < bs) { bs = s; best = f; pick.clear = c; }
+      let n = 0; for (const q of list) if (q !== m && q.foe === f) n++; s += n === 1 ? (f.mark && !heavy(f) ? 2 : -T.focus * .5) : n > 1 ? (f.hp > 150 ? 3 : T.crowd) : 0; if (f === m.foe) s -= 6; if (f === given) s -= 60; if (f === m.avoid && m.avoidT > 0) s += 90; if (hold && !f.mark && dm > 40) s += 15;
+      if (s - 16 > bs) continue; const c = sees(a, f, high); if (!c) s += f.mark ? 60 : m.blind > .7 && f !== given ? 50 : 16; if (s < bs) { bs = s; best = f; pick.clear = c; }
     }
     return best;
   }
@@ -78,7 +78,7 @@ export function createCrewWar(g, me, list, { hostile, up, mobile = false }) {
   const left = []; let given2 = null;
   function tidy() { for (let i = left.length - 1; i >= 0; i--) { const k = left[i]; if (k.alive === false || k.wrecked) left.splice(i, 1); else if (Math.hypot(k.x - me.x, k.z - me.z) > 120) { k.remove(); left.splice(i, 1); } } }
   function drive(dt) {
-    const k = ride.k; if (!k || k.alive === false || k.wrecked) { ride.k = null; ride.kind = ''; ride.phase = 'off'; return; } ride.x = k.x; ride.z = k.z; ride.h = k.h; ride.y = city.heightAt(k.x, k.z); ride.v = k.v; const d = Math.hypot(k.x - me.x, k.z - me.z); ride.lost = d > T.car.lost ? ride.lost + dt : 0;
+    const k = ride.k; if (!k || k.alive === false || k.wrecked) { ride.k = null; ride.kind = ''; ride.phase = 'off'; return; } ride.x = k.x; ride.z = k.z; ride.h = k.h; ride.y = city.heightAt(k.x, k.z); ride.v = k.v; const d = Math.hypot(k.x - me.x, k.z - me.z); ride.slow = ride.v < 1 && !ride.there && !ride.gift ? (ride.slow || 0) + dt : 0; ride.lost = d > T.car.lost || ride.slow > 5 && d > 30 && me.mode !== 'foot' && Math.cos(wrap(Math.atan2(k.x - me.x, k.z - me.z) - g.view())) < .3 ? ride.lost + dt : 0;
     if (ride.lost > 1.5) { const p = nodeNear(T.car.from + 12, T.car.to, true); if (p) { k.remove(); ride.k = null; ride.kind = ''; start('car', ride.gift); } return; }
     if ((ride.t -= dt) > 0) return; ride.t = .4; const near = ride.gift ? 10 : T.car.gap; if (d < near && me.speed < 3 || ride.gift && k.arrived && d < 45 && ride.asked) { k.drive(k.x, k.z, 0); ride.there = true; return; } ride.there = false; ride.asked = true; const lead = Math.min(2, me.speed * .05); k.drive(me.x + me.vx * lead, me.z + me.vz * lead, clamp(me.speed + (d - T.car.gap) * .8, 6, T.car.top));
   }

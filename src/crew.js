@@ -26,7 +26,7 @@ export const CREW = [
     look: { key: 'teo', body: 'ped10', top: '#d9d2c0', jacket: '#28545a', closed: true, cap: '#c9a54a', size: [1, 0.98] },
     lines: { call: ['Yes! Where? Never mind, I see you.', 'Coming, coming, coming.'], here: ['Hi. Hello. Ready.', 'I ran the whole way.'], hold: ['Standing still. My worst skill.'], follow: ['Lead on.'], attack: ['Oh, good!', 'Going, going!'], special: ['Special delivery!', 'Catch!'], roof: ['Up, up, up.'], save: ['No, no, no. Coming!'], saved: ['Do not do that again. Please.'], fight: ['Reloading! No, wait, I am not.', 'Behind the wall!', 'Too close, too close!'], down: ['Not the jacket. Anyone?'], up: ['I owe you one. Two, maybe.'], car: ['I pick the station.'], full: ['I will bring mine, then.'], home: ['Can I keep my bike in here?', 'I am winning against the TV.'], bye: ['Later!'], back: ['They let me out early. I talked a lot.'], none: ['Attack who? The pigeons?'] } },
 ];
-const SEATS = { moto: 0, bicycle: 0, coupe: 1, muscle: 1, van: 1, pickup: 1, wedge: 1, hyper: 1, gt: 1, roadster: 1, classic: 1, rod: 1, bubble: 1, desert: 1, medic: 1, truck: 1, formula: 0, scooter: 0, tank: 0 };      // passengers; everything else takes three
+const SEATS = { moto: 0, bicycle: 0, coupe: 1, muscle: 1, van: 1, pickup: 1, wedge: 1, hyper: 1, gt: 1, roadster: 1, classic: 1, rod: 1, bubble: 1, desert: 1, medic: 1, truck: 1, formula: 0, squall: 0, kart: 0, lumen: 1, undertow: 1, petrel: 1, scooter: 0, tank: 0 };      // passengers; everything else takes three
 const SLOTS = [[-1.35, -1.2], [1.4, -1.5], [-1.9, -2.7]];
 const THICK = { coat: 0.055, plate: 0.13, field: 0.13, street: 0.03 }, JET = [0.13, -0.42, -0.16, 0.3, 0, -1, 0.1, -1, 0.1, 0, 0.2, 1], ROPE = [0.02, 0.5, 0.18, -0.6, -0.4, 0.3, 0, 1, 0.15, 1, 0, 0];
 const UP = new THREE.Vector3(0, 1, 0), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -312,7 +312,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
   }
   function riding(m, dt) {
     const Q = W.ride; if (!Q.kind || Q.phase === 'away') { out(m, true); return; } const d = Math.hypot(Q.x - me.x, Q.z - me.z), foot0 = me.mode === 'foot' && !me.flying;
-    if (Q.gift) { if (Q.there || d < 9 && Q.v < 2) { Q.done = true; out(m); return; } } else if (foot0 && (Q.kind === 'car' ? d < T.board && Q.v < 3 : Q.kind === 'heli' ? d < 48 && Q.v < 30 : !me.wet)) { out(m); return; }
+    if (Q.gift) { if (Q.there || d < 9 && Q.v < 2) { Q.done = true; out(m); return; } } else if (foot0 && (Q.kind === 'car' ? (d < T.board || Q.slow > 3) && Q.v < 3 : Q.kind === 'heli' ? d < 48 && Q.v < 30 : !me.wet)) { out(m); return; }
     else if (me.mode === 'car' && Q.kind === 'heli' && me.speed < 3 && d < 48) { out(m); return; }
     const f = gunner(m, dt, Q.h, Q.kind === 'heli'); W.sit(m, m.seat, m.turn || 0, dt); if (f) combat.duel(m.a, f, dt, m.clear);
   }
@@ -343,7 +343,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
       m.coverT -= dt; if (m.coverT <= 0) { m.coverT = 2.2 + random() * 1.6; findCover(m, f); }
       const d = Math.hypot(f.x - a.x, f.z - a.z), dc = Math.hypot(m.cx - a.x, m.cz - a.z);
       if (order === 'attack' && (d > 22 || !m.clear)) go(m, f.x, f.z, 5, dt); else if (dc > 0.4) go(m, m.cx, m.cz, 4.4, dt); else if (!m.clear && order !== 'hold') go(m, f.x, f.z, 3, dt);
-      const line = friendInLine(m, f); m.blockT = line ? (m.blockT || 0) + dt : Math.max(0, (m.blockT || 0) - dt * 0.4); if (line === 1 && m.blockT > 1.2) { m.foeT = 0; m.avoid = f; m.avoidT = 2; } m.blind = m.clear ? 0 : (m.blind || 0) + dt; if ((line || m.blind > 1.1) && a.speed < 0.1) { const s = (m.i % 2 ? 1 : -1) * ((m.blockT + m.blind) % 2.6 > 1.3 ? -1 : 1), t = Math.atan2(f.x - a.x, f.z - a.z) + s * 1.57; go(m, a.x + Math.sin(t) * 2, a.z + Math.cos(t) * 2, 2.6, dt); m.coverT = Math.min(m.coverT, 0.6); }      // somebody in the way: hold fire and step aside
+      const line = friendInLine(m, f); m.blockT = line ? (m.blockT || 0) + dt : Math.max(0, (m.blockT || 0) - dt * 0.4); if ((line === 1 || W.heavy(f)) && m.blockT > 1.2) { m.foeT = 0; m.avoid = f; m.avoidT = 2; } m.blind = m.clear ? 0 : (m.blind || 0) + dt; if ((line || m.blind > 1.1) && a.speed < 0.1) { const s = (m.i % 2 ? 1 : -1) * ((m.blockT + m.blind) % 2.6 > 1.3 ? -1 : 1), t = Math.atan2(f.x - a.x, f.z - a.z) + s * 1.57; go(m, a.x + Math.sin(t) * 2, a.z + Math.cos(t) * 2, 2.6, dt); m.coverT = Math.min(m.coverT, 0.6); }      // somebody in the way: hold fire and step aside
       shoot(m, f, dt, m.clear && !line, m.cover && dc < 0.6); if (a.speed < 0.1 && m.clear) a.h = Math.atan2(f.x - a.x, f.z - a.z);
       const duck = m.cover && dc < 0.6 && a.speed < 0.1 && a.cool > 0.45 ? 1 : 0; m.low += (duck - m.low) * (1 - Math.exp(-dt * 9)); a.w.crouch?.(m.low);      // behind something: up to shoot, down again
     } else {
@@ -413,7 +413,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
       }
       if (!m.on) continue; n++;
       if (m.state === 'own') { if (m.a?.active) riding(m, dt); else m.state = 'coming'; continue; }
-      if (Q.phase === 'on' && Q.kind && !Q.gift && m.state !== 'ride' && (call0 === Q.kind || craft) && !(m.a?.w.down)) { const a = m.a, away = !a?.active || Math.hypot(a.x - me.x, a.z - me.z) > 20 || Math.hypot(Q.x - a.x, Q.z - a.z) < (Q.kind === 'car' ? 4 : 14) || craft; if (away && own(m)) { riding(m, dt); continue; } if (Q.kind === 'car' && a && up(m) && m.state === 'with' && !m.hop && !m.roof && !a.w.down && Math.hypot(Q.x - a.x, Q.z - a.z) < 60) { a.w.aim?.(false, 0); go(m, Q.x, Q.z, 6.5, dt); smoothTurn(m, dt); continue; } }
+      if (Q.phase === 'on' && Q.kind && !Q.gift && m.state !== 'ride' && (call0 === Q.kind || craft) && !(m.a?.w.down)) { const a = m.a, away = !a?.active || Math.hypot(a.x - me.x, a.z - me.z) > 20 || Math.hypot(Q.x - a.x, Q.z - a.z) < (Q.kind === 'car' && !(m.walkT > 5) ? 4 : 14) || craft; if (away && own(m)) { m.walkT = 0; riding(m, dt); continue; } if (Q.kind === 'car' && a && up(m) && m.state === 'with' && !m.hop && !m.roof && !a.w.down && Math.hypot(Q.x - a.x, Q.z - a.z) < 60) { m.walkT = (m.walkT || 0) + dt; a.w.aim?.(false, 0); go(m, Q.x, Q.z, 6.5, dt); smoothTurn(m, dt); continue; } }      // something in the way for five seconds: they get in from where they are
       if (craft || high && !up(m)) { if (m.a && m.state !== 'down') { drop(m); } m.state = 'coming'; m.wait = 1.2 + n * 0.6; continue; }
       if (m.state === 'ride') { if (!inCar) { alight(m, n); continue; } const a = m.a; if (!a?.active) { m.state = 'coming'; m.wait = 2; continue; }
         const f = gunner(m, dt, car.state.h, false);

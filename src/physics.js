@@ -14,43 +14,52 @@ const wrap = (a) => a - TAU * Math.round(a / TAU);
 const PK = 1.45, PB = 1.9, tyre = (s) => Math.sin(PK * Math.atan(PB * s)); // simplified Pacejka, s = slip / peak slip; sliding keeps 76 %
 const KAPPA = 0.1, ALPHA = 0.13, RELAX = 0.35;      // peak slip ratio, peak slip angle (rad), relaxation length (m)
 // torque against rpm / redline, 0..1 in sevenths
-const CURVE = { sport: [.55, .7, .85, .96, 1, .97, .88, .74], v8: [.78, .92, 1, 1, .96, .88, .76, .6], diesel: [.6, .95, 1, 1, .92, .8, .66, .5], road: [.6, .78, .92, 1, 1, .95, .85, .7] };
-const CLOSE = [.23, .37, .53, .7, .87, 1.08], WIDE = [.25, .43, .63, .84, 1.1], TAXI = [.29, .53, .8, 1.12];   // speed at the red line in each gear, as a share of top
+const CURVE = { sport: [.55, .7, .85, .96, 1, .97, .88, .74], v8: [.78, .92, 1, 1, .96, .88, .76, .6], diesel: [.6, .95, 1, 1, .92, .8, .66, .5], road: [.6, .78, .92, 1, 1, .95, .85, .7],
+  turbo: [.34, .5, .92, 1, 1, .96, .84, .68], race: [.35, .5, .68, .84, .95, 1, .99, .9], electric: [1, 1, 1, .84, .69, .58, .49, .42], kart: [.7, .9, 1, 1, .95, .85, .7, .5] };
+const CLOSE = [.23, .37, .53, .7, .87, 1.08], WIDE = [.25, .43, .63, .84, 1.1], TAXI = [.29, .53, .8, 1.12], ONE = [1.06], DIRECT = [1.12], CLOSER = [.3, .43, .56, .7, .84, .97, 1.1];   // speed at the red line in each gear, as a share of top
 // mass kg · torque Nm · top m/s · grip (lateral g on dry asphalt, about) · rear: rear tyre share · brake: pedal limit in g · front: share of drive to the front
 // cg m · spring: 1 = 32 kN/m at 1420 kg · lean: extra body movement seen · hold: stability help · traction: 1 = no wheelspin · cda: drag · shift s
+// aero: downforce, N per (m/s)² · tail: share of the downforce on the rear axle · quick: how fast the wheel is turned (1 = as a road car)
 export const HANDLING = {
-  coupe:  { mass: 1420, torque: 590, curve: 'sport',  redline: 7500, gears: CLOSE, shift: .12, top: 69.4, front: 0,   grip: .99,  rear: 1.06, brake: 1.4,  cg: .46, spring: 1.1,  lean: .8,  hold: 2.8, traction: .9,  steer: 1.05, cda: .66 },
+  coupe:  { mass: 1420, torque: 590, curve: 'sport',  redline: 7500, gears: CLOSE, shift: .12, top: 69.4, front: 0,   grip: .99,  rear: 1.06, brake: 1.4,  cg: .46, spring: 1.1,  lean: .8,  hold: 2.8, traction: .9,  steer: 1.05, cda: .66, aero: .6 },
   sedan:  { mass: 1500, torque: 300, curve: 'road',   redline: 6500, gears: CLOSE, shift: .2,  top: 55,   front: 1,   grip: .92,  rear: 1.07, brake: 1.18, cg: .54, spring: .9,   lean: 1.2, hold: 3.2, traction: .95, steer: 1,    cda: .7 },
-  van:    { mass: 2350, torque: 470, curve: 'diesel', redline: 4600, gears: WIDE,  shift: .32, top: 43,   front: 0,   grip: .82,  rear: 1.1,  brake: 1.05, cg: .82, spring: .85,  lean: 1.4, hold: 4,   traction: 1,   steer: .92,  cda: 1.25 },
-  suv:    { mass: 2150, torque: 445, curve: 'road',   redline: 6200, gears: CLOSE, shift: .22, top: 54,   front: .45, grip: .87,  rear: 1.07, brake: 1.13, cg: .7,  spring: .8,   lean: 1.5, hold: 3.6, traction: 1,   steer: .95,  cda: 1 },
+  van:    { mass: 2350, torque: 470, curve: 'diesel', redline: 4600, gears: WIDE,  shift: .32, top: 43,   front: 0,   grip: .82,  rear: 1.1,  brake: 1.05, cg: .82, spring: .85,  lean: 1.1, hold: 4,   traction: 1,   steer: .92,  cda: 1.25, aero: 0, quick: .75},
+  suv:    { mass: 2150, torque: 445, curve: 'road',   redline: 6200, gears: CLOSE, shift: .22, top: 54,   front: .45, grip: .87,  rear: 1.07, brake: 1.13, cg: .7,  spring: .8,   lean: 1.5, hold: 3.6, traction: 1,   steer: .95,  cda: 1, aero: .1, quick: 0.9 },
   muscle: { mass: 1720, torque: 660, curve: 'v8',     redline: 6400, gears: WIDE,  shift: .2,  top: 67,   front: 0,   grip: .96,  rear: 1.04,    brake: 1.26, cg: .5,  spring: .85,  lean: 1.3, hold: 2.6, traction: .62, steer: .98,  cda: .8 },
-  taxi:   { mass: 1650, torque: 275, curve: 'road',   redline: 5800, gears: TAXI,  shift: .3,  top: 48,   front: 0,   grip: .88,  rear: 1.06, brake: 1.14, cg: .62, spring: .7,   lean: 1.7, hold: 3.2, traction: .9,  steer: 1.1,  cda: .85 },
+  taxi:   { mass: 1650, torque: 275, curve: 'road',   redline: 5800, gears: TAXI,  shift: .3,  top: 48,   front: 0,   grip: .88,  rear: 1.06, brake: 1.14, cg: .62, spring: .7,   lean: 1.7, hold: 3.2, traction: .9,  steer: 1.1,  cda: .85, quick: 0.9 },
   police: { mass: 1850, torque: 470, curve: 'v8',     redline: 6400, gears: CLOSE, shift: .16, top: 64,   front: .35, grip: .98,  rear: 1.06, brake: 1.35, cg: .5,  spring: 1.2,  lean: .9,  hold: 2.8, traction: .95, steer: 1.05, cda: .75 },
   pickup: { mass: 2050, torque: 440, curve: 'v8',     redline: 5400, gears: WIDE,  shift: .28, top: 50,   front: 0,   grip: .84,  rear: 1.07, brake: 1.09, cg: .72, spring: 1,    lean: 1.2, hold: 3.6,  traction: .75, steer: .94,  cda: 1.1 },
-  wedge:  { mass: 1390, torque: 690, curve: 'sport',  redline: 8600, gears: CLOSE, shift: .08, top: 88,   front: 0,   grip: 1.12, rear: 1.07, brake: 1.5,  cg: .4,  spring: 1.6,  lean: .75, hold: 2.8, traction: .92, steer: 1.05, cda: .62 },
-  hyper:  { mass: 1480, torque: 980, curve: 'sport',  redline: 8200, gears: CLOSE, shift: .06, top: 105,  front: .35, grip: 1.2,  rear: 1.08, brake: 1.6,  cg: .4,  spring: 1.7,  lean: .75, hold: 3,   traction: .97, steer: 1.02, cda: .6 },
-  gt:     { mass: 1640, torque: 700, curve: 'v8',     redline: 7000, gears: CLOSE, shift: .13, top: 82,   front: 0,   grip: 1.03, rear: 1.07, brake: 1.42, cg: .46, spring: 1.1,  lean: .9,  hold: 3,   traction: .88, steer: 1,    cda: .64 },
+  wedge:  { mass: 1390, torque: 690, curve: 'sport',  redline: 8600, gears: CLOSE, shift: .08, top: 88,   front: 0,   grip: 1.12, rear: 1.07, brake: 1.5,  cg: .4,  spring: 1.6,  lean: .75, hold: 2.8, traction: .92, steer: 1.05, cda: .62, aero: 1.2, quick: 1.2 },
+  hyper:  { mass: 1480, torque: 980, curve: 'turbo',  redline: 8200, gears: CLOSE, shift: .06, top: 105,  front: .35, grip: 1.2,  rear: 1.08, brake: 1.6,  cg: .4,  spring: 1.7,  lean: .75, hold: 3,   traction: .97, steer: 1.02, cda: .6, aero: 1.5, quick: 1.25 },
+  gt:     { mass: 1640, torque: 700, curve: 'v8',     redline: 7000, gears: CLOSE, shift: .13, top: 82,   front: 0,   grip: 1.03, rear: 1.07, brake: 1.42, cg: .46, spring: 1.1,  lean: .9,  hold: 3,   traction: .88, steer: 1,    cda: .64, aero: .35 },
   roadster: { mass: 1310, torque: 430, curve: 'sport', redline: 7600, gears: CLOSE, shift: .12, top: 68,  front: 0,   grip: 1.02, rear: 1.07, brake: 1.36, cg: .44, spring: 1,    lean: 1,   hold: 2.8, traction: .9,  steer: 1.06, cda: .72 },
-  rally:  { mass: 1260, torque: 460, curve: 'road',   redline: 7600, gears: CLOSE, shift: .09, top: 62,   front: .5,  grip: 1,    rear: 1.03, brake: 1.35, cg: .52, spring: .95,  lean: 1.1, hold: 2.3, traction: .9,  steer: 1.12, cda: .8 },
-  desert: { mass: 2150, torque: 700, curve: 'v8',     redline: 6600, gears: WIDE,  shift: .2,  top: 56,   front: .5,  grip: .85,  rear: 1.07, brake: 1.12, cg: .78, spring: .7,   lean: 1.5, hold: 3.4, traction: .9,  steer: 1,    cda: 1.1 },
-  classic: { mass: 1700, torque: 480, curve: 'v8',    redline: 5200, gears: WIDE,  shift: .3,  top: 54,   front: 0,   grip: .84,  rear: 1.07, brake: 1.08, cg: .56, spring: .62,  lean: 1.7, hold: 3,   traction: .75, steer: .95,  cda: .85 },
+  rally:  { mass: 1260, torque: 460, curve: 'turbo',   redline: 7600, gears: CLOSE, shift: .09, top: 62,   front: .5,  grip: 1,    rear: 1.03, brake: 1.35, cg: .52, spring: .95,  lean: 1.1, hold: 2.3, traction: .9,  steer: 1.12, cda: .8, aero: .5, quick: 1.2 },
+  desert: { mass: 2150, torque: 700, curve: 'v8',     redline: 6600, gears: WIDE,  shift: .2,  top: 56,   front: .5,  grip: .85,  rear: 1.07, brake: 1.12, cg: .78, spring: .7,   lean: 1.5, hold: 3.4, traction: .9,  steer: 1.16,    cda: 1.1, aero: 0, quick: 1.05},
+  classic: { mass: 1700, torque: 480, curve: 'v8',    redline: 5200, gears: WIDE,  shift: .3,  top: 54,   front: 0,   grip: .84,  rear: 1.07, brake: 1.08, cg: .56, spring: .62,  lean: 1.7, hold: 3,   traction: .75, steer: .95,  cda: .85, quick: 0.8 },
   rod:    { mass: 1080, torque: 560, curve: 'v8',     redline: 6800, gears: WIDE,  shift: .16, top: 70,   front: 0,   grip: .93,  rear: 1.12, brake: 1.15, cg: .48, spring: 1.3,  lean: .9,  hold: 3, traction: .7,  steer: 1,    cda: .8 },
-  medic:  { mass: 2700, torque: 620, curve: 'diesel', redline: 4800, gears: WIDE,  shift: .26, top: 46,   front: 0,   grip: .84,  rear: 1.1,  brake: 1.08, cg: .82, spring: .85,  lean: 1.3, hold: 4,   traction: 1,   steer: .95,  cda: 1.2 },
+  medic:  { mass: 2700, torque: 620, curve: 'diesel', redline: 4800, gears: WIDE,  shift: .26, top: 46,   front: 0,   grip: .84,  rear: 1.1,  brake: 1.08, cg: .82, spring: .85,  lean: 1.3, hold: 4,   traction: 1,   steer: .95,  cda: 1.2, quick: 0.85 },
+  // for the race island, and one for the car park
+  lumen:    { mass: 1890, torque: 1640, curve: 'electric', redline: 14000, gears: ONE, shift: 0, top: 80, front: .42, grip: 1.12, rear: 1.06, brake: 1.5, cg: .34, spring: 1.6, lean: .7, hold: 3.2, traction: 1, steer: 1, cda: .58, aero: .5, quick: 1.15 },
+  undertow: { mass: 1120, torque: 520, curve: 'race', redline: 9000, gears: CLOSER, shift: .05, top: 84, front: 0, grip: 1.2, rear: 1.09, brake: 1.7, cg: .36, spring: 2.2, lean: .5, hold: 3, traction: .92, steer: 1.08, cda: .9, aero: 2.2, tail: .56, quick: 1.4 },
+  petrel:   { mass: 1180, torque: 265, curve: 'race', redline: 8200, gears: CLOSE, shift: .14, top: 65, front: 0, grip: 1, rear: 1.04, brake: 1.36, cg: .45, spring: 1.1, lean: 1, hold: 2.2, traction: .88, steer: 1.14, cda: .66, quick: 1.25 },
 };
 // two wheels ride on the same chassis, narrow and low so it never rolls: the lean you see is worked out in bikes.js. legs: no engine to push past its top speed
 const BIKES = {
-  moto:    { mass: 275, torque: 96, curve: 'sport', redline: 10500, gears: CLOSE, shift: .09, top: 62, front: 0, grip: 1.12, rear: 1.1, brake: 1.12, cg: .07, flywheel: .004, spring: 1.2, lean: .3, hold: 5, traction: 1, steer: 1.05, cda: .5 },
+  moto:    { mass: 275, torque: 96, curve: 'sport', redline: 10500, gears: CLOSE, shift: .09, top: 62, front: 0, grip: 1.12, rear: 1.1, brake: 1.12, cg: .07, flywheel: .004, spring: 1.2, lean: .3, hold: 5, traction: 1, steer: 1.05, cda: .5, quick: 1.3 },
   scooter: { mass: 190, torque: 24, curve: 'road', redline: 8200, gears: WIDE, shift: .12, top: 27, front: 0, grip: .98, rear: 1.1, brake: .95, cg: .06, flywheel: .002, spring: 1, lean: .3, hold: 5.5, traction: 1, steer: 1.1, cda: .5 },
   bicycle: { mass: 96, torque: 1.15, curve: 'road', redline: 6000, gears: CLOSE, shift: .15, top: 9.5, front: 0, grip: .85, rear: 1.1, brake: .75, cg: .05, flywheel: .0002, spring: 1.6, lean: .2, hold: 6, traction: 1, steer: 1, cda: .5, legs: true },
 };
 // the ones no ordinary car test fits. tracks: turns on the spot and rolls over cars
 export const SPECIAL = {
-  formula: { mass: 760,  torque: 520, curve: 'sport',  redline: 12500, gears: CLOSE, shift: .04, top: 96,  front: 0,  grip: 1.55, rear: 1.1,  brake: 2,    cg: .3,   spring: 3,    lean: .35, hold: 8,   traction: 1, steer: 1.05, cda: .9 },
+  formula: { mass: 760,  torque: 520, curve: 'race',  redline: 12500, gears: CLOSER, shift: .04, top: 96,  front: 0,  grip: 1.55, rear: 1.1,  brake: 2,    cg: .3,   spring: 3,    lean: .35, hold: 8,   traction: 1, steer: 1.05, cda: .9, aero: 3.6, tail: .56, quick: 1.7 },
+  squall:  { mass: 610,  torque: 235, curve: 'race',  redline: 9500, gears: CLOSE, shift: .11, top: 74,  front: 0,  grip: 1.26, rear: 1.05, brake: 1.6,  cg: .3,   spring: 1.7,  lean: .7,  hold: 2.6, traction: .86, steer: 1.12, cda: .55, aero: .25, quick: 1.35 },
+  kart:    { mass: 172,  torque: 44,  curve: 'kart',   redline: 11000, gears: DIRECT, shift: 0,  top: 32,  front: 0,  grip: 1.42, rear: .93, brake: 1.15, cg: .2,   flywheel: .003, quick: 2.4, spring: 9, lean: .06, hold: 1.6, traction: .8, steer: 1.5, cda: .42, aero: 0 },
   bubble:  { mass: 420,  torque: 74,  curve: 'road',   redline: 7200,  gears: WIDE,  shift: .2,  top: 31,  front: 1,  grip: .8,   rear: 1.12, brake: .95,  cg: .34,  spring: .7,   lean: 2.4, hold: 5,   traction: 1,   steer: 1.2,  cda: .6 },
-  truck:   { mass: 7200, torque: 1050, curve: 'diesel', redline: 3400, gears: WIDE,  shift: .5,  top: 34,  front: 0,  grip: .7,   rear: 1.12, brake: .9,   cg: .8,   spring: .9,   lean: 1.1, hold: 5,   traction: 1,   steer: .95,  cda: 3 },
-  bus:     { mass: 9800, torque: 1250, curve: 'diesel', redline: 3000, gears: WIDE,  shift: .6,  top: 30,  front: 0,  grip: .68,  rear: 1.14, brake: .85,  cg: .8,   spring: .9,   lean: 1.2, hold: 6,   traction: 1,   steer: 1.1,  cda: 3.4 },
-  tank:    { mass: 38000, torque: 9800, curve: 'diesel', redline: 2800, gears: WIDE, shift: .5,  top: 19,  front: .5, grip: .9,   rear: 1.05, brake: .8,   cg: .7,   spring: 1.1,  lean: 1.6, hold: 6,   traction: 1,   steer: 1,    cda: 4, tracks: true },
+  truck:   { mass: 7200, torque: 1050, curve: 'diesel', redline: 3400, gears: WIDE,  shift: .5,  top: 34,  front: 0,  grip: .7,   rear: 1.12, brake: .9,   cg: .8,   spring: .9,   lean: 1.1, hold: 5,   traction: 1,   steer: .95,  cda: 3, aero: 0, quick: 0.62 },
+  bus:     { mass: 9800, torque: 1250, curve: 'diesel', redline: 3000, gears: WIDE,  shift: .6,  top: 30,  front: 0,  grip: .68,  rear: 1.14, brake: .85,  cg: .8,   spring: .9,   lean: 1.2, hold: 6,   traction: 1,   steer: 1.1,  cda: 3.4, aero: 0, quick: 0.6 },
+  tank:    { mass: 38000, torque: 9800, curve: 'diesel', redline: 2800, gears: WIDE, shift: .5,  top: 19,  front: .5, grip: .9,   rear: 1.05, brake: .8,   cg: .7,   spring: 1.1,  lean: 1.6, hold: 6,   traction: 1,   steer: 1,    cda: 4, tracks: true, quick: 0.6 },
 };
+export const DRIVES = { ...HANDLING, ...SPECIAL, ...BIKES };
 const tableOf = (type) => HANDLING[type] || SPECIAL[type] || BIKES[type] || HANDLING.coupe;
 // grip, rolling drag (N per wheel per m/s, and constant), roughness (m), raised by a kerb
 const SURF = { asphalt: [1, 0, 0, 0, 0], stone: [.95, 0, 0, .003, KERB], wood: [.8, 4, 0, .006, KERB], grass: [.6, 14, 90, .016, KERB], sand: [.52, 20, 150, .014, 0], water: [.4, 260, 500, .01, 0] };
@@ -290,8 +299,8 @@ export function createCarPhysics(opts = {}) {
 
     // ---- steering: fine near the middle, rate limited, less lock with speed, self centring, countersteer help
     const want = steer * (.65 + .35 * Math.abs(steer)), back = Math.abs(want) < Math.abs(steerIn) || want * steerIn < 0, rate = back ? 7 : 4.6 - 1.8 * Math.min(1, au / 35);
-    steerIn += clamp(want - steerIn, -H * rate, H * rate);
-    const lock = Math.min(0.58, wheelbase * G * muLat * 1.03 / Math.max(u * u, 1) + 0.075) * T.steer;
+    steerIn += clamp(want - steerIn, -H * rate * (T.quick ?? 1), H * rate * (T.quick ?? 1));
+    const pressed = 1 + .8 * (T.aero ?? .3) * u * u / (mass * G), lock = Math.min(0.58, wheelbase * G * muLat * pressed * 1.03 / Math.max(u * u, 1) + 0.075) * T.steer;
     const beta = speed > 3 && u > 0 ? Math.atan2(v, u) : 0;
     const catching = Math.sign(beta) * Math.max(0, Math.abs(beta) - 0.05);
     delta = clamp(-steerIn * lock + catching * (hand ? 0.35 : 0.8), -0.62, 0.62);
@@ -320,7 +329,7 @@ export function createCarPhysics(opts = {}) {
 
     // ---- suspension: heave, pitch, roll on four spring-dampers (load transfer emerges here)
     sampleGround(world, speed);
-    const down = 0.3 * u * u;
+    const down = (T.aero ?? .3) * u * u, downR = down * (T.tail ?? .5) / 2, downF = down / 2 - downR;
     let Fy = 0, Mp = 0, Mr = 0, touch = 0;
     for (let i = 0; i < 4; i++) {
       const at = y - pitch * WZ[i] + roll * WX[i], gap = ground[i] - at, d = clamp(gap, -.1, .15), prev = comp[i], dv = fresh ? 0 : clamp((d - prev) / H, -3, 3);
@@ -329,7 +338,7 @@ export function createCarPhysics(opts = {}) {
       let F = gap < -.1 ? 0 : STATIC[i] + K * d + C * (dv > 0 ? .8 : 1.25) * dv + ARB * (d - od) + (d > .075 ? K * 7 * (d - .075) : 0);      // soft in bump, firm in rebound, rubber stop at the end
       if (F < 0) F = 0;
       if (F > 0) touch++;
-      load[i] = F > 0 ? F + down / 4 : 0; drop[i] = at + d - y;
+      load[i] = F > 0 ? F + (i < 2 ? downF : downR) : 0; drop[i] = at + d - y;
       const dF = F - STATIC[i];
       Fy += dF; Mp -= dF * WZ[i]; Mr += dF * WX[i];
       if (gap > .15) { y += (gap - .15) * .5; if (vy < 0) vy *= .7; }      // hard ground
@@ -375,7 +384,7 @@ export function createCarPhysics(opts = {}) {
     }
 
     // ---- stability aid: damp yaw beyond what the steering asks; keep drifts bounded. None in the air
-    const rmax = 1.12 * G * muLat / Math.max(au, 4), rT = clamp(u * Math.tan(-steerIn * lock) / wheelbase, -rmax, rmax);
+    const rmax = 1.12 * G * muLat * pressed / Math.max(au, 4), rT = clamp(u * Math.tan(-steerIn * lock) / wheelbase, -rmax, rmax);
     if (hit > 0) hit -= H;
     else if (au > 2 || (hand && drive > .5)) {
       if (!hand) { if (Math.abs(r) > Math.abs(rT) || r * rT < 0) Mz += (rT - r) * Iz * T.hold * planted; if (Math.abs(beta) > .35) Mz += (beta - Math.sign(beta) * .35) * Iz * 9 * planted; }

@@ -1,6 +1,6 @@
 // RACERS - laps, rivals, ghosts and records. Time is taken between frames, so a lap does not depend on the frame rate.
 import * as THREE from 'three';
-import { FLEET, streetGeometry } from './fleet.js';
+import { FLEET, streetGeometry } from './fleet.js'; import { RACE_FLEET } from './racefleet.js';
 import { HANDLING, SPECIAL, createCarPhysics } from './physics.js';
 import { STRAIGHT, hash, pace, smooth } from './racetracks.js';
 
@@ -9,7 +9,8 @@ export const clock = (t) => (t === null || t === undefined || !Number.isFinite(t
 
 /* ---------- the cars that belong here: one list, read from the fleet, so new ones appear by themselves */
 export const CLASSES = { super: 'Supercars', sports: 'Sports cars', formula: 'Open wheel', kart: 'Karts', other: 'Everything else' };
-const classOf = (F) => { const c = F.cls.toLowerCase(); return /kart/.test(c) ? 'kart' : /single|formula|open.?wheel/.test(c) ? 'formula' : /super|hyper|prototype/.test(c) ? 'super' : /sport|tour|muscle|rally|rod|coup|roadster|track/.test(c) ? 'sports' : 'other'; };
+const GROUP = { supercar: 'super', sports: 'sports', single: 'formula', kart: 'kart' }, KNOWN = new Map(RACE_FLEET.map((r) => [FLEET[r.id], GROUP[r.group]]));
+const classOf = (F) => { const c = F.cls.toLowerCase(); return KNOWN.get(F) || (/saloon|sedan|taxi|police|van|truck/.test(c) ? 'other' : /kart/.test(c) ? 'kart' : /single|formula|open.?wheel/.test(c) ? 'formula' : /super|hyper|prototype/.test(c) ? 'super' : /sport|tour|muscle|rally|rod|coup|roadster|track/.test(c) ? 'sports' : 'other'); };
 export const garage = () => Object.entries(FLEET).filter(([, F]) => !F.bike).map(([id, F]) => ({ id, name: F.name, cls: F.cls, kind: classOf(F) })).sort((a, b) => Object.keys(CLASSES).indexOf(a.kind) - Object.keys(CLASSES).indexOf(b.kind) || a.name.localeCompare(b.name));
 const known = {};
 /** what a car can do. The sprint is driven once, unseen, with the real physics */

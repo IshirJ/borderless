@@ -1,4 +1,4 @@
-// The machines no body table can describe: a chopped hot rod, a single-seat racer, a three-wheeled bubble and the tank.
+// The machines no body table can describe: a chopped hot rod, a single-seat racer, a three-wheeled bubble, a kart and the tank.
 // Car space as everywhere: +Z forward, +X the driver's left, y = 0 the road. Built from the mesh bag in fleet.js, in the same levels (player, near, mid, far, caster).
 import { bag, ring } from './fleet.js';
 
@@ -9,8 +9,10 @@ const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) *
 // wheels r: front, rb: back (radius), w, wb (width), x, xb (half track), f, b (axles), rim [spokes, colour, share of the tyre], white: whitewalls
 export const ODD = {
   rod: { name: 'Copperhead', cls: 'hot rod', value: 68000, seats: 2, size: [1.96, 1.36, 4.1], mass: 1080, wheels: { r: .32, rb: .43, w: .17, wb: .38, x: .76, xb: .79, f: 1.42, b: -1.28 }, rim: [5, '#c3c8ce', .6], eye: [.27, 1.12, -.56], steerAt: [.27, .80, -.28], pipe: .72 },
-  formula: { name: 'Monsoon', cls: 'single-seat racer', value: 310000, seats: 1, size: [1.98, 1.06, 5.0], mass: 760, wheels: { r: .345, rb: .355, w: .32, wb: .42, x: .81, xb: .77, f: 1.62, b: -1.52 }, rim: [9, '#23262a', .62], eye: [0, .86, -.12], steerAt: [0, .67, .07], pipe: .4 },
-  bubble: { name: 'Guppy', cls: 'three-wheeler', value: 12500, seats: 2, size: [1.5, 1.42, 2.9], mass: 420, wheels: { r: .25, rb: .25, w: .14, wb: .16, x: .61, xb: 0, f: .78, b: -.98 }, rim: [0, '#d3d7da', .58], eye: [.23, 1.10, -.2], steerAt: [.23, .80, .08], pipe: .4, white: true },
+  formula: { name: 'Monsoon', cls: 'single-seat racer', value: 310000, seats: 1, size: [1.98, 1.06, 5.0], mass: 760, wheels: { r: .345, rb: .355, w: .32, wb: .42, x: .81, xb: .77, f: 1.62, b: -1.52 }, rim: [9, '#23262a', .62], eye: [0, .86, -.12], steerAt: [0, .67, .07], pipe: .4, open: true, helm: .13, helmet: '#e2a52c' },
+  squall: { name: 'Squall', cls: 'vintage single-seater', value: 142000, seats: 1, size: [1.72, 1.12, 4.0], mass: 610, wheels: { r: .325, rb: .345, w: .19, wb: .26, x: .73, xb: .71, f: 1.40, b: -1.22 }, rim: [16, '#c3c8ce', .68], eye: [0, .93, -.2], steerAt: [0, .70, .02], pipe: .4, open: true, helm: .15, helmet: '#e8e6e0' },
+  kart: { name: 'Skipjack', cls: 'go-kart', value: 3800, seats: 1, size: [1.34, .98, 1.86], mass: 172, wheels: { r: .13, rb: .14, w: .13, wb: .21, x: .56, xb: .555, f: .54, b: -.51 }, rim: [0, '#c9a44a', .5], eye: [0, .84, -.36], steerAt: [0, .51, -.2], pipe: .3, open: true, helm: .15, helmet: '#c22418' },
+  bubble: { name: 'Guppy', cls: 'three-wheeler', value: 12500, seats: 2, size: [1.5, 1.42, 2.9], mass: 420, wheels: { r: .25, rb: .25, w: .14, wb: .16, x: .61, xb: 0, f: .78, b: -.98 }, rim: [0, '#d3d7da', .58], eye: [.23, 1.10, -.2], steerAt: [.23, .80, .08], pipe: .4, helm: .17, white: true },
   tank: { name: 'Bulwark', cls: 'tank', value: 950000, seats: 1, size: [3.3, 2.5, 6.6], mass: 38000, wheels: { r: .36, w: .5, x: 1.33, f: 2.05, b: -2.05 }, eye: [0, 2.62, -.1], pipe: .9, tracks: true, turretAt: [0, 1.52, -.15], muzzle: [0, .36, 4.35] },
 };
 const quality = (l) => (l === 'player' ? { n: PHONE ? 14 : 28, t: PHONE ? 6 : 10, near: true, player: true } : l === 'near' ? { n: 16, t: 7, near: true } : l === 'mid' ? { n: 10, t: 5 } : { n: 7, t: 3, far: true });
@@ -43,7 +45,7 @@ function dials(G, x, y, z, r) { for (const [cell, d] of [['rspeed', 1], ['rtach'
 function helm(R, grip, color, Q) { const G = bag(), at = .2; G.tube('trim', grip, Array.from({ length: Q.n + 9 }, (_, i) => { const a = i / (Q.n + 8) * TAU; return [Math.cos(a) * R, Math.sin(a) * R, at]; }), .013, Q.t); for (const a of [0, Math.PI, -Math.PI / 2]) G.tube('rim', color, [[Math.cos(a) * .02, Math.sin(a) * .02, at + .01], [Math.cos(a) * R, Math.sin(a) * R, at]], .009, 5); G.loft('rim', color, [ring([0, 0, at - .02], [.035, 0, 0], [0, .035, 0], 2, 16), ring([0, 0, at + .03], [.03, 0, 0], [0, .03, 0], 2, 16)]); G.tube('trim', C.dark, [[0, 0, at + .02], [0, 0, at + .12]], .03, 8); return G.finish(); }
 const seat = (G, x, y, z, w, color, trim, n) => { const pad = (yy, zz, a, b) => ring([x, yy, zz], [a, 0, 0], [0, 0, -b], 4, n); G.loft('trim', color, [pad(y, z + .2, w * .48, .24), pad(y + .1, z + .2, w * .5, .26), pad(y + .14, z + .2, w * .42, .2)]); G.loft('trim', color, [pad(y + .06, z - .02, w * .47, .08), pad(y + .34, z - .1, w * .5, .08), pad(y + .56, z - .17, w * .4, .05)]); both((s) => G.tube('trim', trim, [[x + s * w * .44, y + .14, z + .02], [x + s * w * .46, y + .34, z - .06], [x + s * w * .36, y + .54, z - .14]], .022, 6)); };
 // the helmet for the car you wear one in: about its own middle, put on the driver's head by driver.js
-function helmet() { const G = bag(false, true), n = 16; G.loft('livery', '#e2a52c', [-.98, -.7, -.25, .25, .7, .98].map((t) => { const k = Math.sqrt(1 - t * t); return ring([0, 0, t * .16], [.132 * k, 0, 0], [0, .15 * k, 0], 2, n); })); G.grid('glass', C.glass, [-.4, .1, .5].map((v) => [1.1, .55, 0, -.55, -1.1].map((u) => [Math.sin(u) * Math.cos(v) * .138, .01 + Math.sin(v) * .135, Math.cos(u) * Math.cos(v) * .167])).reverse()); return G.finish(); }
+function helmet(color) { const G = bag(false, true), n = 16; G.loft('livery', color, [-.98, -.7, -.25, .25, .7, .98].map((t) => { const k = Math.sqrt(1 - t * t); return ring([0, 0, t * .16], [.132 * k, 0, 0], [0, .15 * k, 0], 2, n); })); G.grid('glass', C.glass, [-.4, .1, .5].map((v) => [1.1, .55, 0, -.55, -1.1].map((u) => [Math.sin(u) * Math.cos(v) * .138, .01 + Math.sin(v) * .135, Math.cos(u) * Math.cos(v) * .167])).reverse()); return G.finish(); }
 
 /* ---------------------------------------------------------------- the hot rod: engine in the open, roof cut down to a slot, fat rear tyres */
 function rod(G, Q, O) {
@@ -98,6 +100,43 @@ function formula(G, Q, O) {
 }
 
 /* ---------------------------------------------------------------- the bubble: two seats under one dome, one wheel behind */
+// the old racer: a cigar on wire wheels, no wings, the engine behind the driver with its pipes in the open
+function squall(G, Q, O) {
+  const { n, t, near, far } = Q, W = O.wheels, P = '#ffffff', shell = [[1.96, .44, .15, .13, 2], [1.82, .445, .19, .165, 2], [1.4, .455, .245, .205, 2.1], [.9, .47, .285, .24, 2.3], [.42, .48, .31, .265, 2.5], [-.1, .485, .325, .275, 2.6], [-.5, .485, .325, .275, 2.5], [-1.0, .475, .285, .24, 2.2], [-1.5, .455, .2, .17, 2], [-1.8, .44, .13, .11, 2]];
+  if (Q.player) openHull(G, 'paint', P, shell, n + 6, -.56, .3, .665, '#17181a'); else { hull(G, 'paint', P, shell, n + 4); G.patch('trim', '#0b0c0e', [-.2, .757, -.5], [-.2, .752, .22], [.2, .752, .22], [.2, .757, -.5]); }
+  hull(G, 'trim', C.seal, [[1.961, .44, .125, .105, 2], [1.955, .44, .12, .1, 2]], n); if (!far) G.tube('rim', C.chrome, ring([0, .44, 1.96], [.14, 0, 0], [0, .12, 0], 2, n), .012, 5);
+  // the padded rim, a low screen round the front of it, a hoop behind the head and a fairing after that
+  const rim = (k) => [[k * .235, .672, .24], [k * .275, .672, -.05], [k * .27, .69, -.35], [k * .2, .72, -.54]]; both((s) => G.tube('trim', '#3a2015', rim(s), .024, t)); G.tube('trim', '#3a2015', [[.2, .72, -.54], [0, .745, -.57], [-.2, .72, -.54]], .024, t);
+  if (!far) { const g = [0, .17].map((h) => steps(-1, 1, near ? 10 : 5).map((u) => [-Math.sin(u * 1.25) * (.26 - h * .15), .69 + h * (1 - .35 * u * u), .10 + Math.cos(u * 1.25) * (.24 - h * .5)])); G.grid('glass', C.glass, g); G.tube('rim', C.chrome, g[1], .006, 4); }
+  hull(G, 'paint', P, [[-.56, .74, .15, .12, 2.2], [-.8, .72, .15, .13, 2.2], [-1.2, .63, .11, .1, 2.2], [-1.5, .54, .05, .06, 2]], n); G.tube('rim', C.steel, [[.17, .72, -.6], [.15, .98, -.6], [0, 1.05, -.6], [-.15, .98, -.6], [-.17, .72, -.6]], .02, t);
+  // a pale stripe over the nose, and four pipes a side running into one
+  if (!far) { const r = [-.06, .06].map((x) => shell.slice(0, 5).map(([z, y, w, h, q]) => [x, y + h * (1 - Math.abs(x / w) ** q) ** (1 / q) + .004, z])); G.grid('trim', C.white, [r[1], r[0]]); }
+  both((s) => { G.tube('rim', C.chrome, [[s * .34, .53, -.62], [s * .37, .5, -1.0], [s * .3, .47, -1.6], [s * .26, .46, -2.0]], .034, t); if (!far) for (let k = 0; k < (near ? 4 : 2); k++) G.tube('rim', C.chrome, [[s * .24, .6, -.66 - k * .13], [s * .34, .58, -.68 - k * .13], [s * .365, .51, -.76 - k * .13]], .02, near ? 6 : 4);
+    if (!far) for (const [z, a, x0] of [[W.f, W.x - .06, .2], [W.b, W.xb - .08, .2]]) { for (const [dz, dy] of [[.17, .1], [-.17, .1], [.15, -.09], [-.15, -.09]]) G.tube('rim', C.steel, [[s * x0, .45 + dy, z + dz], [s * a, .335 + dy * .75, z]], .011, near ? 6 : 4); if (near) G.tube('trim', C.orange, [[s * .18, .55, z + .05], [s * (a - .06), .3, z + .03]], .024, 6); }
+    G.loft('rim', C.chrome, [[0, 1], [.03, .8], [.05, .1]].map(([d, k]) => ring([s * .39, .8, .22 + d], [.045 * k, 0, 0], [0, .045 * k, 0], 2, far ? 5 : 12))); if (!far) G.tube('rim', C.steel, [[s * .26, .69, .2], [s * .39, .8, .22]], .007, 4); });
+  G.box('tail_l', C.tail, .035, .53, -1.79, .05, .04, .03); G.box('tail_r', C.tail, -.035, .53, -1.79, .05, .04, .03);
+  if (Q.player) { G.patch('trim', '#17181a', [-.22, .27, 1.3], [.22, .27, 1.3], [.22, .27, -.5], [-.22, .27, -.5]); G.box('paint', P, 0, .655, .27, .46, .13, .02); dials(G, 0, .655, .257, .045); seat(G, 0, .3, -.32, .44, '#5a2f1c', '#3a2015', n + 4); }
+}
+// the kart: a bent tube frame, a tray, a bucket and a motor beside it. Nothing has springs
+function kart(G, Q, O) {
+  const { n, t, near, far } = Q, W = O.wheels, P = '#ffffff', y = .085;
+  both((s) => { G.tube('trim', C.steel, [[s * .2, y, .84], [s * .27, y, .56], [s * .3, y, .1], [s * .33, y, -.5], [s * .3, y, -.78]], .016, t); if (!far) G.tube('trim', C.steel, [[s * .29, y, .24], [s * .43, y + .01, .5]], .014, t); });
+  plate(G, 'trim', '#23262a', [[-.35, y - .02, -.6], [.35, y - .02, -.6], [.35, y - .02, .62], [-.35, y - .02, .62]], .012); plate(G, 'trim', '#23262a', [[-.35, y - .02, .62], [.35, y - .02, .62], [.24, y - .02, .86], [-.24, y - .02, .86]], .012);
+  // nose, the shield before the wheel, side boxes and the bar at the back
+  G.loft('paint', P, steps(1, -1, far ? 4 : 10).map((u) => { const w = 1 - Math.abs(u) ** 3 * .45; return ring([u * .56, .135, .86 - u * u * .17], [0, 0, .1 * w], [0, .062 * w, 0], 2.6, n); }));
+  { const f = (k, x, yy, z) => [k * x, yy, z], rows = [[.13, .15, .80], [.14, .3, .60], [.115, .43, .40]].map(([x, yy, z]) => steps(-1, 1, 4).map((u) => f(u, -x, yy + .025 * (1 - u * u), z))); G.grid('paint', P, rows.map((r) => [...r].reverse())); G.grid('trim', C.dark, rows.map((r) => r.map(([a, b, c]) => [a, b - .008, c - .004]))); if (!far) { const q = (x, v) => [x, .3 + v * .055 + .035, .60 - v * .085 + .008]; G.patch('trim', C.white, q(-.075, -.6), q(.075, -.6), q(.075, .7), q(-.075, .7)); } }
+  both((s) => { G.loft('paint', P, [[-.3, .7], [-.26, 1], [.18, 1], [.3, .6]].map(([z, k]) => ring([s * .5, .135, z], [.115 * k, 0, 0], [0, .06 * k, 0], 4, n))); if (!far) G.tube('rim', C.chrome, [[s * .31, y, -.2], [s * .42, .13, -.2]], .012, 5); });
+  G.tube('trim', C.dark, [[-.6, .2, -.72], [-.5, .2, -.84], [.5, .2, -.84], [.6, .2, -.72]], .035, t);
+  // axle and steering arms
+  G.tube('rim', C.steel, [[-W.xb, W.rb, W.b], [W.xb, W.rb, W.b]], .018, t); if (!far) both((s) => { G.tube('rim', C.steel, [[s * .42, .13, W.f], [s * W.x, W.r, W.f]], .014, 6); G.tube('rim', C.steel, [[0, .12, .36], [s * .44, .125, .44]], .008, 4); });
+  // the bucket
+  const cup = (yy, z, a, b) => ring([0, yy, z], [a, 0, 0], [0, 0, -b], 3, n); G.loft('trim', '#141517', [cup(.10, -.38, .15, .17), cup(.15, -.38, .19, .2), cup(.17, -.37, .15, .15)]); { const back = [[.14, .2, -.50], [.3, .215, -.60], [.46, .2, -.67], [.55, .14, -.7]].map(([yy, w, z]) => steps(-1, 1, far ? 2 : 8).map((u) => [-u * w, yy, z + .13 * u * u])); G.grid('trim', '#1d1f22', back); G.grid('trim', '#141517', back.map((r) => r.map(([a, b, c]) => [a, b, c - .02])).reverse()); }
+  // motor on the right with its fins and pipe, chain guard, tank between the knees
+  if (far) G.box('trim', C.steel, -.4, .24, -.42, .2, .24, .24); else { G.box('trim', C.steel, -.39, .19, -.4, .2, .16, .22); for (let k = 0; k < (near ? 5 : 3); k++) G.box('rim', C.steel, -.39, .29 + k * .025, -.4, .17, .01, .17); G.box('paint', P, -.39, .29 + (near ? .13 : .08), -.4, .11, .03, .11); G.tube('rim', C.chrome, [[-.39, .3, -.5], [-.41, .28, -.62], [-.34, .26, -.72], [-.05, .25, -.76]], .032, t); G.tube('rim', C.chrome, [[-.05, .25, -.76], [.12, .25, -.76]], .02, t); G.loft('trim', C.seal, [ring([-.39, .27, -.26], [.05, 0, 0], [0, .05, 0], 2, n), ring([-.39, .27, -.19], [.045, 0, 0], [0, .045, 0], 2, n)].reverse()); G.box('trim', C.dark, -.27, .16, -.46, .02, .12, .24); }
+  G.loft('trim', '#d8d4c6', [cup(.1, .13, .07, .1), cup(.2, .13, .07, .1), cup(.215, .13, .03, .04)]);
+  G.box('tail_l', C.tail, .3, .2, -.88, .07, .025, .012); G.box('tail_r', C.tail, -.3, .2, -.88, .07, .025, .012);
+  if (!far) { G.tube('rim', C.steel, [[0, .11, .4], [0, .46, -.06]], .013, 6); both((s) => G.tube('rim', C.steel, [[s * .14, .09, .54], [s * .14, .2, .57]], .01, 5)); }
+}
 function bubble(G, Q, O) {
   const { n, t, near, far } = Q, W = O.wheels, P = '#ffffff';
   const shell = [[1.36, .52, .2, .1, 2.2], [1.28, .52, .4, .2, 2.4], [1.06, .53, .56, .29, 2.7], [.7, .55, .66, .335, 3], [.1, .56, .7, .35, 3.2], [-.5, .56, .64, .34, 3], [-1.0, .56, .46, .29, 2.6], [-1.34, .56, .24, .18, 2.4], [-1.46, .56, .08, .07, 2.2]]; if (Q.player) openHull(G, 'paint', P, shell, n + 6, -.72, .62, .812, '#cfc3a8'); else hull(G, 'paint', P, shell, n + 6);
@@ -154,13 +193,13 @@ const LEN = BELT.map((a, i) => { const b = BELT[(i + 1) % BELT.length]; return M
 export const BELT_LENGTH = LEN.reduce((a, b) => a + b, 0), BELT_X = 1.33, ROAD_WHEELS = [2.05, 1.23, .41, -.41, -1.23, -2.05];
 export function beltAt(s, out) { s = ((s % BELT_LENGTH) + BELT_LENGTH) % BELT_LENGTH; let i = 0; while (s > LEN[i] && i < LEN.length - 1) s -= LEN[i++]; const a = BELT[i], b = BELT[(i + 1) % BELT.length], f = s / LEN[i]; out[0] = a[0] + (b[0] - a[0]) * f; out[1] = a[1] + (b[1] - a[1]) * f; out[2] = Math.atan2(b[1] - a[1], -(b[0] - a[0])); return out; }
 
-const BODY = { rod, formula, bubble, tank };
+const BODY = { rod, formula, squall, kart, bubble, tank };
 export const buildOdd = (id) => (l = 'near') => {
   const only = /[-#]$/.exec(l)?.[0]; if (only) l = l.slice(0, -1);      // the tank in two pieces: name- is the hull, name# the turret about its own ring
   const O = ODD[id], Q = quality(l); if (only === '#') return { geo: turret(Q).finish() }; const G = bag(false, l === 'player'), W = O.wheels; BODY[id](G, Q, O);
   if (l === 'player') { const w = (s, back) => { const g = bag(); wheel(g, O, [0, 0, 0], s, back, Q); return g.finish(); };
     if (id === 'tank') return { geo: G.finish(), wheel: [{}, {}], roads: [roadWheel(Q, 1), roadWheel(Q, -1)], link: shoe(), brake: [{}, {}], turret: turret(Q).finish(), turretAt: O.turretAt };
-    return { geo: G.finish(), wheel: [w(1, false), w(-1, false), w(1, true), id === 'bubble' ? {} : w(-1, true)], brake: [{}, {}], steerAt: O.steerAt, steerR: id === 'formula' ? .13 : id === 'bubble' ? .17 : .165, steer: helm(id === 'formula' ? .13 : id === 'bubble' ? .17 : .165, id === 'bubble' ? '#efe6cf' : '#17181a', C.chrome, Q), driver: id === 'formula' ? helmet() : null }; }
+    return { geo: G.finish(), wheel: [w(1, false), w(-1, false), w(1, true), id === 'bubble' ? {} : w(-1, true)], brake: [{}, {}], steerAt: O.steerAt, steerR: O.helm || .165, steer: helm(O.helm || .165, id === 'bubble' ? '#efe6cf' : '#17181a', C.chrome, Q), driver: O.helmet ? helmet(O.helmet) : null }; }
   if (id === 'tank' && only) return { geo: G.finish() };
   if (id === 'tank') { const T = turret(Q, O.turretAt).finish(), g = G.finish(); for (const k in T) g[k + '#t'] = T[k]; return { geo: g }; }
   if (l !== 'caster') both((s) => { wheel(G, O, [s * W.x, W.r, W.f], s, false, Q); if (W.xb || s > 0) wheel(G, O, [s * W.xb, W.rb, W.b], s, true, Q); });

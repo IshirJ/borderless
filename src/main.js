@@ -27,7 +27,7 @@ import { createChatter } from './chatter.js';
 import { createNature } from './nature.js';
 import { createMenu } from './menu.js';
 import { createTasks } from './tasks.js';
-import { createPickups, createRaces } from './extras.js';
+import { createPickups, createRaces } from './extras.js'; import { createRaceFleet } from './racefleet.js';
 import { createRadio } from './radio.js';
 import { createMetro, SITES } from './metro.js';
 import { CITIES } from './cities.js';
@@ -213,7 +213,7 @@ combat.onCarHit = (c, n) => blast.shotCar(c, n);
 combat.onBoom = (x, z, mate) => blast.explode(x, z, { mate });
 let rigid = null, sparks = null;
 if (!params.has('bake')) { createNav(city).then((n) => { combat.nav = n; }); if (!mobile || params.has('jolt')) createRigid(city).then((r) => { rigid = props.rigid = blast.rigid = r; }); }
-const tank = createTank({ scene, car, player, city, life, blast, audio, fx, say }), FAST = new Set(['coupe', 'muscle', 'moto', 'wedge', 'hyper', 'gt', 'roadster', 'rally', 'rod', 'formula']);
+const tank = createTank({ scene, car, player, city, life, blast, audio, fx, say }), FAST = new Set(['coupe', 'muscle', 'moto', 'wedge', 'hyper', 'gt', 'roadster', 'rally', 'rod', 'formula', 'squall', 'kart', 'lumen', 'undertow', 'petrel']);
 blast.onBoom = (x, y, z) => { sparks?.play('sparks', x, y + 1, z, .55, .4); sparks?.play('embers', x, y + .6, z, .5, 5); const s = car.state, dx = x - s.x, dz = z - s.z; if (!carDead && !car.bike && Math.hypot(dx, dz) < 5.5) wreckage.roll(dx * Math.cos(s.h) - dz * Math.sin(s.h) > 0 ? 1 : -1, 14); };
 blast.onPlayer = (n, x, z) => { if (game.mode === 'car' && car.type === 'tank') n *= .15; const hp = combat.state.hp; combat.hurt(hp > 12 ? Math.min(n, 65, hp - 10) : n, x, z); };      // one blast alone never kills: it leaves you hurt, with a moment to get away
 blast.onShake = (k) => { fx.shake = Math.max(fx.shake, k); if (k > .2) buzz(60); };
@@ -253,7 +253,7 @@ if (!combat.state.owned.includes('pistol') && !places.stash.includes('pistol')) 
 let phone = false, wheel = false, raceHeld = false, topLevel = 0;
 const facing = () => (game.mode === 'car' ? car.state.h + game.carLook : game.yaw);
 const tasks = createTasks({ jobs, say, audio, where: (k) => (k === 'depot' ? jobs.depot : k === 'respray' ? jobs.shop : k === 'race' ? races.list[0] : (city.doors || []).find((d) => d.kind === k) || null) });
-const races = createRaces({ scene, city, life, jobs, missions, say, audio, tasks }), pickups = createPickups({ scene, city, jobs, combat, audio, say, tasks }), cityplay = createCityPlay({ metro, city, craft, jobs, races, pickups });
+const raceFleet = createRaceFleet({ car, life, inCar: () => game.mode === 'car', fresh: mended }), races = createRaces({ scene, city, life, jobs, missions, say, audio, tasks }), pickups = createPickups({ scene, city, jobs, combat, audio, say, tasks }), cityplay = createCityPlay({ metro, city, craft, jobs, races, pickups });
 shared.trophies = () => [...tasks.list.map((t) => ({ id: t.id, title: t.title, note: t.note, done: t.done })).sort((a, b) => (a.id < b.id ? -1 : 1)), { id: 'story', title: 'Last light', note: 'Finish the story.', done: missions.finished }, { id: 'owner', title: 'Landlord', note: 'Buy a home or a business.', done: crime.owns }];
 const saveFile = createSaveFile({ jobs, say });
 const lives = shared.lives = createLives(shared, { metro, mobile, hour: () => weather?.hour ?? 17.4 }); shared.makePerson = (look) => createPedestrian(people, look); { const was = metro.onCity, off = metro.onDrop; metro.onCity = (C) => { was(C); lives.city(C).catch((e) => console.error('lives', C.id, e)); }; metro.onDrop = (id, C) => { off?.(id, C); lives.forget(id); }; const ambient = createAmbient({ scene, city, life, jobs, audio, say: (...a) => say(...a), heal: (n) => combat.heal(n), crime: (n, x, z) => combat.onCrime('theft', x, z) }, { mobile }); lives.onWalls = ambient.walls; lives.onForget = ambient.drop; lives.port(world); shared.ambient = ambient; }
@@ -920,4 +920,4 @@ function keepCities() {
     if (held().length >= most && !trim(most - 1)) return; metro.load(id); coming = { id, at: performance.now() }; return; }
 }
 setInterval(keepCities, 300); setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; race.near(p.x, p.z); }, 1000); if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
-window.__game = { race, bystanders, pad, photo, saveFile, lives, places, ambient, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };
+window.__game = { race, bystanders, pad, photo, saveFile, lives, places, ambient, raceFleet, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };
