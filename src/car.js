@@ -1,11 +1,12 @@
 // The player's car: licensed body (carmodel.js) + dynamics (physics.js) + live street reflections, contact shadow, tyre smoke.
 import * as THREE from 'three';
 import { helmOf } from './driver.js';
-import { createCarPhysics } from './physics.js';
+import { createCarPhysics, DRIVES, HANDLING } from './physics.js';
 import { bikeKit, createStance } from './bikes.js';
 import { BELT_LENGTH, BELT_X, ROAD_WHEELS, beltAt } from './oddities.js';
-import { FLEET, PAINT_KEY, coupePicture, playerMaterials, streetGeometry } from './fleet.js';
+import { FLEET, KIN, PAINT_KEY, coupePicture, plateFor, plateNow, playerMaterials, streetGeometry } from './fleet.js';
 
+for (const id in KIN) HANDLING[id] ||= { ...DRIVES[KIN[id]], mass: FLEET[id].tune.mass };      // the city cars drive like their nearest relative
 const DEEPEST = .3, AXLES = ['FrontL', 'FrontR', 'RearL', 'RearR'];
 const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -85,7 +86,7 @@ function fleetKit(id, mats) {
   const F = FLEET[id], built = F.build('player'), W = F.wheels, lamps = [];
   const meshes = (geo, into, lampList) => {
     for (const key in geo) {
-      const kind = key.split('_')[0], m = new THREE.Mesh(geo[key], mats[kind]); m.receiveShadow = true; if (kind === 'glass') m.renderOrder = 5; else if (kind === 'decal' || kind === 'glow') m.renderOrder = 4; into.add(m);
+      const kind = key.split('_')[0], m = new THREE.Mesh(geo[key], mats[kind]); m.receiveShadow = true; if (kind === 'glass') m.renderOrder = 5; else if (kind === 'decal' || kind === 'glow' || kind === 'plate') m.renderOrder = 4; into.add(m);
       if (lampList && (kind === 'head' || kind === 'tail')) lampList.push({ mesh: m, mat: mats[kind], front: kind === 'head', side: key.endsWith('_l') ? 1 : -1 });
     }
     return into;
@@ -126,7 +127,7 @@ export function createCar(model) {
   const M = model.mats, F = playerMaterials(M.Glass);
   for (const k in M) if (/Paint 1/.test(k)) { M[k].onBeforeCompile = F.paint.onBeforeCompile; M[k].customProgramCacheKey = F.paint.customProgramCacheKey; }   // same flake, lacquer and dust as the rest
   { const m = new THREE.Mesh(coupePicture('sport', [.158, .7, .988], [-.176, .7, .988], [.138, .775, 1.03], [-.156, .775, 1.03]), F.glow); m.renderOrder = 4; model.body.add(m);
-    const plate = new THREE.Mesh(coupePicture('plate_coupe', [.2, .45, -2.19], [-.2, .45, -2.19], [.2, .65, -2.19], [-.2, .65, -2.19]), F.decal); plate.renderOrder = 4; model.body.add(plate); }
+    const plate = new THREE.Mesh(coupePicture('plate', [.2, .45, -2.19], [-.2, .45, -2.19], [.2, .65, -2.19], [-.2, .65, -2.19]), F.plate); plate.renderOrder = 4; model.body.add(plate); }
   Object.assign(M, { [PAINT_KEY]: F.paint, 'Rim fleet': F.rim, 'Livery fleet': F.livery, 'Headlight fleet': F.head, 'Brakelight fleet': F.tail });   // so paint, reflections and lamps treat them like the coupe's
   const recent = [], kits = { coupe: coupeKit(model) }, eye = new THREE.Vector3();
   const stance = createStance(); let rider = null, ridden = false, kit = null, type = '', ail = 0, lights = false, siren = false, clock = 0, seen = 0, horn = false;
@@ -205,7 +206,7 @@ export function createCar(model) {
   }
 
   function setType(id) {
-    if (!FLEET[id]) id = 'coupe';
+    if (!FLEET[id]) id = 'coupe'; { const k = plateNow.next; plateNow.next = undefined; plateNow.set(k ?? plateFor('', id, id.length)); }
     if (id === type) { repair(); api?.onFresh?.(); return; }
     if (kit) { repair(); sprung.remove(kit.body, ...kit.extra); for (const w of kit.wheels) object3D.remove(w.pivot); }
     type = id; kit = kits[id] || (kits[id] = FLEET[id].bike ? bikeKit(id, F) : fleetKit(id, F)); repair();

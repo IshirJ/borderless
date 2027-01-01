@@ -29,15 +29,22 @@ export function createNature({ scene, city, mobile }) {
   }
 
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere();
+  /** trees of a city that has just been built: groves = [{ x, z, r, list: [[x, z, scale, turn], ...], base: [[mesh, first index], ...] }]; they turn into full trees as you come near. leave(id) forgets them */
+  const groves = new Map(), turnQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P0 = new THREE.Vector3(), S0 = new THREE.Vector3();
+  function adopt(id, L) { groves.set(id, L.map((g) => ({ x: g.x, z: g.z, r: g.r, live: false, things: g.list.map(([x, z, k, h], i) => { const q = pick(i * 7 + Math.round(x), g.open), lv = KINDS[q]; return { x, y: 3.5 * k, z, r: 5 * k, k, h, m: null, base: g.base.map(([m, o]) => [m, o + i]), levels: [[NEAR, lv.near], [FAR, lv.far]], on: -1 }; }) }))); }
+  const leave = (id) => groves.delete(id);
+  const own = (t) => (t.m ||= new THREE.Matrix4().compose(P0.set(t.x, 0, t.z), turnQ.setFromAxisAngle(UP, t.h), S0.set(t.k, t.k, t.k)));
+  const walk = [];
   function update(dt, camera) {
     mats.leaves.userData.uTime.value += dt;
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const s of sets) s[0].count = 0;
     const cx = camera.position.x, cz = camera.position.z; let tinted = false;
-    for (const t of things) {
+    walk.length = 0; walk.push(things); for (const L of groves.values()) for (const g of L) { const close = Math.hypot(g.x - cx, g.z - cz) - g.r < FAR + 4; if (close || g.live) walk.push(g.things); g.live = close; }
+    for (const list of walk) for (const t of list) {
       const dx = t.x - cx, dz = t.z - cz, d = Math.sqrt(dx * dx + dz * dz); let on = -1;
       for (let l = 0; l < t.levels.length; l++) if (d < t.levels[l][0] + (t.on === l ? 2 : 0)) { on = l; break; }      // 2 m of slack, so nothing flickers on the line
-      let set = on < 0 ? null : t.levels[on][1]; if (set && set[0].count >= set[0].instanceMatrix.count) { on = -1; set = null; }
+      let set = on < 0 ? null : t.levels[on][1]; if (on >= 0) own(t); if (set && set[0].count >= set[0].instanceMatrix.count) { on = -1; set = null; }
       if ((on < 0) !== (t.on < 0)) for (const [mesh, i] of t.base) { mesh.setMatrixAt(i, on < 0 ? t.m : zero); touched.add(mesh); }
       t.on = on; if (!set || (d > 32 && !frustum.intersectsSphere(ball.set(ball.center.set(t.x, t.y, t.z), t.r)))) continue;      // out of view, but close ones still throw a shadow into it
       const n = set[0].count++; for (const m of set) m.setMatrixAt(n, t.m); if (t.c) { set[0].setColorAt(n, t.c); tinted = true; }
@@ -45,5 +52,5 @@ export function createNature({ scene, city, mobile }) {
     for (const s of sets) { const n = s[0].count; for (const m of s) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; if (tinted && m.instanceColor) m.instanceColor.needsUpdate = true; } } }
     for (const m of touched) m.instanceMatrix.needsUpdate = true; touched.clear();
   }
-  return { update, group, get counts() { return things.reduce((o, t) => { if (t.on >= 0) o[t.on]++; return o; }, [0, 0]); } };
+  return { update, adopt, leave, group, get counts() { return things.reduce((o, t) => { if (t.on >= 0) o[t.on]++; return o; }, [0, 0]); } };
 }

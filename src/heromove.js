@@ -1,7 +1,7 @@
 // HEROMOVE - how heroes and villains get about: they all leap, fly, land, swim and run, each in their own way (heroways.js), on one body with one set of springs (motion.js), so nothing ever snaps.
 // The same mover drives the player's own body and the stand-in body of a villain you fight; whoever uses it hands in the same controls the player has.
 import * as THREE from 'three';
-import { createMotion, spring } from './motion.js';
+import { createMotion, createWayOut, spring } from './motion.js';
 import { POSE as SUIT, LANDING as KNEEL } from './suit.js';
 import { WAYS, LANDINGS, sample, numbers, WIDE, SPINE, HEAD, GRIP, TWIST, SIDE, ROLL, PITCH, HEAVE } from './heroways.js';
 const V3 = THREE.Vector3, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -48,7 +48,7 @@ export function createMover({ id, body, city, style, on = {}, world = null }) {
   const way = WAYS[id] || WAYS.beaconreeve, s = {}; for (const k of ['pitch', 'roll', 'turn', 'speed', 'near', 'air', 'rise', 'brake', 'dive', 'climb', 'go', 'fast', 'twist', 'tipP', 'tipR', 'heave', 'load', 'loadR', 'fight', 'idle', 'trot', 'fall']) s[k] = S();
   let air = false, clock = 0, wind = 0, vy0 = 0, ahead0 = 0, lead = 0, foot = 0, diving = false, climbing = 0, climbPhase = 0, pending = null, thrust = 0, wasJump = false, dash = null, home = false, phase = Math.random(), down0 = 0, fightT = 0, speedNow = 0, limp = true, real = 0, falling = false, brisk = false, airT = 9;
   const still = { moveX: 0, moveZ: 0, sprint: false, jump: false, up: 0, weak: true }, wallN = new V3(), act = { name: '', t: 0, dur: 1, rate: 14, w: 1, aim: false, d: new V3(0, 0, 1), side: 0, drop: 0, root: false, fist: false, n: 9, brisk: false, at: 0 }, arms = [{ t: 0, n: 9 }, { t: 0, n: 9 }], fl = { y: 0, wet: false, sea: 0 }, loop = new Float32Array(WIDE), mixed = new Float32Array(WIDE);
-  const hold = { heightAt: () => hold.y, y: 0, isWater: () => false, resolveCircle: (x, z) => ({ x, z, hit: false }) }, go = { moveX: 0, moveZ: 0, sprint: false }, ctl = {}, big = () => body.object3D.scale.y || 1;
+  const way2 = createWayOut(city), hold = { heightAt: () => hold.y, y: 0, isWater: () => false, resolveCircle: (x, z) => ({ x, z, hit: false }) }, go = { moveX: 0, moveZ: 0, sprint: false }, ctl = {}, big = () => body.object3D.scale.y || 1;
   function floor(x, y, z) { const roof = city.roofAt(x, z); fl.wet = false; if (roof > 2.5 && y > roof - 1.8) { fl.y = roof; return fl; } fl.y = city.heightAt(x, z); if (city.isWater(x, z)) { fl.wet = true; fl.sea = city.waveAt(x, z); if (style.surf && Math.hypot(v.x, v.z) > 6) { fl.wet = false; fl.y = Math.max(fl.y, fl.sea); } } return fl; }
 
   /** off the ground now, already moving */
@@ -94,10 +94,10 @@ export function createMover({ id, body, city, style, on = {}, world = null }) {
     // about to touch down: judged before contact
     const flat0 = Math.hypot(v.x, v.z), when = v.y < -.8 && !g0.wet && climbing <= 0 && !dash ? alt / -v.y : 9, dip = (up < 0 || falling) && g0.wet; spring(s.near, 1 - (diving ? smooth(.3, .8, when) : smooth(.2, .7, when)), diving ? 16 : 11, dt); if (s.near.x > .1 && flat0 > 5.5 && !diving && !boost) { const e = Math.exp(-(flat0 > 12 ? 7 : 3.2) * s.near.x * dt); v.x *= e; v.z *= e; }
     down0 = -v.y; if (!down.p && !down.on && s.near.x > .03 && when < .75 && !home) pick(I, flat0); landing(dt, clamp(s.near.x), I);
-    const n2 = Math.max(1, Math.ceil(v.length() * dt / 1.2)), h = dt / n2; for (let i = 0; i < n2; i++) {
+    const n2 = way2.free(dt, P, v) ? 0 : Math.max(1, Math.ceil(v.length() * dt / 1.2)), h = dt / n2; for (let i = 0; i < n2; i++) {
       const x = P.x + v.x * h, z = P.z + v.z * h; let y = P.y + v.y * h; const roof = city.roofAt(x, z);
       if (roof > 2.5 && y < roof - 1.6 && y > -1) {      // a wall
-        const a = city.roofAt(x, P.z), b = city.roofAt(P.x, z), hitX = a > 2.5 && y < a - 1.6, hitZ = b > 2.5 && y < b - 1.6, sp = v.length(); if (style.wall && I.moveZ > .15 && climbing <= 0) { climbOn(x, z); on.wall?.(P, wallN, sp); P.y = y; break; } if (climbing <= 0 && sp > 14) on.wall?.(P, wallN.set(hitX ? -Math.sign(v.x) : 0, 0, hitZ ? -Math.sign(v.z) : 0), sp); if (dash) dash = null; if (hitX || !hitZ) v.x *= -.1; else P.x = x; if (hitZ || !hitX) v.z *= -.1; else P.z = z; P.y = y; continue;
+        const a = city.roofAt(x, P.z), b = city.roofAt(P.x, z), hitX = a > 2.5 && y < a - 1.6, hitZ = b > 2.5 && y < b - 1.6, sp = v.length(); if (style.wall && I.moveZ > .15 && climbing <= 0) { climbOn(x, z); on.wall?.(P, wallN, sp); P.y = y; break; } if (climbing <= 0 && sp > 14) on.wall?.(P, wallN.set(hitX ? -Math.sign(v.x) : 0, 0, hitZ ? -Math.sign(v.z) : 0), sp); if (dash) dash = null; if (hitX || !hitZ) v.x *= -.1; else P.x = x; if (hitZ || !hitX) v.z *= -.1; else P.z = z; { const g = floor(P.x, y, P.z); P.y = g.wet ? y : Math.max(y, g.y + .02); } continue;
       }
       P.x = x; P.z = z; const g = floor(x, y, z); if (y < 2.4 && !g.wet) { const q = city.resolveCircle(x, z, .45); if (q.hit) { P.x = q.x; P.z = q.z; const d = v.x * q.nx + v.z * q.nz; if (d < 0) { v.x -= q.nx * d * 1.1; v.z -= q.nz * d * 1.1; } } }
       if (g.wet && y < g.sea - .35 && v.y < 0) { if (!dip && !diving) { y = g.sea - .3; v.y = Math.max(v.y * -.2, 1); } else if (y < g.sea - .9 || diving) { P.y = Math.max(g.y, y); on.splash?.(Math.abs(v.y)); if (diving) on.touch?.({ down: -v.y, slam: true, wet: true }); ground0(true); return ground(dt, I, yaw, false); } }      // into the water only when you ask for it

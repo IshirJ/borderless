@@ -78,7 +78,7 @@ function motoFrame(G, L) {
   if (!far) { lathe(G, 'trim', C.seal, [-.165, .54, -.785], [[-.001, .002], [0, .022]], 8); G.box('trim', C.black, -.165, .40, -.5, .118, .012, .2, -.44); }
   // plate, its bracket, indicators
   G.box('trim', C.black, 0, .78, -.90, .05, .22, .02, .45); G.box('trim', close ? C.seal : '#e8e3d2', 0, .655, -.965, .2, .13, .01, .25);
-  if (close) { const P = (x, v) => [x, .655 + v * Math.cos(.25) + .0, -.972 + v * Math.sin(.25) * 1]; G.decal('decal', 'plate_moto', [[P(.095, -.05), P(-.095, -.05)], [P(.095, .05), P(-.095, .05)]]); }
+  if (close) { const P = (x, v) => [x, .655 + v * Math.cos(.25) + .0, -.972 + v * Math.sin(.25) * 1]; G.decal('plate', 'plate', [[P(.095, -.05), P(-.095, -.05)], [P(.095, .05), P(-.095, .05)]]); }
   if (!far) mirror2((m) => { G.tube('trim', C.black, [[0, .80, -.88], [m * .13, .81, -.89]], .006, 4); ball(G, 'trim', C.amber, [m * .145, .81, -.89], [.026, .017, .024], close ? 10 : 5); });
 }
 // everything that turns with the bars, wheel left out
@@ -127,7 +127,7 @@ function scootFrame(G, L) {
   if (!far) { mirror2((m) => { for (let k = 0; k < (fine ? 6 : 3); k++) G.box('trim', C.seal, m * .213, .60 - k * .028, -.42 - k * .012, .02, .010, .16 - k * .012); G.tube('rim', C.steel, [[m * .19, .42, -.10], [m * .238, .40, -.32], [m * .245, .42, -.58], [m * .14, .43, -.86]], .010, t); });
     for (const x of [-.09, 0, .09]) G.tube('rim', C.steel, [[x, .80, -.70], [x, .82, -.96]], .006, 4); G.tube('rim', C.steel, [[-.12, .82, -.96], [.12, .82, -.96]], .008, 5); G.tube('rim', C.steel, [[-.12, .30, -.2], [-.17, .22, -.45], [-.17, .25, -.80]], .026, t + 2); lathe(G, 'rim', C.engine, [.085, BIKE.scooter.r + .02, R + .1], [[0, .001], [0, .13], [.05, .12], [.07, .06], [.07, .001]].reverse().map(([x, q]) => [x, q]).reverse(), fine ? 24 : 10); }
   ball(G, 'tail_l', C.tail, [.035, .60, -.86], [.03, .035, .035], close ? 12 : 6); ball(G, 'tail_r', C.tail, [-.035, .60, -.86], [.03, .035, .035], close ? 12 : 6); if (!far) mirror2((m) => ball(G, 'trim', C.amber, [m * .15, .60, -.76], [.028, .028, .04], close ? 10 : 5));
-  G.box('trim', C.black, 0, .455, -.90, .05, .1, .02, .2); G.box('trim', close ? C.seal : '#e8e3d2', 0, .42, -.925, .2, .13, .01, .2); if (close) { const P = (x, v) => [x, .42 + v, -.932 + v * .2]; G.decal('decal', 'plate_moto', [[P(.095, -.055), P(-.095, -.055)], [P(.095, .055), P(-.095, .055)]]); }
+  G.box('trim', C.black, 0, .455, -.90, .05, .1, .02, .2); G.box('trim', close ? C.seal : '#e8e3d2', 0, .42, -.925, .2, .13, .01, .2); if (close) { const P = (x, v) => [x, .42 + v, -.932 + v * .2]; G.decal('plate', 'plate', [[P(.095, -.055), P(-.095, -.055)], [P(.095, .055), P(-.095, .055)]]); }
 }
 function scootFork(G, L) {
   const { t, far, fine, close } = L, S = BIKE.scooter, st = S.stem, ax = S.axle, g = S.grip, n = far ? 6 : fine ? 22 : 10;
@@ -197,6 +197,7 @@ const M4 = new THREE.Matrix4(), moved = (geo, x, y, z, tag) => { const o = {}; f
 export const buildBike = (id) => (l = 'near') => {
   const S = BIKE[id], who = l.endsWith('+'), lv = Object.assign(level(who ? l.slice(0, -1) : l), { who }), one = (f, ...a) => { const G = bag(false, lv.close); f(G, ...a); return G.finish(); }, [frame, fork, wheel] = id === 'moto' ? [motoFrame, motoFork, motoWheel] : id === 'scooter' ? [scootFrame, scootFork, scootWheel] : [cycleFrame, cycleFork, cycleWheel];
   if (l === 'player') return { geo: one(frame, lv), fork: moved(one(fork, lv), -S.stem[0], -S.stem[1], -S.stem[2], ''), wheel: [one(wheel, [0, 0, 0], false, lv), one(wheel, [0, 0, 0], true, lv)], crank: S.crank ? one(cycleCrank, lv) : null };
+  if (l === 'player+') { const o = buildBike(id)('player'), G = bag(false, true); dummy(G, id, { ...lv, far: false }); o.geo = { ...o.geo, ...Object.fromEntries(Object.entries(G.finish()).map(([k, g]) => [k + '_rider', g])) }; return o; }
   const G = bag(false, true); frame(G, lv); fork(G, lv); wheel(G, S.axle, false, lv); wheel(G, [0, S.r, S.rear], true, lv); if (S.crank) cycleCrank(G, lv, S.crank); if (who) dummy(G, id, lv); return { geo: G.finish() };
 };
 

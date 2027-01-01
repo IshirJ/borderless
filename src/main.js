@@ -156,7 +156,7 @@ const race = createRaceIsland({ scene, maps: city.maps, kits: city.kits, mobile 
 let fine = false;      // tests: draw every triangle whatever the distance
 const cullWorld = chunkWorld(city.group, { cell: mobile ? 150 : 120, propRange: mobile ? 220 : best ? 480 : 340 });
 const cullView = () => cullWorld(camera.position, fine ? 0 : 1.7 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height);
-const nature = params.has('bake') ? null : createNature({ scene, city, mobile });
+const nature = params.has('bake') ? null : createNature({ scene, city, mobile }); metro.nature = nature;
 const car = createCar(carModel);
 const player = createPlayer(people);
 const life = createLife(scene, carModel, city, { mobile, people, makePedestrian: createPedestrian }); life.setMetro(metro);
@@ -873,7 +873,7 @@ function frame(now) {
   if (live && outside) { rigid?.update(dt, inCar && !car.held ? car.state : null); sparks?.update(dt); blast.update(dt, sx.x, sx.z, inCar, sx.y); if (carDead && !inCar && Math.hypot(car.state.x - sx.x, car.state.z - sx.z) > 160) { const q = city.spawn.car; mended(); car.setPose(q.x, q.z, q.h); } }
   car.ail = damage > 55 ? (damage - 55) / 45 : 0;
   metro.update(camera.position); { const c = camera.position; let far = (mobile ? 900 : 1300) + (mobile ? 900 : 1500) * THREE.MathUtils.clamp(Math.max((c.z - 215) / 120, (c.y - 25) / 60), 0, 1) ; far *= weather?.state.reach ?? 1; scene.fog.far += (far - scene.fog.far) * Math.min(1, dt * 1.5 + (dt ? 0 : 1)); }      // over open water and from the air you see further
-  camera.userData.lines = innerHeight * pixelRatio; city.update(dt, game.time, camera.position); street.update(dt, camera); if (game.mode !== 'craft') street.lend(sx.x, sx.z, game.mode === 'car' ? 12 + Math.abs(car.state.speed) * .6 : 9);
+  camera.userData.lines = innerHeight * pixelRatio; city.update(dt, game.time, camera.position); street.update(dt, camera); if (game.mode !== 'craft') street.lend(sx.x, sx.z, game.mode === 'car' ? 12 + Math.abs(car.state.speed) * .6 : mobile ? 27 : 31);
   lens.value = photo.on || game.view === 'first' ? 0 : 3; if (photo.on) photo.update(raw); else if (film.on) filmCamera(raw); else updateCamera(dt); if (live) suit.shot(camera, dt); if (outside) { cullView(); nature?.update(dt, camera); farCar(); life.pack(camera); } else life.own = null;
   if (live && outside) {      // engines close to the ground blow dust, sand or spray away
     const c = game.mode === 'craft' ? craft.active : null; if (suit.flying) ruin.touch.suit(player.state, suit.thrust, suit.v); else if (heroes.flying && heroes.thrust > .1) ruin.touch.suit(player.state, heroes.thrust, heroes.v); else if (c) ruin.touch.craft(c);
@@ -958,7 +958,7 @@ if (params.has('bake')) window.__bake = async () => {
 // cities: the one you are at, then whatever lies on the next fourteen seconds of your path (a city takes seconds to build), so it stands there when you arrive. A phone never keeps more than two
 const cityGap = (C, x, z) => Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1));
 function keepCities() {
-  const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state, v = suit.flying ? suit.vel : game.mode === 'craft' ? craft.active?.v : null, sp = v ? Math.hypot(v.x, v.z) || 0 : 0, all = metro.cities, held = () => Object.keys(all), most = mobile ? 2 : 99;
+  const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state, v = suit.flying ? suit.vel : heroes?.flying ? heroes.v : game.mode === 'craft' ? craft.active?.v : null, sp = v ? Math.hypot(v.x, v.z) || 0 : 0, all = metro.cities, held = () => Object.keys(all), most = mobile ? 2 : 99;
   if (coming && (all[coming.id] || performance.now() - coming.at > 3e4)) coming = null;
   const onWay = (C) => { let d = 1e9; for (let s = 0; s <= (sp > 60 ? 14 : 0); s++) d = Math.min(d, cityGap(C, p.x + v?.x * s || p.x, p.z + v?.z * s || p.z)); return d; }, left = (C) => sp > 300 && [C.x0, C.x1].every((x) => [C.z0, C.z1].every((z) => (x - p.x) * v.x + (z - p.z) * v.z < -40 * sp)), trim = (n) =>      // left: all of it is behind you, and at this speed it is out of reach in a blink
      { const far = (id) => (left(all[id]) ? 1e8 : onWay(all[id])), L = held().sort((a, b) => far(b) - far(a)); while (L.length > n && far(L[0]) > 300 && metro.drop(L[0])) L.shift(); return L.length <= n; };
@@ -971,5 +971,5 @@ function keepCities() {
   if (held().length >= most && !trim(most - 1) && (next.s > 6 || sp <= 300)) return;      // due within six seconds: it is prepared beside the two that stand, and takes its place when one of them is behind you (metro.hold)
   metro.load(next.id); coming = { id: next.id, at: performance.now(), fast: sp > 300 };
 }
-setInterval(keepCities, 300); setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; race.near(p.x, p.z); }, 1000); if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
+setInterval(keepCities, 300); setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; race.near(p.x, p.z, Math.hypot(p.x - (passed.x ?? p.x), p.z - (passed.z ?? p.z))); passed.x = p.x; passed.z = p.z; }, 1000); const passed = {}; if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
 window.__game = { tidy, pace, slices, viewList, horizon, drawOnce: () => draw(0), race, bystanders, pad, photo, saveFile, lives, places, ambient, raceFleet, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };

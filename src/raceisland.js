@@ -59,7 +59,8 @@ export function createRaceIsland({ scene, maps, kits, mobile }) {
   function empty() { doubles?.dispose(); crowd?.dispose(); sky?.dispose(); doubles = crowd = sky = null; }
   function drop() { asked = false; if (!built) return; pads?.close(); pads?.giveBack(); empty(); racing?.stop(); menu?.close(); g?.weather?.dropLamps(built.lamps); g?.weather?.dropLamps(slabs); built.dispose(); built = null; home(); }
   const away = (x, z) => Math.max(0, Math.hypot(Math.max(0, Math.abs(x - ISLE.x) - ISLE.half), Math.max(0, Math.abs(z - ISLE.z) - ISLE.half)));
-  function near(x, z) { if (S.on || menu?.open || pads?.open || pads?.lent && g.craft?.active === pads.lent && away(x, z) < 6000) return; const d = away(x, z), r = mobile ? 900 : 2200; if (d < r) { if (!built && !busy) load(); } else if (d > r + (mobile ? 700 : 1800) && (built || busy) && !going) drop(); }
+  /** v: how fast you go by (m/s). At speed it is only built when you are all but there, not for everybody who flies past */
+  function near(x, z, v = 0) { if (S.on || menu?.open || pads?.open || pads?.lent && g.craft?.active === pads.lent && away(x, z) < 6000) return; const d = away(x, z), r = mobile ? 900 : 2200; if (d < r && (v < 70 || d < 500)) { if (!built && !busy) load(); } else if (d > r + (mobile ? 700 : 1800) && (built || busy) && !going) drop(); }
   let going = false;
   function dusk() { const n = g?.weather?.state.night || 0; if (Math.abs(n - nightWas) > .004) { nightWas = n; built.setNight(n); } }
 

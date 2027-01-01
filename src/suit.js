@@ -7,7 +7,7 @@ import { createSplash } from './splash.js';
 import { buildSuit, FINISHES } from './suitmodel.js';
 import { createPad, ICON } from './heropad.js';
 import { createForce } from './force.js';
-import { createMotion, spring } from './motion.js';
+import { createMotion, createWayOut, spring } from './motion.js';
 import { buildPetrel, nameOf, jobOf } from './suitkit.js';
 import { FLEET } from './fleet.js';
 
@@ -359,7 +359,7 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
 
   /* ================================================================ flight */
   /* how to come down: picked while still in the air, by the way you come in; never the same one, on the same side, twice running */
-  const down1 = { p: null, last: '', side: 0, on: false, t: 0, free: 0, quick: false, k: { x: 0, v: 0 }, h: { x: 0, v: 0 }, up: { x: 0, v: 0 }, stance: { k: 0, foot: null, knee: -1, back: 0, hand: null, handK: 0, rise: 0, quick: false } }; let down0 = 0;
+  const way = createWayOut(city), down1 = { p: null, last: '', side: 0, on: false, t: 0, free: 0, quick: false, k: { x: 0, v: 0 }, h: { x: 0, v: 0 }, up: { x: 0, v: 0 }, stance: { k: 0, foot: null, knee: -1, back: 0, hand: null, handK: 0, rise: 0, quick: false } }; let down0 = 0;
   function pickLanding(I) {
     const flat = Math.hypot(v.x, v.z), push = Math.hypot(I.moveX, I.moveZ) > .2, L = dive ? ['slam', 'twin'] : flat > 9 ? ['skid', 'fist'] : push && flat > 1.5 ? null : down0 < 1 ? null : down0 < 3 ? ['crouch', 'brace'] : ['fist', 'brace']; if (!L) return;
     const name = L[0] === down1.last ? L[1] : L[1] === down1.last ? L[0] : L[Math.random() < (L[0] === 'skid' || L[0] === 'crouch' ? .25 : .5) ? 1 : 0]; down1.side = 1 - down1.side; down1.last = name; down1.p = LANDING[name][down1.side]; down1.on = false; down1.t = 0;
@@ -396,19 +396,20 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
     const V = v.length(), go = boost && n > .1; thrust += ((go ? 1 : .32 + Math.min(1, n) * .28) - thrust) * (1 - Math.exp(-6 * dt));
     if (go && !boosting) { sound.boost(); v.addScaledVector(want, 2.5); t.copy(want).normalize(); ring(p.x, p.y + .9, p.z, 3.2, .4, t.clone()); } boosting = go;
     // straight down with power: the slam
-    alt = p.y - floor(p.x, p.y, p.z).y; const plunge = I.up < 0 && Math.hypot(I.moveX, I.moveZ) < .5 && !deep && !fl.wet && !held; if (plunge && !dive && (alt > 9 || boost)) dive = true; if (!plunge && v.y > -12) dive = false;
+    alt = p.y - floor(p.x, p.y, p.z).y; const plunge = I.up < 0 && Math.hypot(I.moveX, I.moveZ) < .5 && !deep && !fl.wet && !held, flatV = Math.hypot(v.x, v.z), steep = v.y < -25 && -v.y > flatV * .6 && !deep && !fl.wet; if (steep && alt < -v.y * 1.2) dive = true; else if (plunge && flatV < 30 && !dive && (alt > 9 || boost)) dive = true; if (!plunge && v.y > -12) dive = false;
     if (dive && plunge) { v.x *= Math.exp(-2.5 * dt); v.z *= Math.exp(-2.5 * dt); v.y = Math.max(v.y - 95 * dt, -125); if (v.y < -70 && !diveBoom) { diveBoom = true; ring(p.x, p.y + 2, p.z, 9, .45, null, [1.6, 1.8, 2]); ring(p.x, p.y + 1, p.z, 5, .35); tone('sine', 70, 30, .5, .5); onBump(.4); } }
     else if (go) { t.copy(want).normalize(); const along = Math.max(v.dot(t), 0); v.lerp(t.multiplyScalar(Math.max(along, V * .985)), 1 - Math.exp(-2.6 * dt)); { const n2 = Math.ceil(dt * 90), h2 = dt / n2, part = (held ? .5 : 1) * (1 - storm.k * .55); let gain = 0; for (let i = 0; i < n2; i++) gain += push(Math.min(V + gain, TOP)) * (deep ? SEA_PUSH : 1) * part * h2; v.addScaledVector(want.normalize(), gain); } { const s = v.length(), most = deep ? TOP * SEA_PUSH : TOP; if (s > most) v.multiplyScalar(most / s); } if (storm.k > .5 && V > 95) v.multiplyScalar(Math.exp(-dt * 1.5)); } else { want.multiplyScalar(CRUISE * (1 - storm.k * .35) * (deep ? SEA_PUSH : 1)); { const e = 1 - .8 * clamp(nigh.x, 0, 1); want.x *= e; want.z *= e; }      // coming in to land: shed speed until the legs can run with it
      v.lerp(want, 1 - Math.exp(-((n > .1 ? (V > CRUISE + 4 && want.dot(v) > 0 ? 1.5 : 2.4) : 1.7) + smooth(60, 400, V) * (want.dot(v) < 0 ? 3.4 : n > .1 ? .5 : 1.6)) * dt)); }      // letting go of the power brings you back to cruising speed in about two seconds, letting go of everything stops you, pulling back soonest of all
     if (!dive && !boost && I.up < 0 && alt < 12 && !fl.wet) v.y = Math.max(v.y, -2.7 - alt * 1.7);      // easing down on to its feet
+    if (I.up < 0 && !boost && !dive && !deep && !fl.wet && flatV > 16 && alt < 30) { const e = Math.exp(-2.6 * (1 - alt / 40) * dt); v.x *= e; v.z *= e; v.y = Math.max(v.y, -3 - alt * (flatV > 36 ? .7 : 1.3)); }      // fast and low: skim along and shed speed, then the feet
     if (jump.push > 0) { const h = Math.min(dt, jump.push); jump.push -= dt; v.y += (jump.vy - 2.6) / .24 * h; }      // the legs straighten and the jets take over: no sudden start
     brake = clamp(spring(br, n < .1 && Math.hypot(v.x, v.z) > 9 && !deep ? 1 : 0, 7.5, dt), 0, 1);
     // about to touch down: judged from height and speed of fall, before any contact
     if (v.y > -.4) down0 = alt;
-    { const fl0 = Math.hypot(v.x, v.z), when = v.y < -.8 && !fl.wet && !deep && !boost && fl0 < 36 ? alt / -v.y : 9; spring(nigh, 1 - (dive ? smooth(.45, 1.1, when) : smooth(.22, .8, when)), dive ? 16 : 11, dt); if (nigh.x > .1 && fl0 > 5.5 && !dive) { const e = Math.exp(-(fl0 > 12 ? 7 : down1.p?.name === 'skid' ? .8 : 3.2) * nigh.x * dt); v.x *= e; v.z *= e; } if (nigh.x > .2 && !dive && alt < 8) v.y += Math.max(0, -3.4 - alt * 1.9 - v.y) * (1 - Math.exp(-9 * dt)); }
+    { const fl0 = Math.hypot(v.x, v.z), when = v.y < -.8 && !fl.wet && !deep && (dive || !boost && fl0 < 36) ? alt / -v.y : 9; spring(nigh, 1 - (dive ? smooth(.45, 1.1, when) : smooth(.22, .8, when)), dive ? 16 : 11, dt); if (nigh.x > .1 && fl0 > 5.5 && !dive) { const e = Math.exp(-(fl0 > 12 ? 7 : down1.p?.name === 'skid' ? .8 : 3.2) * nigh.x * dt); v.x *= e; v.z *= e; } if (nigh.x > .2 && !dive && alt < 8) v.y += Math.max(0, -3.4 - alt * 1.9 - v.y) * (1 - Math.exp(-9 * dt)); }
     if (V < SOUND * .8) boomed = false; else if (V > SOUND && !boomed) { boomed = true; t.copy(v).normalize(); ring(p.x, p.y + 1, p.z, 22, .7, t.clone(), [1.6, 1.8, 2]); ring(p.x, p.y + 1, p.z, 12, .5, t.clone(), [2, 2.2, 2.4]); onBoom(); tell('Through the wall.'); bash(p.x, p.y, p.z, t, 'sonic', .4, 22); energy = Math.max(0, energy - COST.boom); }
     if (!down1.p && nigh.x > .06 && !held && !deep && !fl.wet) pickLanding(I); landing(dt, clamp(nigh.x, 0, 1), I);
-    const steps = Math.max(1, Math.ceil(V * dt / 1.4)), h = dt / steps;
+    const trapped = way.free(dt, p, v), steps = trapped ? 0 : Math.max(1, Math.ceil(V * dt / 1.4)), h = dt / steps;
     for (let i = 0; i < steps; i++) {
       const x = p.x + v.x * h, z = p.z + v.z * h; let y = p.y + v.y * h; const roof = city.roofAt(x, z);
       if (roof > 2.5 && y < roof - 1.8 && (y > -1 || groundY(x, z) > y + .3)) { const a = city.roofAt(x, p.z), b = city.roofAt(p.x, z), hard = V > 24; if (hard) { onBump(Math.min(1, V / 120)); spark(p.x, y + 1, p.z, 14, 6, AMBER); smoke(p.x, y + 1, p.z, 6, 3, 1, .45); } if (!(a > 2.5 && y < a - 1.8)) { v.z *= -.15; p.x = x; } else if (!(b > 2.5 && y < b - 1.8)) { v.x *= -.15; p.z = z; } else { v.x *= -.2; v.z *= -.2; } { const g = floor(p.x, y, p.z); p.y = g.wet ? y : Math.max(y, g.y + .02); } continue; }

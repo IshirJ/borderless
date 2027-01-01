@@ -22,6 +22,17 @@ export const row = (n) => ({ x: new Float32Array(n), v: new Float32Array(n) });
 const reach = (o, i, full, a0 = .9, a1 = .985) => { const d = Math.hypot(o[i], o[i + 1], o[i + 2]), from = full * a0, most = full * a1; if (d <= from) return; const k = (from + (most - from) * (1 - Math.exp(-(d - from) / (most - from)))) / d; o[i] *= k; o[i + 1] *= k; o[i + 2] *= k; };
 const log = (q, out) => { const s = q.w < 0 ? -1 : 1, l = Math.hypot(q.x, q.y, q.z), a = 2 * Math.atan2(l, q.w * s), k = l > 1e-7 ? a / l * s : 2 * s; return out.set(q.x * k, q.y * k, q.z * k); }, exp = (v, out) => { const a = v.length(), k = a > 1e-7 ? Math.sin(a / 2) / a : .5; return out.set(v.x * k, v.y * k, v.z * k, Math.cos(a / 2)); };
 
+/** A building can appear around somebody who flies faster than a city is built. free() carries them out the short way, through the roof or the wall, in a few frames: true while that lasts */
+export function createWayOut(city) {
+  let to = null, tick = 0;
+  return { free(dt, p, v) {
+    if (!to) { const r = city.roofAt(p.x, p.z); if (!(r > 2.5 && p.y < r - 1.8) || !city.wayOut) return false; to = city.wayOut(p.x, p.z, p.y); tick = 0; if (!to) return false; to.roof = to.up < to.d * 1.5 ? p.y + to.up + .1 : 0; }
+    const go = Math.max(60, to.roof ? to.up / .3 : to.d / .3) * dt; let done;
+    if (to.roof) { p.y = Math.min(to.roof, p.y + go); v.y = Math.max(v.y, 1); done = p.y >= to.roof; } else { const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz), k = d > go ? go / d : 1; p.x += dx * k; p.z += dz * k; done = k === 1; if (done && v.x * dx + v.z * dz < 0) { v.x *= .2; v.z *= .2; } }
+    if (done || ++tick > 90) to = null; return true;
+  } };
+}
+
 export function createMotion(player) {
   const P = player.state, J = player.joints, tilt = J.Bip01.parent ? findTilt() : null, hip = J.Bip01, SIDE = ['L', 'R'];
   function findTilt() { let o = J.Bip01; while (o.parent && o.parent !== player.object3D) o = o.parent; return o; }

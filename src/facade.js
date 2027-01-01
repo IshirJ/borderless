@@ -128,7 +128,7 @@ export const WALL = `
     Lw=normalize((vec4(sunLights[0].direction,0.)*viewMatrix).xyz);
     #endif
     vec3 Ls=vec3(dot(Lw,T),Lw.y,dot(Lw,N0)); vec2 ld=Ls.z>.02?clamp(Ls.xy/Ls.z,vec2(-4.),vec2(4.)):vec2(0.); float big=vn(vec2(u*.16,v*.10)+sd*40.)*.62+vn(vec2(u*.5,v*.33)+sd*17.)*.38;
-    vec3 trim=tone*1.18, frameC=vec3(.05), avgGlass=vec3(.06,.075,.085); float bw=3., rz=.1, dp=.2; vec2 mun=vec2(1.,2.); B.pk=1.; B.pw=0.; B.bk=1.; B.bh=0.; B.sill=0.; B.hoodW=0.; B.hoodH=0.; B.cor=0.; B.rail=0.; float sc=layer>5.5&&layer<6.5?1.:2.;
+    vec3 trim=tone*1.18, frameC=vec3(.05), avgGlass=vec3(.06,.075,.085); float bw=3., rz=.1, dp=.2; vec2 mun=vec2(1.,2.); B.pk=1.; B.pw=0.; B.bk=1.; B.bh=0.; B.sill=0.; B.hoodW=0.; B.hoodH=0.; B.cor=0.; B.rail=0.; float sc=layer>5.5&&layer<6.5?1.:layer==5.?1.25:2.;      // cut stone: courses a hand and a half high, as masons lay them
     vec4 W=vec4(.26,.74,.26,.80); bool curtain=st<.5;
     if(curtain){ bw=1.5; W=vec4(.03,.97,.06+.20*step(.5,h3),.995); rz=.10; dp=.03; B.pw=h2<.7?.07:0.; B.bh=h2>.35?.14:0.; if(h4>.72){ B.pk=4.; B.pw=.55; rz=.35; } trim=h3<.35?vec3(.50,.51,.51):h3<.6?vec3(.07,.07,.075):h3<.8?vec3(.62,.61,.58):vec3(.16,.11,.07); mun=vec2(1.); }
     else if(st<1.5){ bw=2.5+sd*.9; rz=.07; dp=.20; B.sill=.10; B.hoodH=.20; B.hoodW=.14; trim=layer>5.5&&layer<7.5?mix(vec3(.44,.38,.29),vec3(.33,.20,.14),step(.62,h3)):tone*1.15; if(h2>.45){ B.pk=h4>.5?2.:3.; B.pw=.62; rz=.13; } if(h3>.3){ B.bk=h3>.6?4.:3.; B.bh=.24; } if(layer<5.5&&h4>.45){ W=vec4(.20,.80,.22,.84); } frameC=h4<.4?vec3(.05,.06,.055):h4<.75?vec3(.50,.49,.46):vec3(.10,.06,.04); B.cor=H>12.?.55:0.; }
@@ -142,9 +142,9 @@ export const WALL = `
     else { bw=2.35+h2*.4; W=vec4(.27,.73,.20,.82); rz=.03; dp=.15; B.sill=.07; B.hoodH=layer>6.5?.26:.16; B.hoodW=.02; mun=vec2(3.,4.); trim=layer>5.5?mix(vec3(.55,.52,.45),tone*.75,step(.6,h3)):tone*1.12; frameC=vec3(.66,.65,.61); B.bk=20.; B.cor=.35; }
     float fine=1.-smoothstep(.03,.12,px), rel=1.-smoothstep(.30,.9,px);
     // ---------------------------------------------------- material of the wall, kept apart from its shape
-    vec3 tx=scan(vF.xy/sc,layer); vec2 bk=vF.xy/vec2(.225,.075); bk.x+=.5*mod(floor(bk.y),2.); float brick=(layer==6.||layer==7.)&&!curtain?1.:0.; vec3 mat=tone*mix(tx,vec3(1.),smoothstep(.06,.5,px)); vec3 nt=texture(uN,vec3(vF.xy/sc,layer)).xyz*2.-1.;
+    vec3 tx=scan(vF.xy/sc,layer); if(layer==5.) tx=mix(vec3(1.),tx,.55); vec2 bk=vF.xy/vec2(.225,.075); bk.x+=.5*mod(floor(bk.y),2.); float brick=(layer==6.||layer==7.)&&!curtain?1.:0.; vec3 mat=tone*mix(tx,vec3(1.),smoothstep(.06,.5,px)); vec3 nt=texture(uN,vec3(vF.xy/sc,layer)).xyz*2.-1.;
     if(brick>.5) mat*=1.+.30*(h1(floor(bk)+sd*50.)-.5)*fine;
-    else if(layer==5.){ vec2 a=vF.xy/vec2(1.15,.52); a.x+=.5*mod(floor(a.y),2.); vec2 e=min(fract(a),1.-fract(a))*vec2(1.15,.52); float j=(1.-smoothstep(.006,.014+px,min(e.x,e.y)))*(1.-smoothstep(.06,.2,px)); mat*=(1.+.16*(h1(floor(a)+sd*31.)-.5))*(1.-.42*j); }
+    else if(layer==5.){ vec2 a=vF.xy/vec2(.86,.36); a.x+=.5*mod(floor(a.y),2.); vec2 e=min(fract(a),1.-fract(a))*vec2(.86,.36); float j=(1.-smoothstep(.003,.008+px,min(e.x,e.y)))*(1.-smoothstep(.06,.2,px)); mat*=(1.+.13*(h1(floor(a)+sd*31.)-.5))*(1.-.26*j); }
     else if(!curtain&&st<8.){ vec2 a=vec2(u/(bw),(v-gh)/fh); float j=pu(v-gh,fh,0.,.022,fw.y)+pu(u,bw*2.,0.,.022,fw.x); mat*=1.-.30*min(j,1.)*step(st,7.5); }
     float stain=vn(vec2(u*3.1,v*.22+sd*30.)), gr=mix(.72,1.,smoothstep(-.3,3.2,v+big*1.8-.6)); vec3 dirt=vec3(.86+.28*big)*gr; dirt*=1.-.26*smoothstep(.55,.9,stain)*smoothstep(H-14.,H,v)*step(.5,st);
     float Rg=0., Rp=0., Re=9.; bool blank=L<1.9, front=gc>1.5&&gc<19.||gc==30.;

@@ -14,8 +14,29 @@ const MIX = {
 };
 const KERB = { nyc: ['gt', 'suv', 'moto', 'bicycle', 'muscle', 'van', 'wedge', 'sedan', 'taxi', 'classic', 'rally', 'scooter'], miami: ['suv', 'roadster', 'scooter', 'bicycle', 'wedge', 'muscle', 'coupe', 'classic', 'desert', 'hyper', 'gt', 'bubble'], la: ['classic', 'roadster', 'suv', 'moto', 'pickup', 'bicycle', 'rod', 'wedge', 'muscle', 'van', 'gt', 'rally', 'desert'] };
 const FULL = {}, CROWD = {}; for (const id in CITIES) { const c = CITIES[id]; FULL[id] = c.full; CROWD[id] = c.crowd; if (c.mix) { MIX[id] = c.mix; KERB[id] = c.kerb; } }
+// the everyday cars of each place, in about the share you meet them there
+Object.assign(MIX, {
+  nyc: ['nycab', 'saloon', 'nycab', 'parcel', 'suv', 'nycab', 'bus', 'ev', 'nycab', 'moto', 'saloon', 'nycab', 'police', 'school', 'van', 'nycab', 'lux', 'fire', 'medic', 'muscle', 'truck'],
+  midtown: ['nycab', 'nycab', 'saloon', 'bus', 'nycab', 'parcel', 'lux', 'nycab', 'ev', 'nycab', 'fire', 'suv', 'nycab', 'police', 'medic', 'nycab', 'gt', 'school', 'truck'],
+  miami: ['roadster', 'wedge', 'saloon', 'lux', 'muscle', 'scooter', 'roadster', 'classic', 'hyper', 'ev', 'nycab', 'gt', 'suv', 'coupe', 'police', 'bus', 'rod', 'school'],
+  beach: ['roadster', 'classic', 'wedge', 'roadster', 'lux', 'scooter', 'gt', 'nycab', 'hyper', 'saloon', 'coupe', 'police', 'roadster', 'bus', 'classic', 'medic'],
+  la: ['ev', 'pickup', 'suv', 'ev', 'roadster', 'saloon', 'lux', 'pickup', 'moto', 'desert', 'ev', 'classic', 'muscle', 'police', 'parcel', 'bus', 'wedge', 'fire', 'school'],
+  london: ['cab', 'decker', 'hatch', 'cab', 'saloon', 'van', 'decker', 'cab', 'hatch', 'ev', 'cab', 'moto', 'decker', 'lux', 'police', 'cab', 'medic', 'hatch', 'parcel'],
+  dubai: ['lux', 'hyper', 'dxbcab', 'lux', 'wedge', 'suv', 'dxbcab', 'gt', 'lux', 'saloon', 'desert', 'coupe', 'dxbcab', 'police', 'lux', 'bus', 'undertow', 'medic'],
+  singapore: ['sgcab', 'saloon', 'decker', 'sgcab', 'hatch', 'lux', 'moto', 'sgcab', 'decker', 'saloon', 'van', 'sgcab', 'minibus', 'scooter', 'ev', 'police', 'truck', 'medic'],
+  hongkong: ['hkcab', 'hkcab', 'decker', 'minibus', 'hkcab', 'saloon', 'decker', 'hkcab', 'minibus', 'van', 'lux', 'hkcab', 'moto', 'decker', 'truck', 'police', 'hkcab', 'medic', 'ev'],
+  bangalore: ['rick', 'moto', 'scooter', 'rick', 'hatch', 'moto', 'rick', 'bus', 'scooter', 'hatch', 'rick', 'lorry', 'scooter', 'moto', 'hatch', 'rick', 'minibus', 'scooter', 'rick', 'suv', 'moto', 'police', 'medic'] });
+Object.assign(KERB, {
+  nyc: ['saloon', 'suv', 'parcel', 'ev', 'bicycle', 'saloon', 'lux', 'moto', 'van', 'muscle', 'nycab', 'hatch'], midtown: ['saloon', 'parcel', 'suv', 'nycab', 'lux', 'bicycle', 'van', 'ev', 'moto', 'saloon'],
+  miami: ['roadster', 'saloon', 'suv', 'wedge', 'lux', 'scooter', 'muscle', 'ev', 'classic', 'bicycle', 'coupe', 'hyper'], beach: ['classic', 'roadster', 'scooter', 'saloon', 'gt', 'lux', 'bicycle', 'wedge', 'coupe', 'roadster'],
+  la: ['ev', 'pickup', 'suv', 'saloon', 'classic', 'roadster', 'ev', 'moto', 'lux', 'pickup', 'bicycle', 'hatch', 'muscle'], london: ['hatch', 'saloon', 'bicycle', 'hatch', 'ev', 'lux', 'van', 'bubble', 'hatch', 'moto', 'saloon', 'scooter'],
+  dubai: ['lux', 'saloon', 'hyper', 'lux', 'gt', 'suv', 'wedge', 'ev', 'desert', 'lux'], singapore: ['saloon', 'hatch', 'lux', 'scooter', 'ev', 'saloon', 'moto', 'bicycle', 'van', 'hatch'], hongkong: ['saloon', 'van', 'hatch', 'moto', 'lux', 'hkcab', 'saloon', 'scooter', 'minibus', 'ev'],
+  bangalore: ['scooter', 'moto', 'hatch', 'scooter', 'rick', 'moto', 'hatch', 'scooter', 'bicycle', 'hatch', 'moto', 'suv'] });
+/** every kind a city needs, so that they can be made before you arrive */
+export const kindsOf = (id) => [...new Set([...(MIX[id] || []), ...(KERB[id] || [])])];
 // what taxis and buses wear in each city
 const TOWN = { nyc: { bus: '#dfe5ea' }, midtown: { bus: '#dfe5ea' }, miami: { bus: '#e9ebe6', taxi: '#e7c21a' }, beach: { bus: '#dfeee8', taxi: '#e7c21a' }, la: { bus: '#c9581c', taxi: '#e0b322' }, london: { taxi: '#0c0d0f', decker: '#a3141a' }, dubai: { taxi: '#e6dcc4', bus: '#a81f24' }, singapore: { taxi: '#1b4c93', bus: '#3c8a3a', decker: '#3c8a3a' }, hongkong: { taxi: '#a8161b', decker: '#b01c20', bus: '#e2c21e' }, bangalore: { taxi: '#eceae2', bus: '#2a61a6', rick: '#1c6b38' } };
+Object.assign(TOWN.hongkong, { minibus: '#ece3c4' }); Object.assign(TOWN.singapore, { minibus: '#eceae4' });
 const PAINTS = { london: ['#15171a', '#3a4046', '#b9bdc1', '#e4e4e0', '#1c2c44', '#5a1418', '#1f3a2c'], dubai: ['#f0efea', '#f0efea', '#0f1012', '#c9c4b8', '#8e8f92', '#d8b35a', '#a01218'], bangalore: ['#eceae4', '#c9ccce', '#8c1a1c', '#eceae4', '#3b4046', '#1e3f78', '#a8a196'], singapore: ['#e9e9e6', '#16181b', '#9da2a6', '#2b3f66', '#7a1519', '#c8ccd0'], hongkong: ['#eceae6', '#101114', '#9fa3a8', '#eceae6', '#26344a', '#c9a24a'], beach: ['#8fd0cf', '#f2c6c4', '#f3ead2', '#e8553c', '#f2d04a', '#ffffff', '#5fa8c8'] };
 const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const rest = () => new Promise((ok) => setTimeout(ok, 0)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), FAST = /motor|trunk|link/, OFF = /pedestrian|service|living/;
@@ -324,7 +345,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
   function snap(x, z, px, pz) { let best = null, bd = 1e12; const N = netAt(x, z); if (!N) return null; around(N.starts, x, z, 160, (S) => { const d = (S.x - x) ** 2 + (S.z - z) ** 2; if (d < bd && (S.x - px) ** 2 + (S.z - pz) ** 2 > 45 * 45 && !cars.some((o) => (o.x - S.x) ** 2 + (o.z - S.z) ** 2 < 49)) { bd = d; best = S; } }); if (best) at(best.l.p, best.s, O); return best && { x: O.x, z: O.z, h: Math.atan2(O.dx, O.dz) }; }
 
   /* ================================================================ once a frame */
-  let net = null, ox = 1e9, oz = 1e9, lx = 1e9, lz = 1e9, sx = 1e9, sz = 1e9, frame = 0; const guests = [];
+  let net = null, ox = 1e9, oz = 1e9, lx = 1e9, lz = 1e9, sx = 1e9, sz = 1e9, frame = 0, lastX = 0, lastZ = 0; const guests = [];
   function leaveTown() {      // back over the water: the borrowed cars go, the first city's own return to its streets
     for (const c of guests) { const i = cars.indexOf(c); if (i >= 0 && c.guest) { kit.release(c); cars.splice(i, 1); } } guests.length = 0;
     for (let i = cars.length - 1; i >= 0; i--) if (cars[i].slot) { drop(cars[i]); cars.splice(i, 1); }
@@ -333,13 +354,13 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
   }
   const gap = (C, x, z) => Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1));
   function update(dt, px, pz) {
-    clock += dt; frame++; fresh = false;
+    clock += dt; frame++; fresh = false; lastX = px; lastZ = pz;
     if (mobile && frame % 60 === 0) for (const id in nets) if (nets[id] !== net && !nets[id].wait && gap(nets[id].C, px, pz) > 700) delete nets[id];      // phones keep the traffic of one city
-    for (const id in metro.cities) if (metro.cities[id].ready && !nets[id] && (!mobile || gap(metro.cities[id], px, pz) < 500)) { nets[id] = { wait: true }; build(metro.cities[id]).then((n) => { nets[id] = n; }, (e) => console.error('metro life', id, e)); }
+    for (const id in metro.cities) if (metro.cities[id].ready && !nets[id] && (!mobile || gap(metro.cities[id], px, pz) < 500)) { nets[id] = { wait: true }; build(metro.cities[id]).then((n) => { nets[id] = n; if (!net || gap(n.C, lastX, lastZ) < 600) kit.prepare?.(kindsOf(id)); }, (e) => console.error('metro life', id, e)); }
     for (const id in nets) if (nets[id].C?.gone && nets[id] !== net) delete nets[id];
     let N = null; if (pz > 560) for (const id in nets) { const C = nets[id].edges && nets[id].C; if (C && px > C.x0 - 110 && px < C.x1 + 110 && pz > C.z0 - 110 && pz < C.z1 + 110 && (!N || metro.siteAt(px, pz) === C)) N = nets[id]; }
     const jump = Math.hypot(px - lx, pz - lz) > 70; if (dt > 0) { const k = Math.min(1, dt * 3); if (jump) vx = vz = 0; else { vx += ((px - lx) / dt - vx) * k; vz += ((pz - lz) / dt - vz) * k; } } lx = px; lz = pz;
-    const moved = N !== net; if (moved) { if (net) leaveTown(); net = N; ox = sx = 1e9; for (const c of cars) c.town = c.town || null; }
+    const moved = N !== net; if (moved) { if (net) leaveTown(); net = N; if (N) kit.prepare?.(kindsOf(N.id)); ox = sx = 1e9; for (const c of cars) c.town = c.town || null; }
     if (!net) return false;
     fresh = jump || moved;
     if (fresh || Math.hypot(px - ox, pz - oz) > 10) { ox = px; oz = pz; starts.length = 0; around(net.starts, px, pz, T.spawnMax, (S) => { const d = (S.x - px) ** 2 + (S.z - pz) ** 2; if (d < T.spawnMax ** 2) starts.push(S); }); kerbs(px, pz); pavements(px, pz); wake(px, pz); }
