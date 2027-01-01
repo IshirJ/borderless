@@ -147,6 +147,15 @@ export const WALL = `
     else if(layer==5.){ vec2 a=vF.xy/vec2(.86,.36); a.x+=.5*mod(floor(a.y),2.); vec2 e=min(fract(a),1.-fract(a))*vec2(.86,.36); float j=(1.-smoothstep(.003,.008+px,min(e.x,e.y)))*(1.-smoothstep(.06,.2,px)); mat*=(1.+.13*(h1(floor(a)+sd*31.)-.5))*(1.-.26*j); }
     else if(!curtain&&st<8.){ vec2 a=vec2(u/(bw),(v-gh)/fh); float j=pu(v-gh,fh,0.,.022,fw.y)+pu(u,bw*2.,0.,.022,fw.x); mat*=1.-.30*min(j,1.)*step(st,7.5); }
     float stain=vn(vec2(u*3.1,v*.22+sd*30.)), gr=mix(.72,1.,smoothstep(-.3,3.2,v+big*1.8-.6)); vec3 dirt=vec3(.86+.28*big)*gr; dirt*=1.-.26*smoothstep(.55,.9,stain)*smoothstep(H-14.,H,v)*step(.5,st);
+    #ifdef NEAR
+    float lay=vN.x, dep=vD; vec3 G=vN.y<.5?vec3(0.,0.,1.):vN.y<1.5?vec3(1.,0.,0.):vN.y<2.5?vec3(-1.,0.,0.):vN.y<3.5?vec3(0.,1.,0.):vec3(0.,-1.,0.), GN=T*G.x+up*G.y+N0*G.z;
+    { vec2 w=G.z>.5?vF.xy:G.x!=0.?vec2(dep,v):vec2(u,dep); float k1=1.-smoothstep(.0015,.007,px), k2=1.-smoothstep(.004,.02,px); float a=.5, b=.5, e=.5; bool seen=!(lay>4.5&&lay<5.5||lay>10.5&&lay<11.5);      // glass has no grain, and grain is not worth its price where a pixel cannot show it
+      if(seen&&px<.012){ b=vn(w*63.+9.); e=vn(w*17.+sd*30.); mat*=1.+k2*(b-.5)*.22+(e-.5)*.14*k2; nt.xy+=k2*(vec2(vn(w*63.+vec2(9.3,9.)),vn(w*63.+vec2(9.,9.3)))-b)*.35; }
+      if(seen&&px<.004){ a=vn(w*210.); mat*=1.+k1*(a-.5)*.34; nt.xy+=k1*(vec2(vn(w*210.+vec2(.35,0.)),vn(w*210.+vec2(0.,.35)))-a)*.45; }
+      float pit=smoothstep(.74,.80,b)*smoothstep(.5,.7,e)*k2; mat*=1.-.35*pit;
+      if(brick>.5){ vec2 f=min(fract(bk),1.-fract(bk))*vec2(.225,.075); float m=1.-smoothstep(.003,.0075+px*.7,min(f.x,f.y)); m*=k2; vec2 sg=(step(.5,fract(bk))*2.-1.)*vec2(1.-smoothstep(.004,.012,f.x),1.-smoothstep(.004,.012,f.y)); nt.xy+=sg*.9*k2; mat=mix(mat,mix(vec3(.34,.32,.29),tone,.25)*(.8+.4*a),m*.85); mat*=1.-.35*k2*step(.93,h1(floor(bk)+sd*13.))*step(G.z,2.); }
+      else if(layer==5.){ vec2 a5=vF.xy/vec2(1.15,.52); a5.x+=.5*mod(floor(a5.y),2.); vec2 f=min(fract(a5),1.-fract(a5))*vec2(1.15,.52), sg=(step(.5,fract(a5))*2.-1.)*vec2(1.-smoothstep(.008,.030,f.x),1.-smoothstep(.008,.030,f.y)); nt.xy+=sg*1.5*k2; mat*=1.+.10*k2*(vn(vF.xy*vec2(3.,19.)+floor(a5)*7.)-.5)*2.; } }
+    #endif
     float Rg=0., Rp=0., Re=9.; bool blank=L<1.9, front=gc>1.5&&gc<19.||gc==30.;
     if(ground&&front){
       // ================================================== what stands on the pavement: shops, lobbies, front doors, shutters
@@ -157,7 +166,11 @@ export const WALL = `
         float pil=min(.24,W0*.06), fTop=gh-.34, fBot=gh-1.18, oT=kind==2.?2.95:kind==3.?gh-.5:kind==4.?min(2.95,gh-1.):fBot-.10, oB=kind==2.||kind==4.||kind==3.?.03:kn>24.?.06:.38, x0=pil, x1=W0-pil, dz=kind==4.?.14:kind==2.?.34:.26; if(kind==2.){ float half_=min(.95,W0*.5-.15); x0=W0*.5-half_; x1=W0*.5+half_; }
         vec2 p0=vec2(u0,v), p1=p0-dir*dz*rel; bool shopK=kind>4.5; float dw=(shopK||kind==3.)&&W0>3.?1.:0.; // the glazed door of a shop is its first metre
         #define OPEN(p) max(sp(p.x,x0,x1,fw.x)*sp(p.y,oB,oT,fw.y),dw*sp(p.x,x0+.12,x0+1.18,fw.x)*sp(p.y,.03,oT,fw.y))
+        #ifdef NEAR
+        p1=p0; float o0=lay>10.5&&lay<13.5?1.:0., o1=lay>10.5&&lay<12.5?1.:0., sh=Ls.z>.02?OPEN((p1+G.xy*.01+ld*dep)):0.;
+        #else
         float o0=OPEN(p0), o1=OPEN(p1), sh=Ls.z>.02?OPEN((p1+ld*dz)):0.;
+        #endif
         // the front itself: stone or painted timber, panels below the glass
         vec3 wood=kind==2.||kind==3.||kind==4.?mat*dirt:mix(mat*dirt,k1*.55+.02,step(.35,fract(kn*.37))); c=wood; ro=kind>4.5?.5:.85; nn=normalize(N0+(T*nt.x+up*nt.y)*.6*fine*step(kind,4.5));
         if(shopK){ vec2 pn=vec2(fract((u0-x0)/1.05)*1.05,v); float e=abs(bx(pn,vec2(.525,oB*.52),vec2(.40,oB*.26))); c*=1.-.35*(1.-smoothstep(.01,.022+px,e))*step(.2,oB); }
@@ -169,13 +182,26 @@ export const WALL = `
           vec2 p=p1-vec2(W0*.5,0.); float dbl=step(2.9,W0), dx=dbl>.5?abs(p.x)-.44:p.x+.0; vec3 dc=h2<.2?vec3(.03,.035,.04):h2<.38?vec3(.02,.09,.06):h2<.54?vec3(.25,.03,.025):h2<.7?vec3(.03,.06,.15):h2<.86?vec3(.20,.10,.045):vec3(.42,.42,.40); opening=dc*(.85+.3*vn(p*vec2(9.,1.)));
           float pnl=min(min(abs(bx(vec2(abs(dx)-.18,p.y),vec2(0.,.52),vec2(.12,.30))),abs(bx(vec2(abs(dx)-.18,p.y),vec2(0.,1.28),vec2(.12,.34)))),9.); opening*=1.-.45*(1.-smoothstep(.006,.02+px,pnl)); float glz=S1(min(bx(p,vec2(0.,2.55),vec2(.80,.24)),h3>.45?bx(vec2(dx,p.y),vec2(0.,1.62),vec2(.26,.30)):9.),px); gl=glz; float lit=step(.45,uNight)*step(.3,h4); oem=glz*vec3(1.,.66,.34)*(.12+.9*lit); opening=mix(opening,vec3(.04,.05,.05),glz); opening=mix(opening,vec3(.55,.40,.16),S1(length(vec2(dx-(dbl>.5?-.30:.34),p.y-1.02))-.035,px)); oro=mix(.42,.08,glz); ome=.3*glz; opening=mix(opening,trim*.5,S1(abs(p.y-2.26)-.05,px)); if(dbl>.5) opening*=1.-.7*(1.-smoothstep(.0,.012+px,abs(p.x))); }
         else {
-          vec3 R=vec3(-Vt.x,-Vt.y,Vt.z); vec2 q=clamp(p1,vec2(.01),vec2(W0-.01,gh-.01)); inside=shopIn(kind,q,R,W0,min(oT+.35,gh),h2+kn*.37,px); float far2=smoothstep(.22,.9,px); inside=mix(inside,vec3(.42,.36,.28),far2*.6);
+          vec3 R=vec3(-Vt.x,-Vt.y,Vt.z); vec2 q=clamp(p1,vec2(.01),vec2(W0-.01,gh-.01)); 
+          #ifdef PANE
+          if(distance(cameraPosition,vWp)>13.)      // nearer than that the real room is seen through it
+          #elif defined(NEAR)
+          if(lay>10.5&&lay<11.5)
+          #endif
+          inside=shopIn(kind,q,R,W0,min(oT+.35,gh),h2+kn*.37,px);
+           float far2=smoothstep(.22,.9,px); inside=mix(inside,vec3(.42,.36,.28),far2*.6);
           float day=(1.-uNight*.97), lampK=kind==4.?0.:step(.12,fract(kn*.71)+.0)*mix(.44,.55,uNight); inside*=vec3(.16,.18,.20)*day+lampK*(kind<3.5?.62:1.)*vec3(1.,.93,.82);
           // the frame: a door with its handle, bars between the panes, a transom
           float bar=0., n=max(1.,floor((x1-x0-dw*1.18)/2.1+.5)), gw=(x1-x0-dw*1.25)/n, gx=p1.x-x0-dw*1.25; bar=max(bar,step(0.,gx)*pu(gx+.03,gw,0.,.06,fw.x)); bar=max(bar,sp(p1.y,2.48,2.56,fw.y)*step(kind,3.5)); bar=max(bar,1.-sp(p1.x,x0+.05,x1-.05,fw.x)); bar=max(bar,1.-sp(p1.y,-1.,oT-.06,fw.y)); if(oB>.1) bar=max(bar,step(x0+1.24,p1.x)*(1.-sp(p1.y,oB+.06,99.,fw.y)));
           if(dw>.5){ float dx=p1.x-x0-.65; bar=max(bar,S1(abs(bx(vec2(dx,p1.y),vec2(0.,1.13),vec2(.47,1.07)))-.045,px)); bar=max(bar,sp(p1.y,2.22,2.30,fw.y)*step(dx,.55)); bar=max(bar,step(dx,.6)*(1.-sp(p1.y,.16,99.,fw.y))); float hd=S1(bx(vec2(dx,p1.y),vec2(.36,1.05),vec2(.015,.20)),px); inside=mix(inside,vec3(.5),hd); }
+          #ifdef NEAR
+          bar=lay>11.5?1.:0.;
+          #endif
           vec3 fc=kind==3.?vec3(.20,.20,.20):mix(vec3(.06),k1*.6,step(.5,h3)); float F=.035+.9*pow(1.-clamp(dot(V,N0),0.,1.),5.); gl=1.-bar; opening=mix(vec3(.05),fc,bar); ome=mix(.38,.2,bar); oro=mix(.05,.4,bar); oem=inside*gl*(1.-F); on=normalize(N0+(T*(vn(p1*.9+kn)-.5)+up*(vn(p1*.9+7.)-.5))*.02*gl); }
         float rev=clamp(o0-o1,0.,1.); c=mix(c,mix(c*.62,opening,o1),o0); ro=mix(ro,mix(.8,oro,o1),o0); me=mix(0.,ome,o1*o0); em=oem*o1*o0; nn=normalize(mix(nn,mix(N0,on,o1),o0)); gl*=o0*o1; sunK=mix(1.,mix(.55,sh,o1),o0);
+        #ifdef NEAR
+        if(lay>12.5) sunK=sh; if(lay>10.5&&lay<11.5) nn=normalize(on); else nn=normalize(GN+(nn-N0)*.8); if(lay>11.5) c*=mix(.72,1.,smoothstep(.0,-.02,dep-dz));
+        #endif
         // the board over the shop with a word on it, lamps along its top
         if(shopK){ float b1=sp(u0,.05,W0-.05,fw.x)*sp(v,fBot,fTop,fw.y); vec3 bc=k1*(.9+.15*big); vec2 m=vec2(u0-W0*.5,v-(fBot+fTop)*.5); float s=min(1.,(W0-.4)/2.3); vec2 tc=vec2(.5-m.x/(2.24*s),.5+m.y/(.56*s)); float a=abs(tc.x-.5)<.495&&abs(tc.y-.5)<.48?textureGrad(uT,vec2((scr+tc.x)/8.,(kind-2.-tc.y)/14.),dFdx(vF.xy)/(s*vec2(17.92,7.84)),dFdy(vF.xy)/(s*vec2(17.92,7.84))).r:0.; a=smoothstep(.25,.7,a);
           bc=mix(bc,k2,a); bc*=1.-.4*(1.-smoothstep(.0,.03+px,abs(min(min(u0-.05,W0-.05-u0),min(v-fBot,fTop-v))-.05))); c=mix(c,bc,b1); em=mix(em,(k2*a*1.1+k1*.10)*(.10+uNight*1.3*step(.2,h4)),b1); ro=mix(ro,.45,b1); me*=1.-b1; gl*=1.-b1; nn=normalize(mix(nn,N0,b1)); sunK=mix(sunK,1.,b1);
@@ -186,10 +212,16 @@ export const WALL = `
       // ================================================== bays and floors
       float n=max(1.,floor(L/bw+.5)), cw=L/n, base=gh, rows=floor((H-gh-.55)/fh+.02); if(ground){ base=0.; rows=1.; fh=gh; W.z=.27; W.w=.74; if(st>2.5&&st<8.5&&st!=6.) { rz=.1; dp=.16; B.bh=0.; B.rail=0.; B.hoodH=.15; B.hoodW=.1; W.x=.25; W.y=.75; } if(curtain){ W.z=.05; W.w=.9; } if(gc<.5) blank=true; if(st==2.){ B.bh=0.; } }
       B.cw=cw; B.fh=fh; B.base=base; B.top=base+rows*fh; B.H=H; B.L=L; B.W=vec4(W.xy*cw,W.zw*fh); B.w=fw; if(blank||rows<1.){ B.top=-9.; B.sill=0.; B.hoodH=0.; if(st>2.5) { B.bh=0.; B.pw=0.; } } if(ground) B.pw=min(B.pw,.5); if(ground&&st>8.5) { mat=mix(vec3(.62,.60,.54),mat,step(.7,h4)); brick=0.; }
-      rz*=rel; dp*=rel; vec2 p0=vF.xy, p1=p0-dir*rz, p2=p1-dir*dp; float a0=proud(p0), a1=proud(p1), o1=hole(p1), o2=hole(p2);
+      rz*=rel; dp*=rel;
+      #ifdef NEAR
+      vec2 p0=vF.xy, p1=p0, p2=p0; float a0=lay<2.5?1.:0., a1=a0, o1=lay>3.5?1.:0., o2=lay>4.5?1.:0., fProud=a0, fSide=0., fWall=lay>2.5&&lay<3.5?1.:0., fRev=lay>3.5&&lay<4.5?1.:0., fGl=lay>4.5?1.:0., s1=1., s2=1.; rel=1.;
+      if(Ls.z>.02&&lay>2.5){ vec2 q9=p0+G.xy*.012+ld*dep; s1=1.-proud(q9); s2=s1*hole(q9-ld*rz); }
+      #else
+      vec2 p0=vF.xy, p1=p0-dir*rz, p2=p1-dir*dp; float a0=proud(p0), a1=proud(p1), o1=hole(p1), o2=hole(p2);
       // what the ray meets: the proud layer, its side, the wall, the side of the window, the glass
       float fProud=a0, fSide=(1.-a0)*a1, fWall=(1.-a0)*(1.-a1)*(1.-o1), fRev=(1.-a0)*(1.-a1)*o1*(1.-o2), fGl=(1.-a0)*(1.-a1)*o1*o2;
       float s1=1., s2=1.; if(Ls.z>.02&&rel>.01&&N0.y<.5){ if(a0<.99){ s1=1.-proud(p1+ld*rz); if(fGl>.01) s2=(1.-proud(p2+ld*(rz+dp)))*hole(p2+ld*dp); } } s1=mix(.62,s1,rel); s2=mix(.5,s2,rel);
+      #endif
       // colours of each
       vec3 tT=trim*mix(vec3(1.),scan(vF.xy/2.,brick>.5&&B.pw>.5&&st<1.5?layer:5.),fine*.8)*dirt; if(st>.5&&st<1.5&&B.pw>.5){ float pr=pu(p0.x+B.pw*.5,cw*B.pk,0.,B.pw,fw.x)*step(p0.y,H-B.cor); tT=mix(tT,mat*dirt*1.06,pr); } if(st>4.5&&st<6.5||st>1.5&&st<3.5) tT=mat*dirt*1.06; if(curtain) tT=trim*(.85+.2*big);
       float y1=fract((p1.y-base)/fh)*fh, x1c=fract(p1.x/cw)*cw; vec3 wl=mat*dirt; if(curtain){ wl=mix(tone*.35+.03,trim*.55,step(.5,h4)); } if(st==6.) wl=mix(wl*.45,vec3(.06,.065,.06),step(.5,h4))*(.8+.4*pu(p1.x,cw/7.,0.,cw/16.,fw.x));
@@ -213,11 +245,14 @@ export const WALL = `
         if(home&&r2>.86&&zq.y<.34){ vec2 pl=vec2((zq.x-.5)*(w1.x-w0.x),zq.y*(w1.y-w0.y)); inside=mix(inside,vec3(.018,.05,.012)*(.5+.9*(1.-uNight)),S1(min(el(pl,vec2(.12*(r0-.5),.28),vec2(.16,.17)),9.),px)); inside=mix(inside,vec3(.30,.12,.06),S1(bx(pl,vec2(.12*(r0-.5),.07),vec2(.07,.07)),px)); }
         // frame and glazing bars
         vec2 ws=w1-w0, wp=q-w0; float fr=max(1.-sp(wp.x,.055,ws.x-.055,fw.x),1.-sp(wp.y,.055,ws.y-.055,fw.y)), tb=curtain?0.:.018+.012*step(mun.x,1.5); if(mun.x>1.5) fr=max(fr,pu(wp.x+tb,ws.x/mun.x,0.,tb*2.,fw.x)); if(mun.y>1.5) fr=max(fr,pu(wp.y+tb*1.3,ws.y/mun.y,0.,tb*2.6,fw.y)); if(st==2.) fr=max(fr,sp(wp.y,ws.y*.74,ws.y*.74+.05,fw.y)); if(curtain) fr*=.9*step(B.pw,.01);
+        #ifdef NEAR
+        fr=lay>5.5?1.:0.;
+        #endif
         gl=1.-fr;
         // panes are never quite flat, and what they mirror is the street opposite as well as the sky
         ng=normalize(N0+T*((r0-.5)*.018+(vn(vF.xy*.55+r1*9.)-.5)*.03)+up*((r2-.5)*.018+(vn(vF.xy*.55+30.)-.5)*.03)); vec3 Rf=reflect(-V,ng); float az=atan(Rf.x,Rf.z)*5.5+floor(vWp.x*.008+vWp.z*.006)*1.7, ih=h1(vec2(floor(az),3.)), e=Rf.y/max(length(Rf.xz),.05), lim=(.18+.95*ih)*clamp(1.25-vWp.y/95.,.03,1.15), bl2=smoothstep(.03,-.03,e-lim)*step(-.02,e);
         float F=clamp(.05+.95*pow(1.-max(dot(V,N0),0.),4.5),0.,1.); vec3 tint=curtain?mix(vec3(.36,.47,.50),mix(vec3(.27,.36,.45),mix(vec3(.50,.43,.34),vec3(.34,.44,.38),step(.5,h2)),step(.66,h4)),step(.33,h4)):vec3(.17,.20,.215)+.45*F;
-        vec3 bcol=mix(vec3(.19,.165,.14),vec3(.13,.145,.16),ih)*(.55+.75*pu(fract(az)*9.,1.,.2,.8,.15+px*2.)*pu(e*34.,1.,.25,.85,.15+px*2.))*(1.-uNight*.93); float mir=curtain?.80:.62;
+        vec3 bcol=mix(vec3(.19,.165,.14),vec3(.13,.145,.16),ih)*(.90+.11*pu(fract(az)*9.,1.,.2,.8,.15+px*2.)*pu(e*34.,1.,.25,.85,.15+px*2.))*(1.-uNight*.93); float mir=curtain?.80:.62;
         cg=mix(frameC,mix(tint,tint*.18,bl2),gl); meg=mix(.1,mir,gl); rog=mix(.45,curtain?.07:.05,gl); emg=(inside*(curtain?mix(.30,.62,uNight):.80)*(1.-F)+bcol*bl2*(curtain?.55:.20+.5*F)*(.5+.6*max(Lw.y,0.)))*gl; ng=normalize(mix(N0,ng,gl));
         if(st>3.5&&st<4.5){ cg=vec3(.03); emg=vec3(.03,.03,.028)*(1.-uNight)+lit*.25*vec3(1.,.8,.5)*uNight; meg=0.; rog=.9; } }
       // far off the single windows melt together
@@ -225,12 +260,19 @@ export const WALL = `
       c=tT*fProud+cs*fSide+wl*fWall+mix(wl,trim*dirt,.35)*.74*fRev+cg*fGl; ro=mix(.86,rog,fGl); if(curtain) ro=mix(.30,rog,fGl); me=meg*fGl+(curtain?.45*(1.-fGl):0.); em=emg*fGl; gl*=fGl;
       vec3 rough=normalize(N0+(T*nt.x+up*nt.y)*.95*(1.-smoothstep(.02,.25,px))*(curtain?0.:1.)); vec3 sideN=normalize(N0*.35+T*sign(dir.x)*.9*-1.+up*.0); nn=normalize(rough*(fProud+fWall)+mix(N0,T*sign(Vt.x),.75)*(fSide+fRev)+ng*fGl);
       sunK=fProud+(fWall+fSide*.6)*s1+fRev*.45+fGl*mix(s2,1.,.25);
+      #ifdef NEAR
+      if(fProud+fWall+fRev>.5) nn=normalize(GN+(rough-N0)); else nn=lay>5.5?GN:ng; sunK=fProud+fWall*s1+(fRev+fGl)*mix(s2,1.,fGl*(1.-step(5.5,lay))*.25); if(lay>5.5){ c*=.86+.28*vn(vF.xy*vec2(7.,23.)+sd*9.); ro=.5; } if(fRev>.5) c*=mix(.66,1.18,clamp((rz+dp-dep)/max(dp,.01),0.,1.));
+      #else
       // the rail of a balcony: glass or bars, standing at the front edge
       if(B.rail>0.&&!ground&&!blank&&p0.y<B.top&&p0.y>base){ float y=fract((p0.y-base)/fh)*fh, in_=sp(y,.12,B.rail,fw.y)*(1.-a0), cap=sp(y,B.rail-.06,B.rail,fw.y)*(1.-a0), bars=h3<.5?.0:pu(p0.x,.13,0.,.025,fw.x), kk=max(cap,in_*max(bars,0.)); if(h3<.5){ float g2=in_*.55; c=mix(c,vec3(.22,.28,.30),g2); me=mix(me,.55,g2); ro=mix(ro,.08,g2); em*=1.-g2*.6; } else if(h3>.82){ c=mix(c,tT,in_); em*=1.-in_; me*=1.-in_; sunK=mix(sunK,1.,in_); ro=mix(ro,.85,in_); } c=mix(c,h4>.5?vec3(.50):vec3(.07),kk); em*=1.-kk; }
       if(st==7.&&!ground&&!blank&&fract(r1*5.)>.55){ float y=fract((p1.y-base)/fh)*fh, g2=sp(y,B.W.z,B.W.w,fw.y)*pu(p1.x,cw,B.W.x,B.W.y,fw.x)*max(pu(p1.x,.14,0.,.022,fw.x),pu(y,.34,0.,.022,fw.y))*(1.-a0)*(1.-a1); c=mix(c,frameC*.8,g2); em*=1.-g2; me*=1.-g2; }
+      #endif
       // the foot of the wall, and the zone under the eaves
       if(gh>0.&&!ground){ c*=1.-.25*smoothstep(.35,.0,v-gh); } if(v<.55&&!aloft&&gh>0.){ float pl=sp(v,-1.,.5,fw.y); c=mix(c,mix(trim,mat,.5)*.62*gr,pl*.85); em*=1.-pl; me*=1.-pl; ro=mix(ro,.9,pl); }
       if(H>7.&&B.cor>0.) c*=1.-.45*smoothstep(1.3,0.,H-B.cor-v)*step(v,H-B.cor)*step(.5,st)*(1.-fProud*.5);
       Rg=gl; Rp=r2*.6+r1*.4; Re=min(min(q.x-w0.x,w1.x-q.x),min(q.y-w0.y,w1.y-q.y)); }
     /*ru-1*/aoK=mix(.46,1.,smoothstep(0.,26.,vWp.y)); sunK=mix(clamp(sunK,0.,1.),1.,uNight*.8); }
+  #ifdef PANE
+  { float fz=smoothstep(13.,19.,distance(cameraPosition,vWp)), F=.05+.95*pow(1.-clamp(dot(V,N0),0.,1.),5.); em*=fz; diffuseColor.a=mix(.07+.6*F,1.,fz); c*=diffuseColor.a; }
+  #endif
   /*ru-3*/diffuseColor.rgb=min(c,vec3(.82)); roughnessFactor=ro; metalnessFactor=me; normal=normalize((viewMatrix*vec4(nn,0.)).xyz); totalEmissiveRadiance+=em; }`;

@@ -890,6 +890,7 @@ function frame(now) {
   if (gi) gi.intensity = outside ? weather?.state.gi ?? 1 : 0; heights.after(camera.position); draw(dt); if (photo.on) photo.after();
   const own = ownMs = performance.now() - began; slices.after(began, coming ? Math.min(20, (coming.fast ? 15 : 6) + (now - coming.at) / 400) : suit.flying ? 5 : 2);      // a city has a deadline: the longer it has been coming, the more of each frame it gets
   if (pace.tick(raw, own)) fxLook.state.rays = false;      // last resort
+  if (!mobile) metro.close.ease = (pace.scale - .85) / .25;      // fewer built walls before the picture gets any softer than it has to
   if (!mobile && !saving && pace.beat > .03 && game.started) { saving = true; say('Low Power Mode is halving your frame rate. Plug in, or turn it off in Battery settings.', 'bad'); }
   if (meter) { frames++; span += raw; worst = Math.max(worst, raw); if (span > 1) { meter.textContent = `${Math.round(frames / span)} fps · worst ${Math.round(worst * 1000)} ms · ${Math.round(renderer.info.render.triangles / 1000)}k tris · scale ${pixelRatio.toFixed(2)}`; worst = frames = span = 0; } }
 }
