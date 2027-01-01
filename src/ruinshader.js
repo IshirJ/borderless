@@ -7,19 +7,19 @@ const vecs = (n) => Array.from({ length: n }, () => new THREE.Vector4());
 /** one set for the whole game. Spots: where a wall is damaged. Falls: buildings that lean, sink, lose their top or are gone */
 export const RU = {
   uRuN: { value: 0 }, uRuA: { value: vecs(MAX.spots) }, uRuB: { value: vecs(MAX.spots) }, uRuC: { value: vecs(MAX.spots) }, uRuD: { value: new THREE.Vector2() },      // A centre, size · B kind, age, seed, fire · C stretch (beam), its duration · D night, time
-  uRfN: { value: 0 }, uRfA: { value: vecs(MAX.falls) }, uRfB: { value: vecs(MAX.falls) }, uRfC: { value: vecs(MAX.falls) },                                              // A x0 z0 x1 z1 · B number, sunk, lean, cut · C pivot x z, way x z
+  uRfN: { value: 0 }, uRfA: { value: vecs(MAX.falls) }, uRfB: { value: vecs(MAX.falls) }, uRfC: { value: vecs(MAX.falls) }, uRfD: { value: vecs(MAX.falls) },                                              // A x0 z0 x1 z1 · B number, sunk, lean, cut · C pivot x z, way x z · D the side that came down: way x z, how far out it starts, how high it still stands (1e4: none)
 };
 export const KIND = { blast: 0, missile: 1, beam: 2, punch: 3, slam: 4, car: 5, lightning: 6, fire: 7, pane: 8, sonic: 9, water: 10, crack: 11 };
 export const GONE = 1e4;
 
 const VERT = (F) => `
-uniform int uRfN; uniform vec4 uRfA[${F}], uRfB[${F}], uRfC[${F}]; varying vec3 vRq; flat varying vec2 vRf;
+uniform int uRfN; uniform vec4 uRfA[${F}], uRfB[${F}], uRfC[${F}], uRfD[${F}]; varying vec3 vRq; flat varying vec2 vRf; flat varying vec4 vRs;
 // id < 0: this thing does not know its building (signs, railings), so only its place counts
-void ruMove(inout vec3 p, vec3 n, float id){ vRq=p; vRf=vec2(-1e4,1e4); if(uRfN==0) return;
+void ruMove(inout vec3 p, vec3 n, float id){ vRq=p; vRf=vec2(-1e4,1e4); vRs=vec4(0.,0.,0.,1e4); if(uRfN==0) return;
   for(int i=0;i<${F};i++){ if(i>=uRfN) break; vec4 A=uRfA[i], B=uRfB[i]; vec3 q=p; if(id<0.){ q-=n*1.6; A+=vec4(2.1,2.1,-2.1,-2.1); } else if(abs(id-B.x)>.5) continue;
     if(q.x<A.x||q.z<A.y||q.x>A.z||q.z>A.w) continue;
     if(B.y>9e3){ p=vec3(0.,-9e3,0.); return; }
-    vRf.y=B.w; if(B.y==0.&&B.z==0.) return; if(B.y>0.) vRf.x=1.7;
+    vRs=uRfD[i]; vRf.y=B.w; if(B.y==0.&&B.z==0.) return; if(B.y>0.) vRf.x=1.7;
     vec4 C=uRfC[i]; float s=sin(B.z), c=cos(B.z), a=(p.x-C.x)*C.z+(p.z-C.y)*C.w, h=p.y, a2=a*c+h*s; p.xz+=(a2-a)*C.zw; p.y=h*c-a*s-B.y; return; } }`;
 
 export const NOISE = `
@@ -28,15 +28,10 @@ float ruN(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(
 vec3 ruV(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; vec2 id=vec2(0.); for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(float(x),float(y)), k=i+g, o=g+vec2(ruH(k),ruH(k+17.3))-f; float d=dot(o,o); if(d<a){ b=a; a=d; id=k; } else if(d<b) b=d; } return vec3(sqrt(b)-sqrt(a),id); }      // width to the nearest crack, and which stone
 float ruL(float x, float s){ float i=floor(x); return mix(ruH(vec2(i,s)),ruH(vec2(i+1.,s)),x-i); }
 float ruTri(float x){ return abs(fract(x)-.5)*2.; }`;
-const EDGE = `varying vec3 vRq; flat varying vec2 vRf;
-void ruCut(vec3 at){ if(vRf.x>-9e3&&at.y<vRf.x+3.4*ruN(at.xz*.45)*ruN(at.xz*1.7+3.)) discard; if(vRf.y<9e3){ vec2 q=vec2(vRq.x+vRq.z,vRq.x-vRq.z); if(vRq.y>vRf.y+(ruN(q*.32)-.45)*5.+(ruN(q*1.9)-.5)*1.5) discard; } }`;
+const EDGE = `varying vec3 vRq; flat varying vec2 vRf; flat varying vec4 vRs;
+void ruCut(vec3 at){ if(vRs.w<9e3){ float a=dot(vRq.xz,vRs.xy)-vRs.z, l=vRq.x*vRs.y-vRq.z*vRs.x; vec2 q=vec2(l*1.1,vRq.y); if(a>(ruN(q*.42)-.25)*1.9+(ruN(q*1.9+7.)-.5)*.6&&vRq.y>vRs.w+(ruN(vec2(vRq.x+vRq.z,vRq.x-vRq.z)*.6)-.3)*1.3) discard; } if(vRf.x>-9e3&&at.y<vRf.x+3.4*ruN(at.xz*.45)*ruN(at.xz*1.7+3.)) discard; if(vRf.y<9e3){ vec2 q=vec2(vRq.x+vRq.z,vRq.x-vRq.z); if(vRq.y>vRf.y+(ruN(q*.32)-.45)*5.+(ruN(q*1.9)-.5)*1.5) discard; } }`;
 
-const FRAG = (N) => `
-uniform int uRuN; uniform vec4 uRuA[${N}], uRuB[${N}], uRuC[${N}]; uniform vec2 uRuD; float ruG=0., ruE=9., ruP=0., ruM=0.; vec3 ruF=vec3(3.6,4.,0.);
-${NOISE}${EDGE}
-vec3 ruHot(float h){ return h<=0.?vec3(0.):mix(mix(vec3(.35,.012,.0),vec3(3.2,.55,.03),smoothstep(.05,.45,h)),vec3(13.,8.,3.6),smoothstep(.45,1.,h))*smoothstep(0.,.12,h); }
-float ruRag(vec2 x, float sd){ if(ruM>.5){ float r=floor(x.y/.078); x=vec2((floor(x.x/.225+.5*mod(r,2.))+.5)*.225,(r+.5)*.078); } vec2 a=x+sd; float u=ruN(a*.55)-.5, v=ruN(a*1.7+9.)-.5, k=ruTri(a.x*.83+ruN(a*.9)*1.4)*ruTri(a.y*.71+.3)-.25; return u*.55+v*.30+k*.42+(ruN(a*5.5)-.5)*.10; }
-// what is behind the wall: floors, side walls, a back wall, all in the building's own measure, so it stays put while you move
+const ROOM = `// what is behind the wall: floors, side walls, a back wall, all in the building's own measure, so it stays put while you move
 vec3 ruRoom(vec2 X, vec3 dl, float fire, bool top, float sd){
   float fh=top?5.:ruF.x, y0=X.y, base=top?0.:ruF.y, yf=floor((y0-base)/fh)*fh+base, yc=yf+fh; if(!top&&y0<ruF.y){ yf=min(ruF.z,y0); yc=ruF.y; }
   float cw=4.7, xa=floor(X.x/cw)*cw, dep=top?3.1:5.6, day=1.-uRuD.x*.94; vec3 r=vec3(abs(dl.x)<1e-4?1e-4:dl.x,abs(dl.y)<1e-4?1e-4:dl.y,dl.z);
@@ -47,7 +42,13 @@ vec3 ruRoom(vec2 X, vec3 dl, float fire, bool top, float sd){
   if(t==ty) { if(r.y<0.){ vec3 v=ruV(vec2(q.x,z)*2.2+sd); float pile=smoothstep(2.6,.2,z+ruN(vec2(q.x*1.2,z))*1.4); c=mix(mix(vec3(.17,.11,.08),vec3(.24,.24,.23),step(.5,h1)),vec3(.34,.31,.28)*(.35+.9*ruH(v.yz))*smoothstep(0.,.14,v.x),max(pile,.25)); } else c=vec3(.40,.39,.37)*(.6+.5*g)*(1.-.5*step(.88,fract(q.x*1.7))); }
   else { c=mix(vec3(.46,.42,.36),h1<.35?vec3(.33,.42,.42):h1<.7?vec3(.50,.36,.27):vec3(.44,.43,.40),.75)*(.5+.6*g); if(t==tz){ float dx=abs(q.x-xa-cw*(.25+.5*h2)); c=mix(c,vec3(.018),step(dx,.5)*step(q.y-yf,2.15)); c=mix(c,vec3(.16,.13,.10),step(.5,dx)*step(dx,.58)*step(q.y-yf,2.23)); } c*=mix(1.,.45,smoothstep(1.4,3.4,q.y-yf)*step(.01,fire)); }
   vec3 lit=sky*far*(.35+.65*smoothstep(0.,1.4,z)); if(fire>.01){ float up=q.y-yf, w=t==tz?q.x:q.x+q.z, fl=ruN(vec2(w*2.1,up*1.3-uRuD.y*2.6)+sd)*.65+ruN(vec2(w*5.,up*2.6-uRuD.y*5.)+sd)*.35, f=smoothstep(.40+up*.26,.72+up*.26,fl)*step(z,dep+.1)*(t==tz||t==tx?1.:0.); lit+=lamp*(.5+.5*exp(-up)); return c*lit*.7+mix(vec3(.9,.13,.01),vec3(3.2,1.35,.26),f)*f*f*fire; }
-  return c*lit; }
+  return c*lit; }`;
+const FRAG = (N) => `
+uniform int uRuN; uniform vec4 uRuA[${N}], uRuB[${N}], uRuC[${N}]; uniform vec2 uRuD; float ruG=0., ruE=9., ruP=0., ruM=0.; vec3 ruF=vec3(3.6,4.,0.);
+${NOISE}${EDGE}
+vec3 ruHot(float h){ return h<=0.?vec3(0.):mix(mix(vec3(.35,.012,.0),vec3(3.2,.55,.03),smoothstep(.05,.45,h)),vec3(13.,8.,3.6),smoothstep(.45,1.,h))*smoothstep(0.,.12,h); }
+float ruRag(vec2 x, float sd){ if(ruM>.5){ float r=floor(x.y/.078); x=vec2((floor(x.x/.225+.5*mod(r,2.))+.5)*.225,(r+.5)*.078); } vec2 a=x+sd; float u=ruN(a*.55)-.5, v=ruN(a*1.7+9.)-.5, k=ruTri(a.x*.83+ruN(a*.9)*1.4)*ruTri(a.y*.71+.3)-.25; return u*.55+v*.30+k*.42+(ruN(a*5.5)-.5)*.10; }
+${ROOM}
 void ruin(vec3 P, vec3 V, vec3 N, float px, inout vec3 c, inout vec3 nn, inout float ro, inout float me, inout vec3 em, inout float ao, float keep){
   if(uRuN==0) return; bool top=abs(N.y)>.6; vec3 T=top?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),N)), B=top?vec3(0.,0.,-1.):vec3(0.,1.,0.); vec2 X=vec2(dot(P,T),dot(P,B)); vec3 dl=vec3(dot(V,T),dot(V,B),max(-dot(V,N),.07)); float broke=0., lights=1., fine=1.-smoothstep(.04,.22,px);
   for(int i=0;i<${N};i++){ if(i>=uRuN) break; vec4 A=uRuA[i], K=uRuB[i], S=uRuC[i]; vec3 D=P-A.xyz; float R=A.w, sd=K.z*17.; int k=int(K.x+.5); float reach=R*(k==7?5.4:k==10?3.4:k==9?1.:k==2?9.:2.7)+length(S.xyz); if(dot(D,D)>reach*reach) continue;
@@ -80,7 +81,7 @@ void ruin(vec3 P, vec3 V, vec3 N, float px, inout vec3 c, inout vec3 nn, inout f
     if(H<0.){ // through the wall
       vec2 st=dl.xy/dl.z; float th=ruM>.5?.36:.30, z=-1.; if(pane) th=.06; vec2 qq=q, XX=X; for(int j=1;j<=5;j++){ float zz=th*float(j)*.2; vec2 q2=q+st*zz; float h2=sqrt(dot(q2,q2)+oo)/R-hs+ruRag(X+st*zz,sd)*amp; if(h2>0.){ z=zz; qq=q2; XX=X+st*zz; break; } }
       // bent rods stick out of the edge
-      if(fine>.2&&!pane){ for(int j=0;j<2;j++){ vec2 u=q+st*(j==0?.10:.17), XU=X+st*(j==0?.10:.17); float w=j==0?XU.x:XU.y, along=j==0?XU.y:XU.x, bend=(ruN(vec2(along*1.1,floor(w/.42)*3.7+sd))-.5)*.42, id=floor((w+bend)/.42), dr=abs(fract((w+bend)/.42)-.5)*.42, hr=sqrt(dot(u,u)+oo)/R-hs, len=.24*ruH(vec2(id,sd+float(j)))*step(.3,ruH(vec2(id+9.,sd)))+.02; if(dr<max(.012,px*.5)&&hr>-len&&z<0.){ c=vec3(.15,.075,.045)*(burnt?.55:1.); em=vec3(0.); ro=.7; me=0.; ruG=0.; ao=.6; nn=normalize(N+(j==0?T:B)*.5); return; } } }
+      if(fine>.2&&!pane&&ruM<.5){ for(int j=0;j<2;j++){ vec2 u=q+st*(j==0?.10:.17), XU=X+st*(j==0?.10:.17); float w=j==0?XU.x:XU.y, along=j==0?XU.y:XU.x, bend=(ruN(vec2(along*1.1,floor(w/.42)*3.7+sd))-.5)*.42, id=floor((w+bend)/.42), dr=abs(fract((w+bend)/.42)-.5)*.42, hr=sqrt(dot(u,u)+oo)/R-hs, len=.24*ruH(vec2(id,sd+float(j)))*step(.3,ruH(vec2(id+9.,sd)))+.02; if(dr<max(.012,px*.5)&&hr>-len&&z<0.){ c=vec3(.15,.075,.045)*(burnt?.55:1.); em=vec3(0.); ro=.7; me=0.; ruG=0.; ao=.6; nn=normalize(N+(j==0?T:B)*.5); return; } } }
       ruG=0.; me=0.; if(z>0.){ float lay=pane?0.:smoothstep(.02,.05,z); c=mix(c,under*(burnt?.55:1.05),lay)*(.55+.6*ruN(XX*9.+z*14.)); nn=normalize(N*.25-(T*qq.x+B*qq.y)/R); ro=.95; em=vec3(1.,.36,.10)*K.w*.12*c*(1.+.5*sin(uRuD.y*13.)); ao=mix(.75,.4,z/th); return; }
       c=vec3(0.); ro=1.; ao=0.; nn=N; em=ruRoom(X+st*th,dl,K.w,top,sd); return; } }
   if(ruG>0.&&broke>0.){ if(broke<.98) broke=max(0.,broke+(ruN(X*1.9)-.5)*.9+(ruN(X*6.)-.5)*.25); float g=step(ruP,broke)*ruG, tooth=max(ruTri(X.x*1.9+ruP*7.),ruTri(X.y*1.6+ruP*3.+X.x*.6)); float left=step(ruE,.03+.46*tooth*tooth*tooth*(1.-broke*.35)); left*=1.-smoothstep(.05,.2,px); float g2=g*(1.-left); c=mix(c,vec3(.006),g2); me*=1.-g2; ro=mix(ro,.95,g2); em*=mix(1.,keep,g2); c+=vec3(.20,.25,.27)*g*left*smoothstep(.05,.0,abs(ruE-.03-.46*tooth*tooth*tooth*(1.-broke*.35))); ruG*=1.-g2; }
@@ -104,3 +105,12 @@ export function ruinDepth({ mobile, id = '-1.', head = '', like = null }) {
 }
 /** the plain version of a simple material that can sink with its building */
 export function ruinTwin(base, { mobile, id = '-1.' }) { const m = base.clone(); m.onBeforeCompile = (s) => ruinPatch(s, { mobile, id }); m.customProgramCacheKey = () => 'ruin-twin' + id; return m; }
+/** the inside of a building whose side came down: floors, rooms and cross walls, open to the air. aQ: along the face and up (m) · aT: where it starts and ends, its top, how high a floor is */
+export function ruinFace() {
+  const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { s.uniforms.uRuD = RU.uRuD;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aT; attribute vec3 aN; attribute vec2 aQ; varying vec2 vQ; varying vec3 vP; flat varying vec4 vT; flat varying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=aQ; vT=aT; vN=aN; vP=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', () => `#include <common>\nuniform vec2 uRuD; varying vec2 vQ; varying vec3 vP; flat varying vec4 vT; flat varying vec3 vN; vec3 ruF=vec3(3.6,3.6,0.); ${NOISE}${ROOM}`)
+      .replace('#include <map_fragment>', `{ ruF=vec3(vT.w,vT.w,0.); vec3 V=normalize(vP-cameraPosition), T=vec3(vN.z,0.,-vN.x); float t=vQ.x, y=vQ.y, e=min(t-vT.x,vT.y-t), up=vT.z-y, n=ruN(vQ*3.), day=1.-uRuD.x*.94; if(up<(ruN(vec2(t*.55,vT.x))-.35)*2.6+(ruN(vec2(t*2.3,5.))-.5)*.7) discard; vec3 dl=vec3(dot(V,T),V.y,max(-dot(V,vN),.07));
+        vec3 c=ruRoom(vQ,dl,0.,false,vT.x*.37); float w=.34+.5*ruN(vec2(y*.9,vT.x)); if(e<w||up<.45) c=vec3(.36,.335,.30)*(.5+.6*n)*(.7+.4*ruN(vQ*11.))*day*.62; float k=smoothstep(.10,.0,abs(e-w)); diffuseColor.rgb=c*(1.-.6*k)*1.25; }`); };
+  m.customProgramCacheKey = () => 'ruin-face'; return m;
+}

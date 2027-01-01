@@ -175,7 +175,7 @@ export function sign(group, text, w, h, x, y, z, ry, bg, fg) {
   lines.forEach((s, i) => g.fillText(s, cv.width / 2, cv.height / 2 + (i - (lines.length - 1) / 2) * size * 1.15));
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, fog: false, color: '#d8d8d8' }));
-  m.position.set(x, y, z); m.rotation.y = ry; group.add(m);
+  m.userData.mine = true; m.position.set(x, y, z); m.rotation.y = ry; group.add(m);
 }
 
 // the way out, on the wall behind you as you come in

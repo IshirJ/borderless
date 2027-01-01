@@ -1,5 +1,6 @@
 // The player's car: licensed body (carmodel.js) + dynamics (physics.js) + live street reflections, contact shadow, tyre smoke.
 import * as THREE from 'three';
+import { helmOf } from './driver.js';
 import { createCarPhysics } from './physics.js';
 import { bikeKit, createStance } from './bikes.js';
 import { BELT_LENGTH, BELT_X, ROAD_WHEELS, beltAt } from './oddities.js';
@@ -56,7 +57,7 @@ function coupeKit(model) {
     else if (/Paint|Mirror/.test(k)) carve(m, (c, n) => (Math.abs(c.x) > .925 && c.y > .885 && c.z > -.05 && c.z < .3 ? (c.x > 0 ? 'mirrorL' : 'mirrorR') : /Mirror/.test(k) ? '' : /Paint 1/.test(k) && c.z > 1.12 && c.z < 1.86 && Math.abs(c.x) < .62 && c.y > .55 && n.y > .5 ? 'bonnet' : /Paint 1/.test(k) && c.z > 1.8 && c.y < .56 ? 'bumperF' : /Paint 2/.test(k) && c.z < -1.94 ? 'bumperR' : '')); }
   { const tub = new THREE.Mesh(new THREE.BoxGeometry(1.24, .3, .74).translate(0, .42, 1.48), new THREE.MeshStandardMaterial({ color: '#141517', roughness: .8 })), block = new THREE.Mesh(new THREE.BoxGeometry(.5, .16, .44).translate(0, .6, 1.46), model.mats['Rim fleet'] || tub.material), beam = new THREE.Mesh(new THREE.BoxGeometry(1.5, .3, .1).translate(0, .36, 1.78), tub.material); tub.name = 'under'; for (const m of [tub, block, beam]) { m.visible = false; model.body.add(m); } model.body.userData.under = [tub, block, beam]; }
   const wheels = AXLES.map((k) => { const w = model.wheels[k]; return { pivot: w.pivot, spin: w.spin, y: w.pivot.position.y }; });
-  return { body: model.body, extra: [model.steer, model.shadow], wheels, lamps, turn: (a) => { model.turn.rotation.y = a; }, eye: [model.driverX, .99, .3], length: model.size.z, width: 2.0, blob: [1, 1], axle: { x: .95, back: -1.55, pipe: -1.1, pipeY: .85 } };
+  return { body: model.body, extra: [model.steer, model.shadow], wheels, lamps, helm: helmOf(model.steer, model.turn, { axis: 'y' }), turn: (a) => { model.turn.rotation.y = -a; }, eye: [model.driverX, .99, .3], length: model.size.z, width: 2.0, blob: [1, 1], axle: { x: .95, back: -1.55, pipe: -1.1, pipeY: .85 } };
 }
 
 // Pieces that can break or come off stay inside the merged meshes as runs of their index list, so a whole car costs no extra draws.
@@ -106,7 +107,7 @@ function fleetKit(id, mats) {
   // whoever sits in the open: seen only while the car is driven
   let head = null; if (built.driver) { head = meshes(built.driver, new THREE.Group()); body.userData.driver = head; }
   const more = built.turret ? tankKit(built, F, mats, meshes) : null;
-  return { body, wing, head, ...(more || {}), extra: [steer, shadow, ...(wing ? [wing] : []), ...(head ? [head] : []), ...(more ? more.parts : [])], wheels, lamps, dial, turn: (a) => { turn.rotation.z = -a; }, eye: F.eye, tall: F.size.y, length: F.size.z, width: F.size.x - .04, blob: [F.size.x / 2.0, F.size.z / 4.6], axle: { x: W.x, back: W.b, pipe: F.size.z / 2 - .7, pipeY: id === 'van' ? 1.1 : .95 } };
+  return { body, wing, head, ...(more || {}), extra: [steer, shadow, ...(wing ? [wing] : []), ...(head ? [head] : []), ...(more ? more.parts : [])], wheels, lamps, dial, helm: built.steerR ? helmOf(steer, turn, { R: built.steerR }) : null, turn: (a) => { turn.rotation.z = a; }, eye: F.eye, tall: F.size.y, length: F.size.z, width: F.size.x - .04, blob: [F.size.x / 2.0, F.size.z / 4.6], axle: { x: W.x, back: W.b, pipe: F.size.z / 2 - .7, pipeY: id === 'van' ? 1.1 : .95 } };
 }
 
 // the turret turns on its ring; the track shoes run round the belt and the road wheels turn with them, each side at its own speed
@@ -235,17 +236,24 @@ export function createCar(model) {
       for (const k in M) { if (/Paint|Glass|Rim|Mirror|Livery/.test(k)) { M[k].envMap = env.texture; M[k].envMapIntensity = 1; } }
     }
   }
+  // dirt comes with the metres, twenty times faster off the road; wading rinses it off, rain slowly
+  function soil(dt, world) {
+    const at = world?.surfaceAt?.(state.x, state.z), wet = world?.isWater?.(state.x, state.z), v = Math.abs(state.speed), g = F.grime; if (wet) { g.value = Math.max(0, g.value - dt * (.12 + v * .03)); return; }
+    if (v > .5 && !state.air) { const off = at === 'sand' || at === 'grass' || at === 'soil' || at === 'dirt'; if (off || g.value < .4) g.value = Math.min(1, g.value + v * dt * (off ? 1 / 900 : 1 / 14000)); }
+    if (api.rain > .1) g.value = Math.max(0, g.value - dt * .006 * api.rain);
+  }
   let api = null; setType('coupe');
   return api = {
-    object3D, sprung, stance, state, get kit() { return kit; }, get bike() { return !!kit.bike; }, set rider(o) { rider = o; ridden = !!o; }, set driven(on) { if (kit.head) kit.head.visible = !!on; },
+    object3D, sprung, stance, state, get kit() { return kit; }, get bike() { return !!kit.bike; }, set rider(o) { rider = o; ridden = !!o; }, set driven(on) { if (kit.head && !on) kit.head.visible = false; },
+    /** road dirt, 0 washed .. 1 filthy */ get dirt() { return F.grime.value; }, set dirt(v) { F.grime.value = THREE.MathUtils.clamp(v, 0, 1); }, rain: 0,
     fall(side = 1) { if (kit.bike) stance.reset(1, side); }, get fallen() { return !!(kit.bike && stance.down); }, stand() { stance.reset(); },
-    reflect, eye, setType, dent, repair() { repair(); api.onFresh?.(); }, takeOff, putBack, lamp, flats: phys.flats, materials: F,
+    reflect, eye, setType, dent, repair() { repair(); F.grime.value = 0; api.onFresh?.(); }, takeOff, putBack, lamp, flats: phys.flats, materials: F,
     onHit: null, onKnock: null, onFresh: null, onMoved: null, held: false,      // held: something else moves the body for now (tumbling, or afloat)
     get type() { return type; }, get length() { return kit.length; }, get width() { return kit.width; },
     get horn() { return horn; }, set horn(v) { horn = !!v; },
     siren(on) { siren = !!on && (type === 'police' || type === 'medic'); apply(false); }, get sirenOn() { return siren; },
     update(dt, c, world) {
-      clock += dt; if (!api.held) phys.step(dt, c, world); if (kit.bike) stance.update(dt, state, c, kit, ridden); const sh = Math.sin(state.h), ch = Math.cos(state.h), A = kit.axle;
+      clock += dt; if (!api.held) phys.step(dt, c, world); soil(dt, world); if (kit.bike) stance.update(dt, state, c, kit, ridden); const sh = Math.sin(state.h), ch = Math.cos(state.h), A = kit.axle;
       if (state.hits !== seen) { seen = state.hits; api.onHit?.(state.impact.x, state.impact.z, state.impact.speed); dent(state.impact.x, state.impact.z, Math.min(1, (state.impact.speed - 2) / 14)); }
       for (let i = 0; i < 2; i++) { const s = i ? A.x : -A.x; sx[i] = state.x + sh * A.back + ch * s; sz[i] = state.z + ch * A.back - sh * s; }
       smoke.update(dt, Math.max(0, (state.slide || 0) - .25), sx, state.y || 0, sz);

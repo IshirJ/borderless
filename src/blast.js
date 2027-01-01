@@ -3,12 +3,12 @@ import * as THREE from 'three';
 
 const T = { carHp: 130, burn: 5.5, reach: 9, kill: 4.2, harm: 120, pool: 280, phonePool: 160, marks: 8 };
 
-const LIFT = [-.15, -1.6, .5, -.9];      // hot smoke rises; dust hangs, sand and soil sink, spray drifts
+const LIFT = [-.15, -1.6, .5, -.9, -.3];      // hot smoke rises; dust hangs, sand and soil sink, spray drifts
 export function createBlast({ scene, city, life, combat, police, props, audio, mobile = false, sunDir }) {
   const N = mobile ? T.phonePool : T.pool, geo = new THREE.InstancedBufferGeometry(), Q = new THREE.PlaneGeometry(1, 1);
   geo.index = Q.index; geo.setAttribute('position', Q.attributes.position);
   const at = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3), info = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4);
-  at.setUsage(THREE.DynamicDrawUsage); info.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('at', at); geo.setAttribute('info', info);      // info: size, turn, age 0..1, heat (below 0: dust. -0.x of broken walls, -1.x sand, -2.x steam and spray, -3.x soil)
+  at.setUsage(THREE.DynamicDrawUsage); info.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('at', at); geo.setAttribute('info', info);      // info: size, turn, age 0..1, heat (below 0: dust. -0.x of broken walls, -1.x sand, -2.x steam and spray, -3.x soil, -4.x brick)
   const day = { value: 1 }, mat = new THREE.ShaderMaterial({ uniforms: { day },
     transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: `attribute vec3 at; attribute vec4 info; varying vec2 v; varying vec4 f; varying float side;
@@ -21,7 +21,7 @@ export function createBlast({ scene, city, life, combat, police, props, audio, m
         float heat=max(f.w,0.)*(1.-smoothstep(.05,.62,f.z))*smoothstep(.25,.85,body*.7+t*.5);
         vec3 fire=mix(vec3(2.6,.35,.03),vec3(16.,8.5,2.6),smoothstep(.35,.95,heat))*heat*body*1.6;
         float a=body*fade*.72*(1.-heat*.8);
-        vec3 smoke=mix(vec3(.035,.034,.036),vec3(.30,.22,.16),clamp(side*.9+.35,0.,1.)*(.35+.65*t))*(1.+heat*3.); if(f.w<-.01){ float b=floor(-f.w), lit=clamp(side*1.1+.45,0.,1.)*(.4+.6*t); vec3 lo=b<.5?vec3(.16,.145,.125):b<1.5?vec3(.37,.27,.17):b<2.5?vec3(.42,.46,.49):vec3(.05,.036,.024), hi=b<.5?vec3(.66,.57,.46):b<1.5?vec3(1.06,.82,.55):b<2.5?vec3(.95,.98,1.):vec3(.24,.17,.11); smoke=mix(lo,hi,lit)*mix(.10,1.,day); a=body*fade*fract(-f.w); }
+        vec3 smoke=mix(vec3(.035,.034,.036),vec3(.30,.22,.16),clamp(side*.9+.35,0.,1.)*(.35+.65*t))*(1.+heat*3.); if(f.w<-.01){ float b=floor(-f.w), lit=clamp(side*1.1+.45,0.,1.)*(.4+.6*t); vec3 lo=b<.5?vec3(.16,.145,.125):b<1.5?vec3(.37,.27,.17):b<2.5?vec3(.42,.46,.49):b<3.5?vec3(.05,.036,.024):vec3(.17,.075,.045), hi=b<.5?vec3(.66,.57,.46):b<1.5?vec3(1.06,.82,.55):b<2.5?vec3(.95,.98,1.):b<3.5?vec3(.24,.17,.11):vec3(.66,.34,.22); smoke=mix(lo,hi,lit)*mix(.10,1.,day); a=body*fade*fract(-f.w); }
         gl_FragColor=vec4(smoke*a+fire*fade,a); }`,
   });
   const cloud = new THREE.Mesh(geo, mat); cloud.frustumCulled = false; cloud.renderOrder = 7; cloud.visible = false; cloud.name = 'blast'; scene.add(cloud);
@@ -93,7 +93,7 @@ export function createBlast({ scene, city, life, combat, police, props, audio, m
     let n = 0;
     for (const q of P) {
       if (q.t >= 1) continue; q.t += dt / q.life; if (q.t >= 1) continue;
-      const drag = Math.exp(-dt * 2.2); q.vx *= drag; q.vz *= drag; q.vy = q.vy * drag + dt * (q.heat > -.01 ? 2.6 : LIFT[Math.min(3, Math.floor(-q.heat))]); const air = api.wind ? Math.min(1, q.t * 1.6) * .8 : 0; q.x += (q.vx + (air && api.wind.x * air)) * dt; q.y += q.vy * dt; q.z += (q.vz + (air && api.wind.z * air)) * dt; q.turn += q.spin * dt;
+      const drag = Math.exp(-dt * 2.2); q.vx *= drag; q.vz *= drag; q.vy = q.vy * drag + dt * (q.heat > -.01 ? 2.6 : LIFT[Math.min(4, Math.floor(-q.heat))]); const air = api.wind ? Math.min(1, q.t * 1.6) * .8 : 0; q.x += (q.vx + (air && api.wind.x * air)) * dt; q.y += q.vy * dt; q.z += (q.vz + (air && api.wind.z * air)) * dt; q.turn += q.spin * dt;
       at.setXYZ(n, q.x, q.y, q.z); info.setXYZW(n++, q.s0 + (q.s1 - q.s0) * Math.sqrt(q.t), q.turn, q.t, q.heat);
     }
     geo.instanceCount = n; cloud.visible = n > 0; if (n) at.needsUpdate = info.needsUpdate = true;

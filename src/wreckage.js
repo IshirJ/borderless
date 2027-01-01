@@ -69,8 +69,8 @@ export function createWreckage({ scene, car, life, city, player, combat, props, 
     bits = flat = 0; car.flats.fill(0); cracked.visible = false; for (const k in shards) shards[k].visible = false; for (const it of [...fallen]) if (it.G.parent === car.sprung || it.type === car.type) clearFallen(it);
     for (const k in parts) { parts[k].G.rotation.set(0, 0, 0); parts[k].G.position.set(0, 0, 0); delete parts[k]; } turned = null; tumble = null; sea = null; car.held = false; wire = 0;
   }
-  const facts = () => { const p = {}; for (const k in parts) p[k] = parts[k].s; return { hurt: bits, flat, parts: Object.keys(p).length ? p : null }; };
-  function apply(h) { if (!h) return; for (const k in HURT) if (h.hurt & HURT[k]) smash(HURT[k], false); for (let i = 0; i < 4; i++) if (h.flat >> i & 1) puncture(i, false); for (const k in h.parts || {}) { if (h.parts[k] === 'gone') { const G = car.takeOff(k); if (G) parts[k] = { s: 'gone', G }; } else if (FLAP[k]) ajar(k, 0); else hang(k); } }
+  const facts = () => { const p = {}; for (const k in parts) p[k] = parts[k].s; return { dirt: car.dirt, hurt: bits, flat, parts: Object.keys(p).length ? p : null }; };
+  function apply(h) { car.dirt = h?.dirt ?? .08 + Math.random() ** 2 * .5; if (!h) return; for (const k in HURT) if (h.hurt & HURT[k]) smash(HURT[k], false); for (let i = 0; i < 4; i++) if (h.flat >> i & 1) puncture(i, false); for (const k in h.parts || {}) { if (h.parts[k] === 'gone') { const G = car.takeOff(k); if (G) parts[k] = { s: 'gone', G }; } else if (FLAP[k]) ajar(k, 0); else hang(k); } }
 
   /* ---------- knocks: cx, cz where on the car, v how hard in m/s */
   function knock(x, z, v) {
@@ -118,7 +118,7 @@ export function createWreckage({ scene, car, life, city, player, combat, props, 
   const place = (P, q) => { S.x = P.x; S.z = P.z; S.y = P.y; car.object3D.position.copy(P); car.object3D.quaternion.copy(q); car.sprung.rotation.set(0, 0, 0); };
   function roll(side = 1, v = 12) {
     if (tumble || turned || sea) return; const size = FLEET[car.type].size, R = rigid(), s = Math.sin(S.h), c = Math.cos(S.h), pos = new THREE.Vector3(S.x, (S.y || 0) + .2, S.z), q = new THREE.Quaternion().setFromAxisAngle(UP, S.h), way = -side, w = clamp(v * .34, 3.6, 6.4); car.held = true; tumble = { t: 0, q: q.clone(), done: false };
-    const end = () => { if (!tumble) return; const T_ = tumble; tumble = null; W.copy(UP).applyQuaternion(T_.q); if (W.y > .72) { W.set(0, 0, 1).applyQuaternion(T_.q); car.held = false; car.setPose(S.x, S.z, Math.atan2(W.x, W.z)); } else { turned = { q: T_.q.clone(), y: S.y, k: 0 }; say('The car is over. Rock it back with left and right, or get out and push.', 'bad'); } S.speed = 0; };
+    const end = () => { if (!tumble) return; const T_ = tumble; tumble = null; W.copy(UP).applyQuaternion(T_.q); if (W.y > .72) { W.set(0, 0, 1).applyQuaternion(T_.q); car.held = false; car.setPose(S.x, S.z, Math.atan2(W.x, W.z)); } else { turned = { q: T_.q.clone(), y: S.y, k: 0 }; say('The car is over. Press the door button to roll it back.', 'bad'); } S.speed = 0; };
     // along the car's own long axis: the side that was hit goes up and over away from the blow
     const run = clamp(S.speed, -14, 14); S.speed = 0;
     if (R) R.add({ size: [car.width, size.y * .92, car.length * .96], middle: new THREE.Vector3(0, size.y * .48, 0), pos, quat: q, vel: [s * run * .7 + c * way * v * .35, 3.2 + v * .13, c * run * .7 - s * way * v * .35], spin: [s * -way * w, 0, c * -way * w], density: 90, life: 5.5, onPose: (P, k) => { if (!tumble) return; tumble.q.copy(k); place(P, k); }, onRest: end });
@@ -178,7 +178,7 @@ export function createWreckage({ scene, car, life, city, player, combat, props, 
         if (v > 3) { p.run = (p.run || 0) + v * dt; if ((p.due = (p.due || 0) - dt) < 0) { p.due = .09; world(-e, .06, z); props.burst(V.x, .05, V.z, 2, 2); } if (p.run > 130) drop(n, .6); } } }
     for (let i = fallen.length - 1; i >= 0; i--) { const it = fallen[i]; it.t += dt; if (!it.body && !it.still) { it.vel.y -= 9.8 * dt; it.G.position.addScaledVector(it.vel, dt); E.set(it.spin.x * dt, it.spin.y * dt, it.spin.z * dt); it.G.quaternion.multiply(Q2.setFromEuler(E)); W.copy(it.mid).applyQuaternion(it.G.quaternion).add(it.G.position); const g = city.heightAt(W.x, W.z) + .08; if (W.y < g) { it.G.position.y += g - W.y; it.vel.multiplyScalar(.45); it.vel.y = Math.abs(it.vel.y); it.spin.multiplyScalar(.5); if (it.vel.length() < .5) it.still = true; } } if (it.t > T.keep && it.G.position.distanceTo(camera.position) > 45) clearFallen(it); }
     if (tumble) { tumble.t += dt; if (tumble.t > 7) { turned = { q: tumble.q.clone(), y: S.y, k: 0 }; tumble = null; } }
-    else if (turned) { const push = driving ? (Math.abs(input.steer) > .3 ? .55 : -.5) : turned.helped ? 1.15 : 0; if (push) right(dt, push); }
+    else if (turned) { const push = turned.helped ? 1.15 : driving ? (Math.abs(input.steer) > .3 ? .55 : -.5) : 0; if (push) right(dt, push); }
     else if (sea) swim(dt, input, driving);
     else if (!car.held && deep(S.x, S.z)) { sea = { t: 0, v: S.speed * .5, y: S.y || 0, due: 0, last: car.bike ? .3 : T.floats * clamp(FLEET[car.type].size.y / 1.6, .8, 1.4) }; car.held = true; props.burst(S.x, .2, S.z, 40, 6); audio.land(1); if (driving && !car.bike) say('Afloat, but not for long. Get out or paddle for the shore.', 'bad'); }
     if (wire > 0) { input.throttle = 0; wire -= dt; if (wire <= 0) { audio.door(true); audio.click(); } }

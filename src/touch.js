@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { NOISE } from './ruinshader.js';
 
-const T = { slots: 2, cells: 32, scan: 170, scanPhone: 110, grains: 1100, grainsPhone: 420, haze: 96, hazePhone: 40, scraps: 26, scrapsPhone: 12, tufts: 1500, tuftsPhone: 520, traces: 420, tracesPhone: 190, far: 90, rise: 2.6, fall: 1.25, sea: -.6 };
+const T = { slots: 2, cells: 32, scan: 170, scanPhone: 110, grains: 1100, grainsPhone: 340, haze: 96, hazePhone: 24, scraps: 26, scrapsPhone: 12, tufts: 1500, tuftsPhone: 520, traces: 420, tracesPhone: 190, far: 90, rise: 2.6, fall: 1.25, sea: -.6 };
 // code: what the shaders call it · grain, n: what flies up and how much · puff, dust: its cloud and how thick · up: how high it jumps · keep: seconds a print stays (0: none)
 export const FEEL = {
   asphalt: { code: 0, grain: 'grit', n: .25, puff: 'dust', dust: .16, up: .7, keep: 0 }, stone: { code: 1, grain: 'grit', n: .3, puff: 'dust', dust: .2, up: .7, keep: 0 },

@@ -12,8 +12,8 @@ const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)'
 const C = { dark: '#101215', seal: '#08090b', tyre: '#262524', cabin: '#2b2724', seat: '#5a3d2e', white: '#e8e6e0', sign: '#ffd45a', liner: '#1c1e21', glass: '#0a1013', rim: '#a9aeb5', head: '#e8eef4', tail: '#8c0f08', red: '#d8160c', blue: '#1238e0', amber: '#d9700c', mirror: '#76899a', screen: '#0d2a36', needle: '#ff5a2a', chrome: '#c3c8ce', navy: '#0a1734', gold: '#e2a52c' };
 
 /* ------------------------------------------------------------ pictures: plates, lettering, dials and screens share one picture */
-const PLATE = { sedan: 'MRL 482', van: 'HLR 907', suv: 'RDG 316', muscle: 'BRW 440', taxi: 'CAB 027', police: 'CPD 114', pickup: 'DRV 651', coupe: 'SOL 001', moto: 'SPR 65' };
-const NAMES = { sedan: 'MARLIN', van: 'HAULER', suv: 'RIDGEBACK', muscle: 'BRAWLER 440', taxi: 'CITY CAB', pickup: 'DROVER', wedge: 'STILETTO', hyper: 'TEMPEST R', gt: 'CORSAIR', rally: 'GRAVEL FOX', desert: 'DUNE BARON', classic: 'CALYPSO', rod: 'COPPERHEAD', bubble: 'GUPPY', truck: 'PACKHORSE', bus: 'SHORELINER', medic: 'MEDIC 7' };
+const PLATE = { sedan: 'MRL 482', van: 'HLR 907', suv: 'RDG 316', muscle: 'BRW 440', taxi: 'CAB 027', police: 'CPD 114', pickup: 'DRV 651', coupe: 'SOL 001', moto: 'SPR 65', wedge: 'STL 512', hyper: 'TMP 001', roadster: 'MRS 217' };
+const NAMES = { sedan: 'MARLIN', van: 'HAULER', suv: 'RIDGEBACK', muscle: 'BRAWLER 440', taxi: 'CITY CAB', pickup: 'DROVER', wedge: 'STILETTO', hyper: 'TEMPEST R', gt: 'CORSAIR', rally: 'GRAVEL FOX', desert: 'DUNE BARON', classic: 'CALYPSO', rod: 'COPPERHEAD', bubble: 'GUPPY', truck: 'PACKHORSE', bus: 'SHORELINER', medic: 'MEDIC 7', roadster: 'MARISOL' };
 const ATLAS = 1536, CELLS = {}, SPOT = {};
 { // shelf packing, tallest first is by hand: [name, width, height]
   let x = 0, y = 0, h = 0;
@@ -114,11 +114,15 @@ const SHAPE = {
   // lifted, for the sand
   desert: { as: 'pickup', wheel: { r: .50, x: .97, f: 1.72, b: -1.58, w: .38, spokes: 6 }, doors: [.92, -.44], side: [-.40], flare: .07, clad: true, tall: true, bed: [-2.38, -.74], bedY: .98, cut: .03, lean: .03, crease: .7, crisp: true, bow: [.14, .03], rake: [.05, 0],
     body: [[2.42, .74, 1.18, 1.25, .84], [2.2, .66, 1.24, 1.32, .92], [1.72, .62, 1.28, 1.36, .94], [1.0, .62, 1.29, 1.37, .93], [-.6, .62, 1.30, 1.37, .93], [-2.50, .74, 1.30, 1.34, .91]],
-    cabin: [1.0, 1.36, .30, -.42, -.60, 1.37, 1.92, .82, .68], kit: { bar: 1, spare: 1, hoodvent: 1, bull: 1, flaps: 1, snout: 1 } },
+    cabin: [1.0, 1.36, .30, -.42, -.60, 1.37, 1.92, .82, .68], kit: { bar: 1, spare: 1, hoodvent: 1, bull: 1, flaps: 2, snout: 1 } },
   // sixty years old, chopped, lowered, and better than new
   classic: { as: 'classic', wheel: { r: .345, x: .85, f: 1.66, b: -1.50, w: .24, spokes: 0, white: true }, doors: [.56, -.72], side: [-.98], cut: .03, lean: .03, crease: .66, bow: [.12, .1], rake: [-.12, -.14], flare: .02,
     body: [[2.60, .22, .72, .77, .93], [2.3, .16, .80, .85, .98], [1.6, .15, .84, .89, 1.0], [.7, .15, .86, .92, .98], [-1.4, .16, .88, .94, .99], [-2.2, .21, .89, .95, .97], [-2.66, .33, .86, .92, .92]],
     cabin: [.68, .92, .06, -.66, -1.22, .945, 1.29, .80, .61], kit: { fins: .22, chrome: 1, pipes: [.55, .64], twotone: 1 } },
+  // no roof at all: a windscreen, two seats, and the hood folded behind them
+  roadster: { as: 'gt', open: true, wheel: { r: .34, x: .86, f: 1.44, b: -1.36, w: .28, spokes: 12 }, doors: [.46, -.66], side: [-.98], cut: .04, lean: .04, crease: .68, bow: [.2, .14], rake: [-.04, .12], hump: [.05, .06], draw: [.16, .12], flare: .045,
+    body: [[2.2, .18, .58, .63, .86], [1.9, .15, .71, .76, .93], [1.42, .15, .79, .85, .96], [.6, .15, .84, .90, .94], [-.6, .15, .86, .93, .94], [-1.36, .17, .92, .97, .99], [-1.9, .22, .90, .96, .95], [-2.2, .36, .86, .93, .88]],
+    cabin: [.62, .90, .06, -.60, -1.24, .95, 1.27, .80, .56], kit: { skirt: 1, pipes: [.42, .52], vents: 2, duck: .04 } },
   medic: { as: 'medic', wheel: { r: .40, x: .92, f: 1.92, b: -1.70, w: .27, spokes: 0 }, doors: [1.70, .62], side: [.62], tall: true, solid: true, cut: .02, crease: .62, flare: .03, bow: [.14, .02], rake: [.1, 0],
     body: [[2.78, .32, .98, 1.06, .95], [2.54, .27, 1.09, 1.17, 1.01], [2.1, .27, 1.16, 1.25, 1.03], [1.5, .27, 1.19, 1.27, 1.04], [-2.84, .32, 1.19, 1.27, 1.04]],
     cabin: [2.2, 1.24, 1.24, -2.70, -2.80, 1.27, 2.50, .95, .92], kit: { rescue: 1 } },
@@ -127,8 +131,9 @@ const SHAPE = {
     cabin: [2.62, 1.28, 2.08, 1.24, 1.08, 1.30, 2.22, .92, .82], kit: { cargo: [-3.28, .84, 1.12, 1.04, 2.86], stacks: 1, sunvisor: 1 } },
   bus: { as: 'bus', wheel: { r: .48, x: 1.04, f: 2.72, b: -2.30, w: .32, spokes: 0 }, doors: [3.95, 3.05, 0, -.95], side: [-4.02, 3.0, 1.75, .5, -.75, -2.0, -3.2], tall: true, cut: .015, crease: .7, bow: [.12, .06], rake: [.05, -.03],
     body: [[4.42, .36, 1.0, 1.06, 1.16], [4.2, .30, 1.08, 1.14, 1.21], [3.4, .30, 1.10, 1.16, 1.22], [-4.0, .30, 1.10, 1.16, 1.22], [-4.42, .40, 1.05, 1.12, 1.16]],
-    cabin: [4.30, 1.15, 3.92, -4.10, -4.26, 1.17, 2.86, 1.15, 1.06], eye: [.66, 2.02, 3.42], floor: .78, kit: { coach: 1 } },
+    cabin: [4.30, 1.15, 3.92, -4.10, -4.26, 1.17, 2.86, 1.15, 1.06], eye: [.62, 2.02, 3.2], floor: .78, kit: { coach: 1 } },
 };
+const toeOf = (id) => SHAPE[id].cabin[0] + (SHAPE[id].tall ? 0 : .34);      // where the floor ends in front
 const eyeFor = (id) => { if (SHAPE[id].eye) return SHAPE[id].eye; const [zc, yc, , , , , yr] = SHAPE[id].cabin; return [.37, Math.min(yc + .3, yr - (yr < 1.4 ? .18 : .14)), zc - (yr < 1.4 ? .9 : 1.02)]; };
 
 /* ------------------------------------------------------------ mesh bag */
@@ -311,6 +316,7 @@ function wheelInto(G, W, cx, cy, cz, side, seg, lite, plain) {
 /* ------------------------------------------------------------ one car */
 const LOOKS = {
   wedge: { head: [.25, .024, 6, .5, .2], tail: [.44, .034, 9, 0, 0], grille: [0, .05, 3, 0] }, hyper: { head: [.20, .036, 3, .8, .35], tail: [.46, .018, 9, 0, 0], grille: [0, .05, 3, 0] },
+  roadster: { head: [.105, .085, 2.3, 0, .12], tail: [.10, .055, 2.4, 0, 0], grille: [.30, .085, 2.4, 6] },
   gt: { head: [.15, .055, 2.4, .5, .3], tail: [.30, .024, 5, .3, .1], grille: [.36, .095, 2.6, 5] }, rally: { head: [.135, .062, 4, .3, .12], tail: [.07, .13, 4, 0, 0], grille: [.36, .06, 5, 1] },
   desert: { head: [.11, .085, 4, 0, 0], tail: [.055, .17, 6, 0, 0], grille: [.38, .13, 6, 1] }, classic: { head: [.074, .074, 2, 0, 0], tail: [.12, .04, 3, 0, 0], grille: [.5, .08, 3, 5] },
   truck: { head: [.12, .12, 5, 0, 0], tail: [.1, .05, 6, 0, 0], grille: [.46, .24, 6, 6] }, bus: { head: [.13, .085, 3.5, .2, .1], tail: [.06, .22, 5, 0, 0], grille: [.4, .05, 5, 2] }, medic: { head: [.12, .1, 4, .2, .1], tail: [.055, .22, 5, 0, 0], grille: [.36, .08, 5, 3] },   // front lamp, rear lamp [half width, half height, squareness, taper, sweep]; grille [half width, half height, squareness, slats]
@@ -324,8 +330,8 @@ const LOOKS = {
 };
 // player: the car you drive. near: every detail, no cabin. mid: the same shape and parts with fewer steps in the curves. far: a few dozen pixels
 // bumpers: material, colour, how far proud, lower and upper edge above the floor
-const BUMP = { wedge: ['trim', '#17191c', .03, -.01, .11], hyper: ['trim', '#17191c', .03, -.01, .1], gt: ['paint', C.white, .025, .03, .2], rally: ['paint', C.white, .035, .03, .24], desert: ['trim', C.dark, .05, .0, .2], classic: ['rim', C.chrome, .06, .09, .23], truck: ['rim', C.chrome, .06, -.04, .22], bus: ['trim', C.dark, .05, .0, .3], medic: ['trim', C.dark, .05, -.02, .28], sedan: ['paint', C.white, .034, .055, .225], van: ['trim', C.dark, .045, -.02, .25], suv: ['trim', C.dark, .055, .02, .27], muscle: ['rim', C.chrome, .05, .13, .235], taxi: ['rim', C.chrome, .055, .1, .21], police: ['paint', C.white, .034, .055, .25], pickup: ['rim', C.chrome, .07, .03, .25] };
-function shape(id, level) {
+const BUMP = { wedge: ['trim', '#17191c', .03, -.01, .11], hyper: ['trim', '#17191c', .03, -.01, .1], gt: ['paint', C.white, .025, .03, .2], roadster: ['rim', C.chrome, .05, .06, .17], rally: ['paint', C.white, .035, .03, .24], desert: ['trim', C.dark, .05, .0, .2], classic: ['rim', C.chrome, .06, .09, .23], truck: ['rim', C.chrome, .06, -.04, .22], bus: ['trim', C.dark, .05, .0, .3], medic: ['trim', C.dark, .05, -.02, .28], sedan: ['paint', C.white, .034, .055, .225], van: ['trim', C.dark, .045, -.02, .25], suv: ['trim', C.dark, .055, .02, .27], muscle: ['rim', C.chrome, .05, .13, .235], taxi: ['rim', C.chrome, .055, .1, .21], police: ['paint', C.white, .034, .055, .25], pickup: ['rim', C.chrome, .07, .03, .25] };
+function shape(id, level, who = false) {
   const S = SHAPE[id], F = profile(S), G = bag(id === 'police', level === 'player', bend(S, F)), as = S.as || id, KIT = S.kit || {}, far = level === 'far' || level === 'caster', mid = level === 'mid', player = level === 'player', fine = player && !PHONE, W = S.wheel;
   const [zc, yc, zrf, zrr, zr, yr0, yr, wb, wr] = S.cabin, police = id === 'police', { z0, z1, R, RB } = F;
   const gz0 = S.side[0], gz1 = zc - .1, dark = S.solid ? [] : S.side.slice(1);
@@ -333,6 +339,7 @@ function shape(id, level) {
   /* stations along the car: the arches at even angles, every place the material changes, and an even fill */
   const fixed = [], cabinZ = [zc, zr, zrf, zrr, gz0, gz1];
   const rlo = as === 'suv' ? .2 : as === 'taxi' ? .12 : .05;
+  if (S.open) cabinZ.push(zrf - .045);
   cabinZ.push(zc - (zc - zrf) * .05, zc - (zc - zrf) * .93, zr + (zrr - zr) * rlo, zr + (zrr - zr) * .9);
   for (const p of dark) cabinZ.push(p - .045, p + .045);
   for (const zw of [W.f, W.b]) { const n = far ? 3 : fine ? 12 : player ? 7 : mid ? 5 : 8; const Q = zw < 0 ? RB : R; for (let i = 0; i <= n; i++) fixed.push(zw + Q * Math.cos(i / n * Math.PI)); fixed.push(zw + Q + .003, zw - Q - .003); }
@@ -341,13 +348,13 @@ function shape(id, level) {
   const lidF = z1 - zc > .45 ? [zc + .02, z1 - .15] : [0, 0], lidB = !S.solid && !S.bed && !S.hatch && as !== 'suv' && as !== 'bus' && zr - z0 > .3 ? [z0 + .1, zr - .05] : null; if (player) fixed.push(...(lidF[1] ? lidF : []), ...(lidB || []));      // bonnet and boot lid: from where to where
   const tidy = (L, lo, hi) => L.filter((z) => z >= lo - 1e-6 && z <= hi + 1e-6).sort((a, b) => a - b).filter((z, i, A) => !i || z - A[i - 1] > .0015);
   const fill = (lo, hi, step, avoid) => { const L = []; for (let z = lo + step; z < hi - step * .4; z += step) if (!avoid.some((q) => Math.abs(q - z) < step * .35)) L.push(z); return L; };
-  const step = far ? 2.4 : fine ? .18 : player ? .46 : mid ? .9 : .4;
-  const cabKeys = tidy(far ? cabinZ.slice(0, 6) : [...cabinZ], zr, zc), cab = tidy([...cabKeys, ...fill(zr, zc, far ? 1.4 : fine ? .12 : player ? .38 : mid ? .8 : .45, cabKeys)], zr, zc);
+  const tough = level === 'near' && (id === 'suv' || id === 'desert' || id === 'pickup'), step = far ? 2.4 : fine ? .18 : player ? .46 : mid ? .9 : tough ? .24 : .4;      // big flat sides stand right beside you at the kerb: more rows, or they look folded
+  const cabKeys = tidy(far ? cabinZ.slice(0, S.open ? 7 : 6) : [...cabinZ], zr, zc), cab = tidy([...cabKeys, ...fill(zr, zc, far ? 1.4 : fine ? .12 : player ? .38 : mid ? .8 : .45, cabKeys)], zr, zc);
   const keys = [...fixed, ...cab, z0, z1, z1 - .22, z0 + .22, ...(fine ? [.008, .028, .06, .11, .16, .33].flatMap((e) => [z1 - e, z0 + e]) : far ? [] : (mid ? [.04] : [.015, .07]).flatMap((e) => [z1 - e, z0 + e]))];
   const at = tidy([...keys, ...fill(z0, z1, step, keys)], z0, z1);
 
   /* body skin */
-  const cols = far ? [0, 3, 6, 10, 11, 13] : fine ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : player ? [0, 1, 3, 5, 6, 8, 10, 11, 12, 13] : mid ? [0, 3, 6, 8, 10, 11, 13] : [0, 1, 3, 5, 6, 8, 10, 11, 13];
+  const cols = far ? [0, 3, 6, 10, 11, 13] : fine ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : player ? [0, 1, 3, 5, 6, 8, 10, 11, 12, 13] : mid ? [0, 3, 6, 8, 10, 11, 13] : tough ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] : [0, 1, 3, 5, 6, 8, 10, 11, 13];
   const secs = at.map((z) => F.section(z)), m = cols.length - 1;
   const loop = (s, z) => { const L = cols.map((c) => [s.p[c][0], s.p[c][1], z]); for (let i = cols.length - 2; i >= 0; i--) L.push([-s.p[cols[i]][0], s.p[cols[i]][1], z]); return L; };
   const P = secs.map((s, j) => loop(s, at[j]));
@@ -383,6 +390,7 @@ function shape(id, level) {
   for (let j = 0; j < cab.length - 1; j++) for (let k = 0; k < 2 * hm; k++) {
     const half = k < hm ? k : 2 * hm - 1 - k, col = hc[half], z = (cab[j] + cab[j + 1]) / 2, tall = Math.max(hs[j].h, hs[j + 1].h);
     let L = { key: 'paint', color: C.white };
+    if (S.open && z < zrf - (col >= 4 ? .044 : 0)) { cells[j][k] = null; continue; }      // the roof is not there
     if (col >= 7) {
       if (z > zrf) { const f = (zc - z) / (zc - zrf); if (f > .05 && f < .93) L = { key: 'glass', color: C.glass }; else if (f >= .93) L = roofColor; }
       else if (z < zrr) { const f = (z - zr) / (zrr - zr); if (f > rlo && f < .9 && !S.solid) L = { key: 'glass', color: C.glass }; else if (f >= .9) L = roofColor; }
@@ -395,7 +403,7 @@ function shape(id, level) {
   const isGlass = (j, k) => cells[j]?.[k]?.key === 'glass';
   skin(G, H, new Set(), new Set(), 'house', (j, k) => {
     const L = cells[j][k];
-    if (!player) return L;
+    if (!L || !player && !S.open) return L;
     return L.key === 'glass' ? { ...L, inset: .011 } : { ...L, liner: C.cabin };
   });
   if (player) {                                             // rubber seals close the step down to the inset glass
@@ -409,6 +417,8 @@ function shape(id, level) {
       if (!isGlass(j, k + 1)) seal(H[j][k + 1], H[j + 1][k + 1]);
     }
   }
+
+  if (S.open) openCabin(G, S, F, id, { far, mid, player, who });
 
   /* nose and tail: a gently domed face the lamps are laid onto */
   const A = F.section(z1), B = F.section(z0), ends = { 1: A, [-1]: B };
@@ -568,7 +578,7 @@ function shape(id, level) {
     }
     if (!far) {
       const rz = (y) => zr + (zrr - zr) * (y - yr0) / (yr - yr0) - .032;
-      for (const s of [-1, 1]) { const o = ring([s * .34, 1.68, 0], [.27, 0, 0], [0, .17, 0], 6, 20).map((p) => [p[0], p[1], rz(p[1])]); G.loft('glass', C.glass, [o.map((p) => [s * .34 + (p[0] - s * .34) * .02, 1.68 + (p[1] - 1.68) * .02, rz(1.68)]), o].reverse(), false); G.tube('trim', C.seal, o, .012, 4); }
+      for (const s of [-1, 1]) { const o = ring([s * .34, 1.68, 0], [.27, 0, 0], [0, .17, 0], 6, 20).map((p) => [p[0], p[1], rz(p[1])]); G.loft(player ? 'livery' : 'glass', player ? '#11171b' : C.glass, [o.map((p) => [s * .34 + (p[0] - s * .34) * .02, 1.68 + (p[1] - 1.68) * .02, rz(1.68)]), o], false); G.tube('trim', C.seal, o, .012, 4); }
       G.tube('trim', C.seal, [1.25, 1.6, 1.98].map((y) => [0, y, rz(y) - .003]), .008, 4);
       for (const s of [-1, 1]) G.box('rim', C.chrome, s * .09, 1.34, z0 - .045, .1, .03, .025);
     }
@@ -695,11 +705,12 @@ const CABIN = {
   wedge: { like: 'sedan', dash: 'flat', top: '#0f1012', face: '#1a1b1e', door: '#8f1f16', seat: '#8f1f16', bolster: '#141517', dials: 'modern', accent: '#c8ccd0', floor: .22 },
   hyper: { like: 'sedan', dash: 'soft', top: '#0d1114', face: '#141a1f', door: '#1b2730', seat: '#d9d4c8', bolster: '#1f9aa8', dials: 'modern', accent: '#1f9aa8', floor: .2 },
   gt: { like: 'muscle', dash: 'retro', top: '#1d120b', face: '#6b4022', door: '#7a4a28', seat: '#a4683a', bolster: '#6e4224', dials: 'retro', accent: C.chrome, floor: .28 },
+  roadster: { like: 'muscle', dash: 'retro', top: '#6b2f1c', face: 'paint', door: '#c98a55', seat: '#d29a63', bolster: '#8a4a24', dials: 'retro', accent: C.chrome, floor: .28 },
   rally: { like: 'suv', dash: 'flat', top: '#17181a', face: '#202226', door: '#202226', seat: '#1b3f8a', bolster: '#c22418', dials: 'modern', accent: '#e2a52c', cage: true },
   desert: { like: 'suv', dash: 'flat', top: '#1b1a17', face: '#4a4234', door: '#574c3a', seat: '#2a2a28', bolster: '#c26a12', dials: 'modern', accent: '#c26a12', floor: .86 },
   classic: { like: 'pickup', dash: 'retro', top: '#e6dcc4', face: 'paint', door: '#e6dcc4', seat: '#e9e0ca', bolster: '#1f7a80', dials: 'retro', accent: C.chrome, bench: true, floor: .28 },
   truck: { like: 'van', dash: 'flat', top: '#2a2320', face: '#4a3b30', door: '#5a4636', seat: '#7a2d1c', bolster: '#3a2a22', dials: 'modern', accent: C.chrome, floor: .86 },
-  bus: { like: 'van', dash: 'flat', top: '#2d3236', face: '#4b5259', door: '#6a7178', seat: '#1f6f78', bolster: '#164f57', dials: 'modern', accent: '#e2a52c', rows: true, floor: .8 },
+  bus: { like: 'van', dash: 'flat', top: '#2d3236', face: '#4b5259', door: '#6a7178', seat: '#1f6f78', bolster: '#164f57', dials: 'modern', accent: '#e2a52c', rows: true, floor: .8, dashY: 1.6 },
   medic: { like: 'van', dash: 'flat', top: '#23272b', face: '#3b4147', door: '#dadcd8', seat: '#1f4f8a', bolster: '#d8501c', dials: 'modern', accent: '#d8501c', floor: .66 },
   sedan: { dash: 'soft', top: '#25272a', face: '#37393c', door: '#8d8474', seat: '#7d7568', bolster: '#5c564d', dials: 'modern', accent: '#a58a63' },
   van: { dash: 'flat', top: '#3b4147', face: '#4b5259', door: '#59616a', seat: '#34506a', bolster: '#26394b', dials: 'modern', accent: '#2b3036', bench: true },
@@ -710,9 +721,26 @@ const CABIN = {
   pickup: { dash: 'retro', top: '#4a2f1c', face: 'paint', door: '#8a6640', seat: '#94683d', bolster: '#6a4526', dials: 'retro', accent: C.chrome, bench: true },
 };
 const NEEDLE = {};
+// a car without a roof: the hood folded away behind the seats, and for the street versions a plain cabin, since everybody can look in
+function openCabin(G, S, F, id, { far, mid, player, who }) {
+  const K = CABIN[id], [zc, yc, zrf, , zr, yr0] = S.cabin, eye = eyeFor(id), n = far ? 5 : mid ? 8 : 14, f = K.floor + .06, zb = zr + .36, w = F.beltW(zr + .2) - .07;
+  for (const [y, z, r, x] of far ? [[yr0 + .02, zr + .2, .1, w]] : [[yr0 - .005, zr + .24, .085, w], [yr0 + .045, zr + .16, .075, w - .03], [yr0 + .02, zr + .07, .06, w - .05]]) { const at = (q, k) => ring([q, y - (1 - k) * .03, z], [0, 0, -r * k], [0, r * .62 * k, 0], 2.6, n); G.loft('trim', '#2c211b', [at(-x, .55), at(-x * .9, 1), at(0, 1.06), at(x * .9, 1), at(x, .55)].reverse()); }
+  if (player) return;
+  const both = (key, col, a, b, c, d) => { G.patch(key, col, a, b, c, d); G.patch(key, col, d, c, b, a); }, wf = F.beltW(zc) - .02, wm = F.beltW(-.3) - .02, wr = F.beltW(zb) - .02;
+  G.patch('trim', '#17181a', [-wf, f, zc], [wf, f, zc], [wr, f, zb], [-wr, f, zb]);
+  for (const s of [-1, 1]) { both('trim', K.door, [s * wf, f, zc], [s * wm, f, -.3], [s * wm, F.belt(-.3), -.3], [s * wf, F.belt(zc), zc]); both('trim', K.door, [s * wm, f, -.3], [s * wr, f, zb], [s * wr, F.belt(zb), zb], [s * wm, F.belt(-.3), -.3]); }
+  both('trim', K.top, [-wr, f, zb], [wr, f, zb], [wr, yr0, zb], [-wr, yr0, zb]); both('trim', K.top, [-wr, yr0 - .01, zb + .01], [wr, yr0 - .01, zb + .01], [wr, yr0 - .01, zr], [-wr, yr0 - .01, zr]);
+  const dz = eye[2] + .8, yd = Math.min(eye[1] - .31, yc - .022), ex = eye[0], sy = K.floor + .19; both('trim', K.top, [-wf, yc - .015, zc], [wf, yc - .015, zc], [wf - .02, yd, dz], [-wf + .02, yd, dz]); both('paint', C.white, [-wf + .02, yd, dz], [wf - .02, yd, dz], [wf - .02, yd - .17, dz + .01], [-wf + .02, yd - .17, dz + .01]);
+  for (const x of [ex, -ex]) { G.box('trim', K.seat, x, sy, eye[2] + .06, .5, .12, .5); const P = (y, z, a, b) => ring([x, y, z], [a, 0, 0], [0, 0, -b], 4, far ? 5 : n); G.loft('trim', K.seat, [P(sy, eye[2] - .17, .23, .08), P(sy + .32, eye[2] - .24, .25, .08), P(sy + .56, eye[2] - .3, .2, .05)]); }
+  if (!far) { const R = HELM[id][0], c = [ex, eye[1] - .4, eye[2] + .62]; G.tube('trim', HELM[id][2], ring(c, [R, 0, 0], [0, R * .95, R * .3], 2, mid ? 10 : 18), .013, 4); G.tube('rim', C.chrome, [[c[0] - R, c[1], c[2]], [c[0] + R, c[1], c[2]]], .01, 4); G.tube('trim', C.dark, [c, [c[0], c[1] - .08, dz]], .025, 5); }
+  if (!who) return;      // somebody driving it through town: jacket, arms out to the wheel, sunglasses
+  const J = '#e6e0d2', hy = eye[1] - .02, sh = hy - .27, z = eye[2] - .1, m = far ? 5 : 9, t = far ? 3 : 5; G.loft('trim', J, [[sy + .06, .15, .11, .04], [sh - .16, .17, .12, -.02], [sh, .2, .1, -.05], [sh + .07, .09, .07, -.04]].map(([y, a, b, o]) => ring([ex, y, z + o], [a, 0, 0], [0, 0, -b], 2.5, m)));
+  const ball = (col, y, dzz, a, b, c) => G.loft('trim', col, [-.98, -.6, 0, .6, .98].map((q) => { const k = Math.sqrt(1 - q * q); return ring([ex, y + q * b, z + dzz], [a * k, 0, 0], [0, 0, -c * k], 2, m); })); ball('#9a6a4c', hy, .0, .085, .125, .1); ball('#2a1d14', hy + .045, -.022, .094, .105, .105); if (!far) G.box('trim', '#0b0c0d', ex, hy + .015, z + .09, .15, .035, .03);
+  for (const s of [-1, 1]) { const a = [ex + s * .19, sh - .01, z - .04], h = [ex + s * .165, eye[1] - .38, eye[2] + .6], e = [ex + s * .27, sh - .24, z + .2]; G.tube('trim', J, [a, e], .052, t); G.tube('trim', J, [e, h], .04, t); }
+}
 function interior(G, S, F, id) {
   const K = CABIN[id], like = K.like || id, [zc, yc, zrf, , zr, yr0, yr, wb] = S.cabin, floor = K.floor ?? (like === 'suv' ? .46 : like === 'pickup' ? .44 : like === 'van' ? .5 : .3), seatY = floor + .19;
-  const eye = eyeFor(id), ex = eye[0], back = S.solid ? S.side[0] : zr, dz = eye[2] + .8, yd = Math.min(eye[1] - .31, yc - .022), fine = !PHONE, seg = fine ? 20 : 8;
+  const eye = eyeFor(id), ex = eye[0], back = S.solid ? S.side[0] : zr, dz = eye[2] + .8, yd = K.dashY || Math.min(eye[1] - .31, yc - .022), fine = !PHONE, seg = fine ? 20 : 8;
   const inside = (z) => Math.min(F.section(z).w - .09, F.beltW(z) - .012), iw = inside((zc + zr) / 2);
   const flat = K.dash === 'flat', retro = K.dash === 'retro', fz = dz - (flat ? .017 : retro ? .006 : .02), faceKey = K.face === 'paint' ? 'paint' : 'trim', faceCol = K.face === 'paint' ? C.white : K.face;
   // flat things that face the driver: (x, y, z) is the middle, tilt leans the top away, yaw turns it to a driver on the left
@@ -723,7 +751,7 @@ function interior(G, S, F, id) {
   const knob = (x, y, z, r, color = C.rim, d = .02) => G.loft('rim', color, [ring([x, y, z], [r, 0, 0], [0, -r, 0], 2, seg), ring([x, y, z - d], [r * .82, 0, 0], [0, -r * .82, 0], 2, seg)]);
   const gauge = (cell, x, y, r, z = fz) => { G.loft('trim', C.seal, [ring([x, y, z + .02], [-r * 1.12, 0, 0], [0, r * 1.12, 0], 2, seg).reverse(), ring([x, y, z - .018], [-r * 1.12, 0, 0], [0, r * 1.12, 0], 2, seg).reverse()], false); picture(cell, x, y, z - .006, r * 2, r * 2); G.tube('rim', C.chrome, ring([x, y, z - .018], [r * 1.05, 0, 0], [0, r * 1.05, 0], 2, seg), r * .075, 6); };
 
-  G.patch('trim', '#17181a', [-iw, floor, zc], [iw, floor, zc], [iw, floor, zr], [-iw, floor, zr]);
+  const zf = toeOf(id); G.patch('trim', '#17181a', [-iw, floor, zf], [iw, floor, zf], [iw, floor, zr], [-iw, floor, zr]);      // the footwell reaches in under the cowl
   // door cards: kick panel, armrest, soft upper and a roll that meets the window
   const zz = [zr, zr + (zc - zr) * .25, (zr + zc) / 2, zr + (zc - zr) * .75, zc];
   for (const s of [-1, 1]) {
@@ -735,7 +763,7 @@ function interior(G, S, F, id) {
     G.tube(K.accent === C.chrome ? 'rim' : 'trim', K.accent, [[s * (inside(eye[2] - .3) - .014), F.belt(0) - .19, eye[2] - .3], [s * (x), y - .19, z + .1]], .006, 5);
     if (retro) { knob(s * (x - .03), y - .3, eye[2] + .2, .014); G.tube('rim', C.chrome, [[s * (x - .02), y - .3, eye[2] + .2], [s * (x - .035), y - .36, eye[2] + .26]], .008, 6); }
   }
-  G.patch('trim', C.dark, [iw, floor, zc], [-iw, floor, zc], [-wb + .02, yc - .02, zc], [wb - .02, yc - .02, zc]);
+  G.patch('trim', C.dark, [iw, floor, zf], [-iw, floor, zf], [-wb + .02, yc - .02, zc], [wb - .02, yc - .02, zc]);
   G.patch('trim', C.dark, [-iw, floor, zr], [iw, floor, zr], [F.beltW(zr), yr0 - .012, zr], [-F.beltW(zr), yr0 - .012, zr]);
   if (!S.solid) G.patch('trim', K.top, [-iw, yr0 - .05, zr + .34], [iw, yr0 - .05, zr + .34], [iw, yr0 - .02, zr], [-iw, yr0 - .02, zr]);
   // dash
@@ -792,7 +820,7 @@ function interior(G, S, F, id) {
   G.tube('trim', C.dark, [[ex, eye[1] - .46, eye[2] + .72], [ex, yd - .14, dz + .06]], .04, 8);
   for (const s of [-1, 1]) G.tube('trim', C.dark, [[ex, eye[1] - .43, eye[2] + .66], [ex + s * .15, eye[1] - .4, eye[2] + .63]], .008, 6);
   if (!K.bench) {
-    G.loft('trim', K.top, [eye[2] - .05, eye[2] + .45, dz].map((z, i) => ring([0, floor + (i === 2 ? (retro ? .15 : .2) : .14), z], [.11, 0, 0], [0, i === 2 ? (retro ? .17 : .26) : .14, 0], 5, 14)));
+    G.loft('trim', K.top, [eye[2] - .05, eye[2] + .45, dz].map((z, i) => { const top = i === 2 ? Math.min(floor + (retro ? .32 : .46), yd - .16) : floor + .28, low = floor - .05; return ring([0, (top + low) / 2, z], [.11, 0, 0], [0, (top - low) / 2, 0], 5, 14); }));
     const lever = (x, z, h, key, col, r = .026) => { G.loft('trim', C.seal, [ring([x, floor + .26, z], [.05, 0, 0], [0, 0, -.05], 2, 12), ring([x, floor + .32, z - .01], [.018, 0, 0], [0, 0, -.018], 2, 12)]); G.tube('rim', C.rim, [[x, floor + .28, z], [x, floor + .28 + h, z - .03]], .009, 7); G.loft(key, col, [0, .02, .045].map((o, i) => ring([x, floor + .27 + h + o, z - .032], [r * [.8, 1.05, .6][i], 0, 0], [0, 0, -r * [.8, 1.05, .6][i]], 2, 20))); };
     if (like === 'muscle') { lever(0, eye[2] + .42, .13, 'trim', '#d9d2c0', .02); G.tube('rim', C.chrome, ring([0, floor + .285, eye[2] + .42], [.07, 0, 0], [0, 0, -.09], 3, 20), .006, 5); }
     else if (like === 'suv') { lever(.03, eye[2] + .42, .16, 'trim', '#141512', .03); lever(-.045, eye[2] + .36, .1, 'trim', '#d8601c', .02); }
@@ -835,7 +863,7 @@ function interior(G, S, F, id) {
 // one wheel and the steering wheel, for the car you drive
 const S_TALL = new Set(['taxi', 'desert', 'classic', 'truck', 'bus', 'medic']);
 const RIMS = {
-  wedge: { n: 5, a: .06, b: .05, dish: .03, color: '#c9a44a', cap: '#1a1c1f', cal: '#c22418' }, hyper: { n: 7, a: .024, b: .03, dish: .018, color: '#3a3f45', cap: '#1f9aa8', cal: '#1f9aa8' }, gt: { n: 12, a: .014, b: .011, dish: .03, color: '#c3c8ce', cap: C.chrome, cal: '#7d8186' },
+  wedge: { n: 5, a: .06, b: .05, dish: .03, color: '#c9a44a', cap: '#1a1c1f', cal: '#c22418' }, hyper: { n: 7, a: .024, b: .03, dish: .018, color: '#3a3f45', cap: '#1f9aa8', cal: '#1f9aa8' }, gt: { n: 12, a: .014, b: .011, dish: .03, color: '#c3c8ce', cap: C.chrome, cal: '#7d8186' }, roadster: { n: 12, a: .012, b: .010, dish: .035, color: '#d3d7da', cap: C.chrome, cal: '#8a2a1c' },
   rally: { n: 8, a: .024, b: .028, dish: .02, color: '#ece9e0', cap: '#1a1c1f', cal: '#b3261a' }, desert: { n: 6, a: .05, b: .055, dish: .07, color: '#2b2e31', cap: '#c26a12', cal: '#6b6f74' }, classic: { steel: 0, color: '#d3d7da', cap: C.chrome, cal: '#6b6f74' },
   truck: { n: 8, a: .05, b: .05, dish: .09, color: '#b4bac0', cap: C.chrome, cal: '#6b6f74' }, bus: { steel: 10, color: '#b4bac0', cap: C.chrome, cal: '#6b6f74' }, medic: { steel: 8, color: '#c9ccd0', cap: C.chrome, cal: '#6b6f74' },   // spokes, half width at the root and tip, dish, colour, cap; `steel` is a pressed wheel with holes
   sedan: { n: 10, a: .020, b: .015, dish: .012, color: '#b4bac0', cap: C.chrome, cal: '#7d8186' }, van: { n: 6, a: .036, b: .04, dish: .03, color: '#5b6066', cap: '#1a1c1f', cal: '#6b6f74' },
@@ -881,6 +909,7 @@ function brakeParts(id, side) {
 // drawn a little down the column from the group's origin, so the whole boss sits in view and clear of the dash
 const HELM = {   // radius, grip thickness, grip colour, spoke angles, spoke style, boss
   wedge: [.16, .021, '#141517', [-.1, Math.PI + .1, -Math.PI / 2], 'pad', '#8f1f16'], hyper: [.155, .022, '#1a1f24', [-.25, Math.PI + .25], 'pad', '#1f9aa8'], gt: [.182, .013, '#7a4020', [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], 'metal', '#111112'], rally: [.165, .02, '#1b1d20', [-.1, Math.PI + .1, -Math.PI / 2], 'pad', '#c22418'],
+  roadster: [.182, .012, '#6b3a1c', [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], 'metal', '#2a1a12'],
   desert: [.18, .021, '#1b1b18', [.1, Math.PI - .1, -Math.PI / 2], 'pad', '#c26a12'], classic: [.205, .011, '#f0e8d2', [0, Math.PI, -Math.PI / 2], 'metal', '#1f7a80'], truck: [.22, .013, '#17181a', [-.5, Math.PI + .5], 'pad', '#25292d'], bus: [.235, .014, '#17181a', [-.4, Math.PI + .4], 'pad', '#25292d'], medic: [.19, .016, '#17181a', [-.3, Math.PI + .3], 'pad', '#25292d'],
   sedan: [.168, .019, '#1c1d1f', [-.12, Math.PI + .12, -Math.PI / 2], 'pad', '#2b2d30'], van: [.2, .013, '#17181a', [-.5, Math.PI + .5], 'pad', '#25292d'], suv: [.176, .022, '#1b1c18', [.1, Math.PI - .1, -1.1, -2.04], 'pad', '#2f3329'],
   muscle: [.178, .014, '#6b3a18', [-Math.PI / 2, Math.PI / 6, Math.PI * 5 / 6], 'metal', '#111112'], taxi: [.195, .011, '#efe6cf', [0, Math.PI], 'metal', '#e0a21c'], police: [.17, .021, '#0f1012', [-.2, Math.PI + .2, -Math.PI / 2 - .25, -Math.PI / 2 + .25], 'pad', '#17191d'], pickup: [.196, .013, '#2a1a10', [-.35, Math.PI + .35, -Math.PI / 2], 'metal', '#4a2f1c'],
@@ -907,11 +936,11 @@ function steerParts(id) {
 for (const id in SHAPE) { const S = SHAPE[id], W = S.wheel, F = profile(S), at = (z, r) => F.section(z).side(r * 2 + .06) - W.w / 2 - .004; W.x = Math.min(at(W.f, W.r), at(W.b, W.rb || W.r)); }
 const wingGeo = (id) => { const G = bag(); wingInto(G, SHAPE[id].kit.active, ring); return G.finish(); };
 const make = (id) => (level = 'near') => {
-  if (level === 'player') return { geo: shape(id, 'player'), wheel: [wheelParts(id, 1), wheelParts(id, -1), ...(SHAPE[id].wheel.rb ? [wheelParts(id, 1, true), wheelParts(id, -1, true)] : [])], wing: SHAPE[id].kit.active ? wingGeo(id) : null, wingAt: SHAPE[id].kit.active, brake: [brakeParts(id, 1), brakeParts(id, -1)], steer: steerParts(id), needle: NEEDLE[id] };
-  if (level !== 'caster') return { geo: shape(id, level) };
+  if (level === 'player') return { geo: shape(id, 'player'), wheel: [wheelParts(id, 1), wheelParts(id, -1), ...(SHAPE[id].wheel.rb ? [wheelParts(id, 1, true), wheelParts(id, -1, true)] : [])], wing: SHAPE[id].kit.active ? wingGeo(id) : null, wingAt: SHAPE[id].kit.active, brake: [brakeParts(id, 1), brakeParts(id, -1)], steer: steerParts(id), steerR: HELM[id][0], needle: NEEDLE[id] };
+  if (level !== 'caster') return { geo: shape(id, level.replace('+', ''), level.endsWith('+')) };
   const g = shape(id, 'far'); return { geo: g };
 };
-const car = (id, name, cls, value, seats, size, tune) => ({ name, cls, value, seats, size: { x: size[0], y: size[1], z: size[2] }, tune, wheels: SHAPE[id]?.wheel, eye: SHAPE[id] ? eyeFor(id) : null, build: SHAPE[id] ? make(id) : () => null });
+const car = (id, name, cls, value, seats, size, tune) => ({ name, cls, value, seats, size: { x: size[0], y: size[1], z: size[2] }, tune, open: !!SHAPE[id]?.open, toe: SHAPE[id] ? toeOf(id) : undefined, wheels: SHAPE[id]?.wheel, eye: SHAPE[id] ? eyeFor(id) : null, build: SHAPE[id] ? make(id) : () => null });
 const two = (id, name, cls, value, seats) => ({ name, cls, value, seats, bike: true, size: { x: BIKE[id].wid, y: BIKE[id].tall, z: BIKE[id].len }, wheels: { f: BIKE[id].front, b: BIKE[id].rear, r: BIKE[id].r, x: .2, w: .12 }, eye: BIKE[id].eye, build: (l) => buildBike(id)(l) });
 // tune: mass kg, power and grip and steer as a share of the coupe's, top speed m/s; cg height, rear tyre share, spring stiffness
 export const FLEET = {
@@ -924,6 +953,7 @@ export const FLEET = {
   police: car('police', 'Interceptor', 'police', 30000, 4, [2.08, 1.54, 5.0], { mass: 1780, power: .8, grip: .98, top: 64, steer: 1.03, cg: .48, rear: 1.02, spring: 1.15 }),
   pickup: car('pickup', 'Drover', 'pickup', 22000, 2, [2.1, 1.7, 5.4], { mass: 2050, power: .74, grip: .83, top: 47, steer: .88, cg: .68, rear: .96, spring: 1.05 }),
   wedge: car('wedge', 'Stiletto', 'supercar', 118000, 2, [2.06, 1.09, 4.4], { mass: 1380 }), hyper: car('hyper', 'Tempest R', 'hypercar', 260000, 2, [2.08, 1.14, 4.6], { mass: 1290 }),
+  roadster: car('roadster', 'Marisol', 'convertible', 54000, 2, [2.0, 1.29, 4.44], { mass: 1290 }),
   gt: car('gt', 'Corsair', 'grand tourer', 86000, 2, [2.0, 1.26, 4.8], { mass: 1560 }), rally: car('rally', 'Gravel Fox', 'rally hatch', 47000, 2, [2.02, 1.5, 4.0], { mass: 1260 }),
   desert: car('desert', 'Dune Baron', 'desert truck', 64000, 2, [2.24, 2.06, 5.0], { mass: 2300 }), classic: car('classic', 'Calypso', 'custom classic', 58000, 3, [2.02, 1.3, 5.3], { mass: 1780 }),
   truck: car('truck', 'Packhorse', 'lorry', 38000, 2, [2.3, 2.9, 6.5], { mass: 5200 }), bus: car('bus', 'Shoreliner', 'bus', 72000, 12, [2.5, 3.06, 8.9], { mass: 8800 }), medic: car('medic', 'Medic 7', 'ambulance', 52000, 2, [2.12, 2.66, 5.7], { mass: 3300 }),
@@ -943,7 +973,8 @@ float n31( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2.
   return mix( mix( mix( h31( i ), h31( i + vec3( 1, 0, 0 ) ), f.x ), mix( h31( i + vec3( 0, 1, 0 ) ), h31( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
               mix( mix( h31( i + vec3( 0, 0, 1 ) ), h31( i + vec3( 1, 0, 1 ) ), f.x ), mix( h31( i + vec3( 0, 1, 1 ) ), h31( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }`;
 // kind: painted 0..1, glazed 0..1, tyre 0..1 and age 0..1 as GLSL expressions
-function weather(s, { paint = '1.', glazed = '0.', rubber = '0.', age = '0.', dust = 1 }) {
+// grime: 0 washed .. 1 filthy. It climbs from the sills, lies on level panels and is thickest behind the wheels
+function weather(s, { paint = '1.', glazed = '0.', rubber = '0.', age = '0.', dust = 1, grime = '.35' }) {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCar;\nvarying float vUp;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCar = position; vUp = normal.y;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vCar;\nvarying float vUp;\n${NOISE}`)
@@ -952,6 +983,8 @@ function weather(s, { paint = '1.', glazed = '0.', rubber = '0.', age = '0.', du
       float mottled = far < 1. ? mix( n31( vCar * 7. ) * .6 + n31( vCar * 31. ) * .4, .5, far ) : .5;
       float low = smoothstep( .78, .12, vCar.y + ( mottled - .5 ) * .5 ), flatTop = smoothstep( .55, .98, vUp );
       float dust = clamp( low * .62 + flatTop * ( .1 + .22 * age ) * ( .5 + mottled ), 0., .8 ) * ${dust.toFixed(2)} * ( isGlass > .5 ? .3 : isTyre > .5 ? .4 : 1. );
+      float grime = ${grime}, mud = 0.; if ( grime > .02 ) { mud = smoothstep( .1 + grime * 1.05, .1, vCar.y + ( mottled - .5 ) * .75 ) * .95 + ( flatTop * .4 + .12 ) * grime * smoothstep( .3, .8, mottled + grime * .3 ); mud = clamp( mud * min( 1., grime * 1.7 ), 0., .93 ) * ( isGlass > .5 ? .35 : 1. ); }
+      dust = max( dust * ( .35 + .65 * min( 1., grime * 3. ) ), mud );
       diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .37, .29, .2 ) * ( isTyre > .5 ? .5 : .85 ), dust );
       #include <roughnessmap_fragment>
       roughnessFactor = mix( roughnessFactor, .95, dust );`)
@@ -989,11 +1022,11 @@ function weather(s, { paint = '1.', glazed = '0.', rubber = '0.', age = '0.', du
 }
 export function playerMaterials(glass) {
   const std = (o) => new THREE.MeshStandardMaterial(o), paint = paintMaterial('#c23418');
-  paint.onBeforeCompile = (s) => weather(s, { dust: .34 }); paint.customProgramCacheKey = () => 'fleet-paint';
+  const grime = { value: .15 }; paint.onBeforeCompile = (s) => { weather(s, { dust: .34, grime: 'uGrime' }); s.uniforms.uGrime = grime; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGrime;'); }; paint.customProgramCacheKey = () => 'fleet-paint';
   const livery = paintMaterial('#ffffff'); livery.vertexColors = true; livery.metalness = .12; livery.onBeforeCompile = paint.onBeforeCompile; livery.customProgramCacheKey = () => 'fleet-paint';
   const rubber = std({ vertexColors: true, roughness: .94 }), atlas = drawAtlas();
   return {
-    paint, glass, trim: std({ vertexColors: true, roughness: .7, metalness: .02 }), rim: std({ vertexColors: true, roughness: .24, metalness: .9 }), tyre: rubber, livery,
+    grime, paint, glass, trim: std({ vertexColors: true, roughness: .7, metalness: .02 }), rim: std({ vertexColors: true, roughness: .24, metalness: .9 }), tyre: rubber, livery,
     decal: std({ map: atlas, transparent: true, depthWrite: false, roughness: .5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), glow: std({ map: atlas, transparent: true, depthWrite: false, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: .85, roughness: .35 }),
     head: std({ color: '#c9d2da', emissive: '#ffe6c4', emissiveIntensity: .3, roughness: .08, metalness: .7 }), tail: std({ color: '#7a0c08', emissive: '#ff2010', emissiveIntensity: .25, roughness: .12 }),
     red: std({ color: '#70100a', emissive: '#ff1a10', emissiveIntensity: .15, roughness: .25 }), blue: std({ color: '#0a1a70', emissive: '#2050ff', emissiveIntensity: .15, roughness: .25 }),
@@ -1010,7 +1043,7 @@ export function streetMaterial({ parked = false } = {}) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf;\nattribute float hurt;\nvarying vec4 vSurf;\nvarying float vAge;\nvarying float vHurt;\nvarying vec2 vFace;')
       .replace('#include <color_vertex>', `#include <color_vertex>\nvSurf = surf * 2.; vHurt = hurt; vFace = normal.xz; vAge = ${parked ? 'fract( dot( vColor.rgb / max( color.rgb, vec3( .01 ) ), vec3( 37.7, 61.3, 89.1 ) ) )' : '.15'};\nif ( vSurf.x < .75 ) vColor.rgb = color.rgb;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSurf;\nvarying float vAge;\nvarying float vHurt;\nvarying vec2 vFace;\nbool harmed( float b ) { return mod( floor( ( vHurt + .5 ) / b ), 2. ) > .5; }');
-    weather(s, { paint: 'step( .65, vSurf.x )', glazed: 'step( .4, vSurf.x ) * step( vSurf.x, .6 )', rubber: 'step( .2, vSurf.x ) * step( vSurf.x, .3 )', age: 'vAge * step( .75, vSurf.x )', dust: .62 });
+    weather(s, { paint: 'step( .65, vSurf.x )', glazed: 'step( .4, vSurf.x ) * step( vSurf.x, .6 )', rubber: 'step( .2, vSurf.x ) * step( vSurf.x, .3 )', age: 'vAge * step( .75, vSurf.x )', dust: .62, grime: 'max( .34, fract( vHurt ) * 2.2 )' });
     s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `float roughnessFactor = vSurf.y, whole = 1.;
       if ( vHurt > .5 ) {
         float left = step( 0., vCar.x );

@@ -79,7 +79,7 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
     sun.color.setRGB(lerp(K[1], .85, c * .7), lerp(K[2], .92, c * .7), lerp(K[3], 1, c * .7)); sun.intensity = K[4] * (1 - .93 * c) + fl * 3; scene.environmentIntensity = base.env * K[5] * (1 - .30 * c) + fl * .8; hemi.intensity = K[6] * (1 + .5 * c); S.gi = K[7] * (1 - .55 * c);
     const tint = scene.fog.color; tint.setRGB(lerp(K[8], grey * .74, c), lerp(K[9], grey * .80, c), lerp(K[10], grey * .86, c)); if (fl > 0) tint.addScalar?.(fl * .5); const glow = clamp(K[11] * (1 - c), 0, 1.2), dry = me.inside ? 0 : Math.min(.98, S.wet); scene.fog.near = Math.floor(glow * 100) + dry; S.glow = glow; S.reach = 1 - .42 * S.rain - .62 * S.mist * (1 - .5 * S.rain);
     const U = sky.material.uniforms; U.air.value.copy(tint); U.glow.value = glow; U.cloud.value = c; U.night.value = S.night; U.time.value = clock; city.sea.setLight?.(tint, glow, sun.color, sun.intensity / 6.8, c, S.night); metro.setNight?.(S.night);
-    look.gain = K[12] * (1 + .12 * c); look.sunOn = clamp(sun.intensity / 3 - .1); look.state.glow = glow; look.state.heat = clamp((hour > 9.5 && hour < 18.4 ? 1 : 0) * (1 - c * 1.6) * (1 - S.wet * 2)); light(dt, me);
+    look.gain = K[12] * (1 + .12 * c); look.sunOn = clamp(sun.intensity / 3 - .1); look.cloudT = clock; look.cloudK = .62 * clamp(sun.intensity / 3 - .1) * clamp(.35 + c * 2) * (1 - clamp(c * 1.5 - .5)); look.state.glow = glow; look.state.heat = clamp((hour > 9.5 && hour < 18.4 ? 1 : 0) * (1 - c * 1.6) * (1 - S.wet * 2)); light(dt, me);
 
     // speed: 0 at motorway pace, 1 around 700 km/h
     const v = me.speed, rush = smooth(v, 42, 190), fast = smooth(v, 24, 90); S.rush = rush; look.state.rush = rush; const vel = view.set(me.vx, me.vy, me.vz);

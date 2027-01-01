@@ -95,7 +95,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #fade b{display:block;font:700 34px/1.2 var(--mono)}#fade span{font-size:17px;color:var(--muted)}
 /* sheet: briefings, shop counters and the phone share one card */
 #sheet{position:fixed;inset:0;display:none;place-items:center;padding:16px;background:rgba(20,16,13,.45);z-index:20}#sheet.on{display:grid}
-#card{width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow);touch-action:pan-y}
+[data-film]>*:not(#sheet):not(canvas):not(#say):not(#fade):not(#lost):not(script):not(style){visibility:hidden!important}#sheet.film{background:none}#sheet::before,#sheet::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;transition:height .5s cubic-bezier(.2,.8,.2,1);z-index:-1}#sheet::before{top:0}#sheet::after{bottom:0}#sheet.film::before,#sheet.film::after{height:10%}@media (min-width:701px){#sheet.film{justify-items:end;padding-right:6%}}@media (prefers-reduced-motion:reduce){#sheet::before,#sheet::after{transition:none}}#card{width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow);touch-action:pan-y}
 @media (max-height:480px){#card{padding:16px}#rows{grid-template-columns:1fr 1fr}}#card h2{margin:0 0 8px;font:700 24px/1.2 var(--mono)}#card p{margin:0 0 16px;color:var(--text);line-height:1.5}#card .pay{font:600 17px/1.2 var(--mono);color:#e8c987;margin-bottom:16px}#card .pay:empty,#card p:empty{display:none}
 #rows{display:grid;gap:8px;margin-bottom:16px}#rows:empty{display:none}#rows button{display:flex;justify-content:space-between;gap:16px;min-height:48px;align-items:center;padding:0 16px;border-radius:12px;background:rgba(243,236,224,.07);color:var(--text);font-size:15px;text-align:left}#rows button:disabled{opacity:.45}#rows span:last-child{font:600 15px/1 var(--mono)}
 #rows div{display:flex;justify-content:space-between;gap:16px;font-size:15px;color:var(--muted)}#rows div.now{color:var(--text)}
@@ -184,7 +184,7 @@ background:linear-gradient(to top,rgba(20,14,10,.78) 0%,rgba(20,14,10,.3) 45%,rg
   <h1>Borderless</h1>
   <p>Port Calder, the last warm hour of the day. A red coupe is parked on the sea road.</p>
   <button id="start" class="pill" disabled><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg><span id="startLabel">Loading</span></button>
-  <small>Build 1.9. Best with sound on, phone held sideways.</small>
+  <small>Build 1.10. Best with sound on, phone held sideways.</small>
   <small>Car: "Car Concept" by Khronos Group and Darmstadt Graphics Group (CC BY 4.0), modified. People: Microsoft Rocketbox (MIT). Surfaces and sky: Poly Haven (CC0). Streets and buildings of all eight cities: map data © OpenStreetMap contributors (ODbL).</small>
 </div>
 <div id="sheet"><div id="card" role="dialog" aria-modal="true" aria-labelledby="cardTitle"><h2 id="cardTitle"></h2><p id="cardBody"></p><div class="pay" id="cardPay"></div><div id="rows"></div><div id="choices"></div></div></div>

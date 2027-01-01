@@ -55,10 +55,13 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
     vec3 at(vec2 u){ u=(floor(u/px+.02)+.5)*px; float z=linZ(texture2D(depthMap,u).r); return vec3((u*2.-1.)*tanH*z,-z); }`;
 
   // r: how open the spot is, g: 1 = the sun reaches it, ba: distance, for blurring without crossing edges
-  const contact = pass(`varying vec2 v; uniform vec3 toSun; uniform float sunOn; ${SPACE}
+  const contact = pass(`varying vec2 v; uniform vec3 toSun, sunW; uniform float sunOn, cloudK; uniform vec2 drift; uniform mat4 inv; ${SPACE}
+    float h2(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); } float n2(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y); }
+    // the shadows of clouds, sliding over streets and roofs
+    float cloudy(vec3 p){ if(cloudK<.01) return 1.; vec3 w=(inv*vec4(p,1.)).xyz; vec2 q=(w.xz-sunW.xz/max(sunW.y,.22)*w.y)*.0042+drift; float n=n2(q)*.55+n2(q*2.3+7.)*.29+n2(q*5.1+3.)*.16; return 1.-cloudK*smoothstep(.50,.66,n); }
     void main(){
       vec3 p=at(v); float z=-p.z;      // always the exact centre of a stored pixel, or flat ground turns into stripes
-      if(z>300.){ gl_FragColor=vec4(1.); return; }
+      if(z>300.){ gl_FragColor=vec4(1.,z<far*.98?cloudy(p):1.,1.,1.); return; }
       vec3 r=at(v+vec2(px.x,0.))-p, l=p-at(v-vec2(px.x,0.)), t=at(v+vec2(0.,px.y))-p, b=p-at(v-vec2(0.,px.y));
       vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l, abs(t.z)<abs(b.z)?t:b));
       vec2 cell=mod(gl_FragCoord.xy,4.); float j=fract((cell.x*4.+cell.y+.5)*.6180340), a=j*6.2831853, sum=0.;
@@ -80,8 +83,8 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
         }
         lit=mix(lit,1.,smoothstep(${(LOOK.contact.reach * 0.6).toFixed(1)},${LOOK.contact.reach.toFixed(1)},z));
       }
-      float q=clamp(z/300.,0.,1.)*255.; gl_FragColor=vec4(ao,lit,floor(q)/255.,fract(q));
-    }`, { ...U({ depthMap: null, px: v2(), toSun: new THREE.Vector3(), sunOn: 1 }), ...lens }, { defines: { TAPS: LOOK.ao.taps[kind], STEPS: LOOK.contact.steps[kind] } });
+      lit*=cloudy(p); float q=clamp(z/300.,0.,1.)*255.; gl_FragColor=vec4(ao,lit,floor(q)/255.,fract(q));
+    }`, { ...U({ depthMap: null, px: v2(), toSun: new THREE.Vector3(), sunW: new THREE.Vector3(0, 1, 0), sunOn: 1, cloudK: 0, drift: v2(), inv: new THREE.Matrix4() }), ...lens }, { defines: { TAPS: LOOK.ao.taps[kind], STEPS: LOOK.contact.steps[kind] } });
   const FAR = 'float dist(vec4 s){ return (s.b*255.+s.a)*300./255.; }';
   const soften = pass(`varying vec2 v; uniform sampler2D map; uniform vec2 px; ${FAR}
     void main(){ vec4 c=texture2D(map,v); float z=dist(c), w=0.; vec2 s=vec2(0.);
@@ -230,7 +233,8 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
     lens.near.value = camera.near; lens.far.value = camera.far; const t = Math.tan(camera.fov * Math.PI / 360) / camera.zoom; lens.tanH.value.set(t * camera.aspect, t);
     if (state.ao) {
       contact.uniforms.toSun.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
-      draw(contact, S0, { depthMap, sunOn: state.inside ? 0 : api.sunOn, px: [1 / w, 1 / h] });
+      contact.uniforms.sunW.value.copy(sunDir); contact.uniforms.inv.value.copy(camera.matrixWorld); contact.uniforms.drift.value.set(api.cloudT * .0062, api.cloudT * .0025);
+      draw(contact, S0, { cloudK: state.inside ? 0 : api.cloudK, depthMap, sunOn: state.inside ? 0 : api.sunOn, px: [1 / w, 1 / h] });
       draw(soften, S1, { map: S0.texture, px: [1 / S0.width, 1 / S0.height] });
     }
     let picture = main.texture; invV.copy(camera.matrixWorld);
@@ -253,6 +257,6 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
     renderer.autoClear = clear; renderer.shadowMap.autoUpdate = shadows; info.autoReset = auto;
     info.render.calls = calls; info.render.triangles = tris;      // the statistics stay about the city
   }
-  const api = { /** pixels of the drawn world per page pixel; 0: the same as the screen */ scale: 0, render, resize: fit, state, shift(dx) { wasVP.multiply(new THREE.Matrix4().makeTranslation(-dx, 0, 0)); }, get target() { return main; }, lamps, heads, headDirs, lampK: 0, gain: 1, sunOn: 1 };
+  const api = { cloudK: 0, cloudT: 0, /** pixels of the drawn world per page pixel; 0: the same as the screen */ scale: 0, render, resize: fit, state, shift(dx) { wasVP.multiply(new THREE.Matrix4().makeTranslation(-dx, 0, 0)); }, get target() { return main; }, lamps, heads, headDirs, lampK: 0, gain: 1, sunOn: 1 };
   return api;
 }

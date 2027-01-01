@@ -2,6 +2,7 @@
 // Their bodies come from the same pool as everyone who can fight (combat.js); this file is only what they decide to do.
 import * as THREE from 'three';
 import { createPedestrian } from './people.js';
+import { createDriver } from './driver.js';
 import { OUTFITS, cut, sling } from './crewkit.js';
 import { createCrewWar } from './crewwar.js';
 
@@ -25,7 +26,7 @@ export const CREW = [
     look: { key: 'teo', body: 'ped10', top: '#d9d2c0', jacket: '#28545a', closed: true, cap: '#c9a54a', size: [1, 0.98] },
     lines: { call: ['Yes! Where? Never mind, I see you.', 'Coming, coming, coming.'], here: ['Hi. Hello. Ready.', 'I ran the whole way.'], hold: ['Standing still. My worst skill.'], follow: ['Lead on.'], attack: ['Oh, good!', 'Going, going!'], special: ['Special delivery!', 'Catch!'], roof: ['Up, up, up.'], save: ['No, no, no. Coming!'], saved: ['Do not do that again. Please.'], fight: ['Reloading! No, wait, I am not.', 'Behind the wall!', 'Too close, too close!'], down: ['Not the jacket. Anyone?'], up: ['I owe you one. Two, maybe.'], car: ['I pick the station.'], full: ['I will bring mine, then.'], home: ['Can I keep my bike in here?', 'I am winning against the TV.'], bye: ['Later!'], back: ['They let me out early. I talked a lot.'], none: ['Attack who? The pigeons?'] } },
 ];
-const SEATS = { moto: 0, bicycle: 0, coupe: 1, muscle: 1, van: 1, pickup: 1, wedge: 1, hyper: 1, gt: 1, rod: 1, bubble: 1, desert: 1, medic: 1, truck: 1, formula: 0, scooter: 0, tank: 0 };      // passengers; everything else takes three
+const SEATS = { moto: 0, bicycle: 0, coupe: 1, muscle: 1, van: 1, pickup: 1, wedge: 1, hyper: 1, gt: 1, roadster: 1, classic: 1, rod: 1, bubble: 1, desert: 1, medic: 1, truck: 1, formula: 0, scooter: 0, tank: 0 };      // passengers; everything else takes three
 const SLOTS = [[-1.35, -1.2], [1.4, -1.5], [-1.9, -2.7]];
 const THICK = { coat: 0.055, plate: 0.13, field: 0.13, street: 0.03 }, JET = [0.13, -0.42, -0.16, 0.3, 0, -1, 0.1, -1, 0.1, 0, 0.2, 1], ROPE = [0.02, 0.5, 0.18, -0.6, -0.4, 0.3, 0, 1, 0.15, 1, 0, 0];
 const UP = new THREE.Vector3(0, 1, 0), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -137,9 +138,9 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
   function body(m, x, z) {
     if (m.a && m.a.active && m.a.gen === m.gen) return m.a;
     const a = combat.spawnActor({ kind: 'crew', outfit: m.id, who: m.look, x, z, hp: T.hp, weapon: m.weapon }); if (!a) return null; a.fly = null; m.hop = null; m.roof = false; m.act = null; m.air = 0; a.w.under = undefined;
-    m.a = a; m.gen = a.gen; a.hp = m.hp = Math.max(40, m.hp); a.mate = m; a.w.hold?.('none'); a.w.sit?.(0); m.drawn = false; m.h = a.h; m.foe = null; m.cover = false; m.lx = x; m.lz = z; m.stuckT = 0; if (a.w.kit) a.w.poser = pose(m); dress(m); return a;
+    m.a = a; m.gen = a.gen; a.hp = m.hp = Math.max(40, m.hp); a.mate = m; a.w.hold?.('none'); a.w.sit?.(0); m.drawn = false; m.h = a.h; m.foe = null; m.cover = false; m.lx = x; m.lz = z; m.stuckT = 0; const w0 = a.w, own = w0.kit ? pose(m) : null; w0.poser = (dt, o) => { if (m.state === 'ride' && m.a?.w === w0 && m.seat > 0) wheel.passenger(o, m.seat); own?.(dt, o); }; dress(m); return a;
   }
-  function drop(m) { if (m.aid) { m.aid.helper = null; m.aid = null; } if (m.a) { m.a.w.sit?.(0); m.a.own = false; if (m.a.gen === m.gen) combat.release(m.a); m.a = null; } }
+  function drop(m) { if (m.aid) { m.aid.helper = null; m.aid = null; } if (m.a) { m.a.w.sit?.(0); if (m.state === 'ride') wheel.free(m.a.w); m.a.w.poser = null; m.a.own = false; if (m.a.gen === m.gen) combat.release(m.a); m.a = null; } }
   const up = (m) => m.a && m.a.active && m.a.alive;
   function draw(m, on) { if (m.drawn === on || !m.a) return; m.drawn = on; m.a.w.hold?.(on ? m.weapon : 'none'); if (on) tube(m); arm(m); if (!on) { m.low = 0; m.a.w.crouch?.(0); } if (!on) m.a.w.aim?.(false, 0); }
 
@@ -258,21 +259,18 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
 
   /* ---------- the car: seats, and somebody at the wheel when seen from outside */
   let double = null, doubleKey = '';
-  function driver(show) {
+  const wheel = createDriver(car);
+  function driver(show, dt = 0) {
     if (!show) { if (double) double.object3D.visible = false; return; }
     const fit = g.places?.outfitLook?.() || {}, key = JSON.stringify(fit) + (g.places?.coat || '');
-    if (!double || key !== doubleKey) { if (double) scene.remove(double.object3D); doubleKey = key; double = createPedestrian(g.people, 0, { who: { ...fit, body: 'player', top: g.places?.coat || fit.top } }); scene.add(double.object3D); double.sit?.(1); }
-    double.object3D.visible = true; place(double, 0, 0, 0);
+    if (!double || key !== doubleKey) { if (double) scene.remove(double.object3D); doubleKey = key; double = createPedestrian(g.people, 0, { who: { ...fit, body: 'player', top: g.places?.coat || fit.top } }); scene.add(double.object3D); double.sit?.(1); double.poser = wheel.pose; }
+    double.object3D.visible = true; wheel.put(double, 0, 0, dt);
   }
   const seatY = () => city.heightAt(car.state.x, car.state.z);
-  function place(w, seat, turn, dt) {
-    const e = car.eye, h = car.state.h, x = seat === 0 ? e.x : seat === 1 ? -e.x : seat === 2 ? 0.42 : -0.42, z = e.z - (seat > 1 ? 0.88 : 0.04), s = Math.sin(h), c = Math.cos(h);
-    w.setPose(car.state.x + x * c + z * s, car.state.z - x * s + z * c, h + turn); w.object3D.position.y = seatY() + e.y - 1.17 - (seat > 1 ? 0.17 : 0); w.sit?.(1); w.update(dt, 0); w.object3D.position.y = seatY() + e.y - 1.17 - (seat > 1 ? 0.17 : 0);
-  }
   function board(m) { const n = SEATS[car.type] ?? 3, used = new Set(list.filter((q) => q.state === 'ride').map((q) => q.seat)); for (let i = 1; i <= n; i++) if (!used.has(i)) { m.seat = i; m.state = 'ride'; m.act = null; wield(m, m.fit.main); m.low = 0; m.a.w.crouch?.(0); arm(m); m.a.own = true; m.a.w.aim?.(false, 0); draw(m, false); audio?.door?.(true); return true; } return false; }
   function alight(m, n) {
     const h = car.state.h, side = m.seat === 1 || m.seat === 3 ? -1 : 1, z = m.seat > 1 ? -0.8 : 0.2, x = side * (1.75 + (side > 0 && me.mode === 'foot' ? 0.5 : 0)), s = Math.sin(h), c = Math.cos(h), r = city.resolveCircle(car.state.x + x * c + z * s, car.state.z - x * s + z * c, 0.35);
-    const a = m.a; a.own = false; a.w.sit?.(0); a.x = r.x; a.z = r.z; a.h = m.h = h; m.seat = -1; m.state = 'with'; wield(m, m.fit.main); arm(m); m.lx = a.x; m.lz = a.z; m.settled = false; if (city.isWater(a.x, a.z) && outOfView()) { a.x = spot.x; a.z = spot.z; }
+    const a = m.a; a.own = false; a.w.sit?.(0); wheel.free(a.w); a.x = r.x; a.z = r.z; a.h = m.h = h; m.seat = -1; m.state = 'with'; wield(m, m.fit.main); arm(m); m.lx = a.x; m.lz = a.z; m.settled = false; if (city.isWater(a.x, a.z) && outOfView()) { a.x = spot.x; a.z = spot.z; }
   }
 
   /* ---------- at home: everyone is about the house, called or not */
@@ -400,7 +398,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     const inCar = me.mode === 'car', craft = me.mode === 'craft', high = !inCar && !craft && !g.suit?.on && g.player.state.y - city.heightAt(me.x, me.z) > 4;
     if (inCar && me.was !== 'car') { let left = SEATS[car.type] ?? 3, told = false; for (const m of list) if (m.on && up(m) && (m.state === 'with' || m.state === 'coming')) { if (Math.hypot(m.a.x - me.x, m.a.z - me.z) < T.board && order !== 'hold' && left-- > 0) { m.state = 'board'; m.boardT = 0; } else if (left <= 0 && !told && order !== 'hold') { told = true; talk(m, 'full', { force: true }); } } }
     if (!inCar && me.was === 'car') { let n = 0; for (const m of list) if (m.state === 'ride') alight(m, n++); else if (m.state === 'board') m.state = 'with'; }
-    me.was = me.mode; driver(inCar && !car.bike && g.game.view === 'third' && !ctx.dead && Math.abs(camera.position.x - car.state.x) < 40);
+    me.was = me.mode; driver(inCar && !car.bike && g.game.view === 'third' && !ctx.dead && Math.abs(camera.position.x - car.state.x) < 40 && car.type !== 'tank', dt);
 
     // somebody has no seat, or you are off the ground: they bring their own
     const seated = SEATS[car.type] ?? 3, short = list.some((m) => m.on && m.state !== 'ride' && m.state !== 'down' && m.state !== 'leaving' && m.backT <= 0) && (seated < list.filter((m) => m.on).length || me.speed > 5), call0 = order !== 'hold' && !ctx.dead ? W.wants(dt, short) : ''; if (call0 && !(Q.gift && Q.phase === 'on' && call0 === 'car') && (Q.kind !== call0 || Q.phase === 'away')) W.start(call0);
@@ -419,7 +417,7 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
       if (craft || high && !up(m)) { if (m.a && m.state !== 'down') { drop(m); } m.state = 'coming'; m.wait = 1.2 + n * 0.6; continue; }
       if (m.state === 'ride') { if (!inCar) { alight(m, n); continue; } const a = m.a; if (!a?.active) { m.state = 'coming'; m.wait = 2; continue; }
         const f = gunner(m, dt, car.state.h, false);
-        a.w.object3D.visible = true; place(a.w, m.seat, m.turn, dt); a.x = a.w.object3D.position.x; a.z = a.w.object3D.position.z; a.y = seatY() - 0.35; if (f) combat.duel(a, f, dt, m.clear); continue; }
+        a.w.object3D.visible = true; wheel.put(a.w, m.seat, m.turn, dt); a.x = a.w.object3D.position.x; a.z = a.w.object3D.position.z; a.y = seatY() - 0.35; if (f) combat.duel(a, f, dt, m.clear); continue; }
       if (!m.a || !m.a.active) {      // on the way: they turn up a moment later, from out of sight
         m.state = 'coming'; m.wait = (m.wait ?? 0) - dt; if (m.wait > 0) continue; if (inCar && me.speed > 3) continue;
         if (!outOfView()) { m.wait = 0.7; continue; } if (!body(m, spot.x, spot.z)) { m.wait = 2; continue; } m.a.h = m.h = Math.atan2(me.x - spot.x, me.z - spot.z); m.arrive = true; m.state = 'with'; if (inCar) { m.state = 'board'; m.boardT = 0; } continue;
@@ -447,6 +445,6 @@ export function createCrew(g, jobs, { random = Math.random } = {}) {
     if (!o || typeof o !== 'object') return; if (NAMES[o.order]) order = o.order === 'hold' ? 'follow' : o.order;
     for (const m of list) { const f = o.fits?.[m.id]; if (f) { if (OUTFITS[f.outfit]) m.fit.outfit = f.outfit; if (MAINS.includes(f.main)) m.fit.main = f.main; if (SPECIALS.includes(f.special)) m.fit.special = f.special; m.weapon = m.fit.main; } const b = o.away?.[m.id]; m.backT = Number.isFinite(b) ? clamp(b, 0, T.away) : 0; if (Array.isArray(o.on) && o.on.includes(m.id) && !m.backT) { m.on = m.geared = true; m.state = 'coming'; m.wait = 1.5 + m.i * 0.6; } }
   });
-  return { list, equip, saving, outfits: OUTFITS, mains: MAINS, specials: SPECIALS, /** memory the outfits take */ get bytes() { return list.reduce((t, m) => t + (m.size || 0) + (m.extra || 0), 0); }, hop, perch, war: W, call, dismiss, setOrder, tap, press, release, cancel, update, bubble, bubbleHide() { bubbleT = 0; el.style.opacity = 0; }, get order() { return order; }, get count() { return list.filter((m) => m.on).length; }, orders: NAMES, get text() { return bubbleFor ? el.textContent : ''; },
+  return { list, equip, saving, wheel, get double() { return double; }, /** passengers a type takes */ seats: (type) => SEATS[type] ?? 3, outfits: OUTFITS, mains: MAINS, specials: SPECIALS, /** memory the outfits take */ get bytes() { return list.reduce((t, m) => t + (m.size || 0) + (m.extra || 0), 0); }, hop, perch, war: W, call, dismiss, setOrder, tap, press, release, cancel, update, bubble, bubbleHide() { bubbleT = 0; el.style.opacity = 0; }, get order() { return order; }, get count() { return list.filter((m) => m.on).length; }, orders: NAMES, get text() { return bubbleFor ? el.textContent : ''; },
     status: (m) => (m.backT > 0 ? `At the clinic, ${Math.ceil(m.backT)} s` : m.state === 'down' ? 'Down. Go and help.' : !m.on ? 'At home' : m.state === 'ride' ? 'In the car' : m.state === 'own' ? { car: 'In their own car', heli: 'In their helicopter', boat: 'In their boat' }[W.ride.kind] || 'With you' : m.state === 'coming' ? 'On the way' : `With you, ${Math.round(clamp((m.a?.hp ?? m.hp) / T.hp, 0, 1) * 100)}%`) };
 }

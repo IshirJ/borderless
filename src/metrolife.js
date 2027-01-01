@@ -9,10 +9,10 @@ const T = { guests: 18, guestsPhone: 7, parked: 150, parkedPhone: 84, parkedR: 1
 const CYCLE = T.green[0] + T.green[1] + 2 * (T.amber + T.allRed);
 const MIX = {
   nyc: ['taxi', 'gt', 'taxi', 'suv', 'moto', 'taxi', 'wedge', 'bus', 'suv', 'taxi', 'sedan', 'van', 'taxi', 'police', 'muscle', 'medic', 'hyper', 'truck', 'classic'],
-  miami: ['wedge', 'suv', 'scooter', 'muscle', 'classic', 'coupe', 'hyper', 'desert', 'taxi', 'gt', 'sedan', 'muscle', 'van', 'police', 'bus', 'rod'],
-  la: ['suv', 'gt', 'desert', 'moto', 'muscle', 'classic', 'wedge', 'suv', 'van', 'rod', 'pickup', 'police', 'rally', 'hyper', 'taxi', 'medic'],
+  miami: ['wedge', 'roadster', 'suv', 'scooter', 'muscle', 'classic', 'coupe', 'hyper', 'desert', 'taxi', 'gt', 'sedan', 'muscle', 'van', 'police', 'bus', 'rod'],
+  la: ['suv', 'roadster', 'gt', 'desert', 'moto', 'muscle', 'classic', 'wedge', 'suv', 'van', 'rod', 'pickup', 'police', 'rally', 'hyper', 'taxi', 'medic'],
 };
-const KERB = { nyc: ['gt', 'suv', 'moto', 'bicycle', 'muscle', 'van', 'wedge', 'sedan', 'taxi', 'classic', 'rally', 'scooter'], miami: ['suv', 'scooter', 'bicycle', 'wedge', 'muscle', 'coupe', 'classic', 'desert', 'hyper', 'gt', 'bubble'], la: ['classic', 'suv', 'moto', 'pickup', 'bicycle', 'rod', 'wedge', 'muscle', 'van', 'gt', 'rally', 'desert'] };
+const KERB = { nyc: ['gt', 'suv', 'moto', 'bicycle', 'muscle', 'van', 'wedge', 'sedan', 'taxi', 'classic', 'rally', 'scooter'], miami: ['suv', 'roadster', 'scooter', 'bicycle', 'wedge', 'muscle', 'coupe', 'classic', 'desert', 'hyper', 'gt', 'bubble'], la: ['classic', 'roadster', 'suv', 'moto', 'pickup', 'bicycle', 'rod', 'wedge', 'muscle', 'van', 'gt', 'rally', 'desert'] };
 const FULL = {}, CROWD = {}; for (const id in CITIES) { const c = CITIES[id]; FULL[id] = c.full; CROWD[id] = c.crowd; if (c.mix) { MIX[id] = c.mix; KERB[id] = c.kerb; } }
 const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const rest = () => new Promise((ok) => setTimeout(ok, 0)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), FAST = /motor|trunk|link/, OFF = /pedestrian|service|living/;

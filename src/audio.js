@@ -1,8 +1,19 @@
 // BORDERLESS — all sound is synthesised with WebAudio. No files, no libraries.
 // each engine's voice: pitch, second and third note against the first, brightness, loudness, breath
 const VOICE = { coupe: [1.25, .5, 1.011, 1.35, 1, 1.2], sedan: [.95, .5, 1.006, .6, .7, .6], van: [.55, .5, 1.03, .5, 1.1, .7], suv: [.72, .5, 1.02, .75, .95, .8], muscle: [.62, .75, 1.26, 1.1, 1.35, .9], taxi: [.8, .5, 1.05, .5, .85, .5], police: [.85, .75, 1.01, 1, 1.1, 1.1], pickup: [.6, .5, 1.24, .7, 1.15, .7], moto: [1.7, .5, 1.02, 1.5, .85, 1.1],
-  wedge: [1.5, .5, 1.008, 1.7, 1.05, 1.3], hyper: [1.3, .75, 1.5, 1.8, 1.15, 1.8], gt: [.9, .5, 1.5, 1.15, 1.1, 1], rally: [1.1, .5, 1.04, 1.4, 1.1, 1.7], desert: [.5, .75, 1.3, .95, 1.35, 1], classic: [.5, .5, 1.12, .55, 1, .6], rod: [.55, .75, 1.35, 1.3, 1.5, 1], medic: [.6, .5, 1.02, .6, 1.05, .8], formula: [2.3, .5, 1.5, 2, 1.1, 1.4], bubble: [1.35, .5, 1.12, .8, .55, .5], truck: [.38, .5, 1.05, .5, 1.35, 1.2], bus: [.42, .5, 1.02, .4, 1.2, 1.1], tank: [.3, .5, 1.4, .8, 1.7, 1.9], scooter: [1.9, .5, 1.06, .9, .5, .7],
-  boat: [.7, .5, 1.02, .8, 1.2, 1.3], plane: [.62, .5, 1.5, .9, 1.4, 1.4], jet: [2.6, 1.5, 1.013, 1.6, .5, 3.6], heli: [.3, .5, 1.5, .7, 1.7, 1.8] };
+  roadster: [1.05, .75, 1.012, 1.2, 1, .9], wedge: [1.5, .5, 1.008, 1.7, 1.05, 1.3], hyper: [1.3, .75, 1.5, 1.8, 1.15, 1.8], gt: [.9, .5, 1.5, 1.15, 1.1, 1], rally: [1.1, .5, 1.04, 1.4, 1.1, 1.7], desert: [.5, .75, 1.3, .95, 1.35, 1], classic: [.5, .5, 1.12, .55, 1, .6], rod: [.55, .75, 1.35, 1.3, 1.5, 1], medic: [.6, .5, 1.02, .6, 1.05, .8], formula: [2.3, .5, 1.5, 2, 1.1, 1.4], bubble: [1.35, .5, 1.12, .8, .55, .5], truck: [.38, .5, 1.05, .5, 1.35, 1.2], bus: [.42, .5, 1.02, .4, 1.2, 1.1], tank: [.3, .5, 1.4, .8, 1.7, 1.9], scooter: [1.9, .5, 1.06, .9, .5, .7],
+  boat: [.7, .5, 1.02, .8, 1.2, 1.3], plane: [.62, .5, 1.5, .9, 1.4, 1.4], jet: [2.6, 1.5, 1.013, 1.6, .5, 3.6], heli: [.3, .5, 1.5, .7, 1.7, 1.8],
+  jetski: [2.1, .5, 1.03, 1.3, .8, 1.5], raceboat: [.85, .75, 1.32, 1.5, 1.6, 1.6], patrol: [.42, .5, 1.03, .7, 1.5, 1.3], yacht: [.34, .5, 1.02, .45, 1.1, 1], ship: [.17, .5, 1.01, .4, 1.8, .9],
+  prop: [.62, .5, 1.5, .9, 1.4, 1.4], bizjet: [3.4, 1.5, 1.006, 1.2, .35, 2.6], fighter: [2.2, 1.5, 1.02, 1.9, .65, 4.4], quad: [2.6, 1.5, 1.013, 2.2, .75, 1.1], drone: [7.5, 1.02, 1.49, 3.4, .28, .35], balloon: [.3, .5, 1, 2.6, 2.4, 5] };
+// what sets a voice apart beyond its pitch. w: wave shapes of the three notes · chop: how deep the sound is cut and how often, in cuts per turn of the engine (hz: per second at full power)
+// tone: how much of it is notes at all (0: only air, the balloon's burner)
+const LOPE = { chop: [.42, .5] }, KNOCK = { chop: [.34, 1], w: ['square', 'square', 'sawtooth'] }, MARK = {
+  muscle: LOPE, rod: { chop: [.6, .5] }, classic: { chop: [.3, .5], w: ['triangle', 'square', 'sawtooth'] }, desert: { chop: [.35, .5] }, pickup: { chop: [.2, .5] }, raceboat: { chop: [.5, .5] }, speedboat: { chop: [.15, .5] },
+  van: { chop: [.18, 1], w: ['square', 'square', 'sawtooth'] }, truck: KNOCK, bus: { chop: [.22, 1], w: ['triangle', 'square', 'sawtooth'] }, medic: { chop: [.2, 1], w: ['square', 'square', 'sawtooth'] }, tank: { chop: [.4, 1.5], w: ['square', 'sawtooth', 'sawtooth'] }, patrol: KNOCK, yacht: { chop: [.2, 1], w: ['triangle', 'square', 'triangle'] }, ship: { chop: [.6, .5], w: ['square', 'square', 'sawtooth'] },
+  taxi: { chop: [.12, 1], w: ['triangle', 'square', 'sawtooth'] }, bubble: { chop: [.5, 1], w: ['square', 'triangle', 'square'] }, scooter: { chop: [.45, 1], w: ['square', 'triangle', 'square'] }, moto: { chop: [.3, .5] }, jetski: { chop: [.3, 1], w: ['square', 'sawtooth', 'square'] }, formula: { w: ['sawtooth', 'sawtooth', 'sawtooth'] }, hyper: { w: ['sawtooth', 'sawtooth', 'sawtooth'] }, wedge: { w: ['sawtooth', 'triangle', 'sawtooth'] }, gt: { w: ['sawtooth', 'triangle', 'triangle'] },
+  heli: { chop: [.85, 0, 13] }, prop: { chop: [.45, 0, 34] }, quad: { chop: [.3, 0, 41], w: ['triangle', 'sawtooth', 'triangle'] }, drone: { chop: [.25, 0, 63], w: ['triangle', 'triangle', 'square'] }, balloon: { tone: 0, chop: [.22, 0, 7] }, bizjet: { tone: .4, w: ['sine', 'sine', 'sine'] }, fighter: { tone: .6 }, jet: { tone: .5 },
+};
+const WAVES = ['sawtooth', 'square', 'sawtooth'], NOTHING = {};
 const TOPS = [0, 9, 16, 25, 36, 52]; // m/s at redline, per gear
 const CHORDS = [ // original progression, MIDI notes
   [41, 57, 64, 67, 72], // Fmaj9
@@ -30,6 +41,7 @@ const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 export function createAudio() {
   let ctx = null, n = null, muted = false;
+  const heard = { type: '', hz: 0, beat: 0, deep: 0, tone: 1, air: 0, wave: '', bright: 1, loud: 1 };
   let musicOn = false, gear = 1, shift = 0, rpm = 850, time = 0, drive = 0;
   let chord = 0, nextChord = 0, nextPluck = 0, nextBeat = 0, beat = 0, nextGull = 4;
 
@@ -68,8 +80,10 @@ export function createAudio() {
 
     // engine
     const eg = gainNode(0, n.sfx), lp = filter('lowpass', 600, 1.2, eg);
-    n.engine = { g: eg.gain, f: lp.frequency,
-      o1: osc('sawtooth', 30, gainNode(0.5, lp)), o2: osc('square', 15, gainNode(0.3, lp)), o3: osc('sawtooth', 30.3, gainNode(0.35, lp)) };
+    // notes -> tone -> filter -> chop (a gain another slow note pushes up and down) -> loudness
+    lp.disconnect(); const cut = gainNode(1, eg), tone = gainNode(1, lp), deep = gainNode(0, cut.gain), beat = osc('sine', 10, deep); lp.connect(cut);
+    n.engine = { g: eg.gain, f: lp.frequency, tone: tone.gain, cut: cut.gain, deep: deep.gain, beat: beat.frequency, type: '',
+      o: [osc('sawtooth', 30, gainNode(0.5, tone)), osc('square', 15, gainNode(0.3, tone)), osc('sawtooth', 30.3, gainNode(0.35, tone))] };
     n.intake = layer('bandpass', 400, 1.5, 1, lp);
     n.tyre = layer('lowpass', 300, 0.7, 0.7);
     n.squeal = layer('bandpass', 1900, 14);
@@ -180,7 +194,7 @@ export function createAudio() {
       this.resume();
     },
     setMuted(v) { muted = !!v; if (ctx) set(n.out.gain, muted ? 0 : 0.7, 0.05); },
-    get muted() { return muted; },
+    get muted() { return muted; }, /** what the engine is playing now, for tests */ get heard() { return heard; },
     suspend() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); },
     resume() { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); },
 
@@ -198,14 +212,18 @@ export function createAudio() {
         else if (gear > 1 && v < TOPS[gear - 1] * 0.75) { gear--; shift = 0.14; }
       }
       shift -= dt;
-      const V = VOICE[s.type] || VOICE.coupe; let target = 850 + clamp(v / TOPS[gear]) * 5400;
+      const V = VOICE[s.type] || VOICE[s.kind] || VOICE.coupe, X = MARK[s.type] || (VOICE[s.type] ? NOTHING : MARK[s.kind]) || NOTHING; let target = 850 + clamp(v / TOPS[gear]) * 5400;
       if (v < 6) target = Math.max(target, 850 + load * 2200);
       if (shift > 0) target *= 0.72;
       if (s.rpm) target = s.rpm;
       rpm += (target - rpm) * Math.min(1, dt * 12);
 
       const e = n.engine, f = rpm / 30 * V[0], muffle = s.firstPerson ? 0.45 : 1;
-      set(e.o1.frequency, f, 0.04); set(e.o2.frequency, f * V[1], 0.04); set(e.o3.frequency, f * V[2], 0.04);
+      if (e.type !== s.type) { e.type = s.type; for (let i = 0; i < 3; i++) e.o[i].type = (X.w || WAVES)[i]; }
+      const deep = X.chop ? X.chop[0] * (X.chop[2] ? 1 : clamp(1.25 - rpm / 5200, .2, 1)) : 0, beat = X.chop ? (X.chop[2] ? X.chop[2] * (.35 + .65 * rpm / 5400) : f * X.chop[1]) : 10;      // an engine's lope smooths out as it spins up; blades only get faster
+      set(e.deep, deep * .5, 0.08); set(e.cut, 1 - deep * .5, 0.08); set(e.beat, beat, 0.06); set(e.tone, X.tone ?? 1, 0.05);
+      heard.type = s.type; heard.hz = f; heard.beat = beat; heard.deep = deep; heard.tone = X.tone ?? 1; heard.air = car ? (0.08 + load * 0.35) * V[5] : 0; heard.wave = (X.w || WAVES)[0]; heard.bright = V[3]; heard.loud = V[4];
+      set(e.o[0].frequency, f, 0.04); set(e.o[1].frequency, f * V[1], 0.04); set(e.o[2].frequency, f * V[2], 0.04);
       set(e.f, (260 + rpm * 0.18 + load * 1700) * muffle * V[3], 0.08);
       set(e.g, car ? (0.07 + load * 0.07 + rpm / 130000) * (shift > 0 ? 0.6 : 1) * (s.firstPerson ? 0.8 : 1) * V[4] : 0, 0.07);
       set(n.intake.f, 250 + rpm * 0.2); set(n.intake.g, car ? (0.08 + load * 0.35) * V[5] : 0);
@@ -288,6 +306,18 @@ export function createAudio() {
       tone('sine', 90, 24, 0.55 * near, 0.9, late, 0.002);
       for (let i = 0; i < 7; i++) burst('bandpass', rand(900, 3800), 4, 0.07 * near, 0.09, late + rand(0.25, 1.3));      // bits coming down
     },
+    /** a building coming apart, heard from d metres away: 'crack', 'groan', 'roar' (long: seconds), 'patter', 'glass', 'thud'. k: how loud, of: what it is made of */
+    ruin(kind, d = 0, k = 1, of = 'concrete', long = 4) {
+      if (!ready()) return;
+      const near = k / (1 + Math.max(0, d) / 45), late = Math.min(1.6, d / 340), dull = 1 / (1 + d / 120); if (near < 0.02) return;
+      if (kind === 'crack') { for (let i = 0; i < 3; i++) burst('bandpass', rand(900, 2600) * (0.4 + dull), of === 'wood' ? 5 : 1.4, 0.42 * near, 0.09, late + i * rand(0.03, 0.12), 0.001); burst('lowpass', 420, 0.8, 0.5 * near, 0.35, late, 0.001); if (of === 'wood') for (let i = 0; i < 6; i++) burst('bandpass', rand(700, 1900), 9, 0.3 * near, 0.04, late + rand(0, 0.5), 0.001); }
+      else if (kind === 'groan') { const f = of === 'steel' || of === 'glass' ? rand(150, 210) : rand(48, 70), lp = filter('bandpass', f * 3, 3, n.sfx); setTimeout(() => lp.disconnect(), 6000 + late * 1000); tone('sawtooth', f, f * rand(0.62, 0.8), 0.30 * near, 1.8, late, 0.5, lp); tone('sawtooth', f * 1.51, f * 1.08, 0.2 * near, 1.5, late + 0.25, 0.4, lp); burst('bandpass', f * 6, 8, 0.2 * near, 1.2, late + 0.1, 0.5); }
+      else if (kind === 'spark') for (let i = 0; i < 4; i++) burst('highpass', rand(3000, 6000), 2, 0.12 * near, 0.03, late + rand(0, 0.12), 0.001);
+      else if (kind === 'roar') { burst('lowpass', 160 + 260 * dull, 0.7, 0.85 * near, long * 1.5, late, long * 0.25); burst('bandpass', 420 + 900 * dull, 0.5, 0.42 * near * dull, long * 1.2, late + 0.1, long * 0.3); tone('sine', 52, 26, 0.4 * near, long, late, 0.3); }
+      else if (kind === 'patter') for (let i = 0; i < 18; i++) burst('bandpass', of === 'glass' ? rand(3000, 7000) : rand(700, 3200), 4, 0.10 * near * (1 - i / 24), 0.06, late + i * rand(0.12, 0.26), 0.001);
+      else if (kind === 'glass') { burst('highpass', 3600, 0.7, 0.42 * near * dull, 0.5, late, 0.002); for (let i = 0; i < 9; i++) { const f = rand(2400, 6200); tone('sine', f, f * 0.96, 0.04 * near * dull, 0.09, late + rand(0.05, 1.1), 0.001); } }
+      else { burst('lowpass', of === 'steel' ? 900 : 300, of === 'steel' ? 4 : 0.8, 0.5 * near, 0.28, late, 0.001); tone('sine', 85, 32, 0.4 * near, 0.3, late, 0.002); if (of === 'steel') tone('triangle', rand(300, 520), rand(260, 420), 0.10 * near, 0.7, late, 0.002); }
+    },
     click() {
       if (!ready()) return;
       const f = rand(1150, 1250);
@@ -324,9 +354,9 @@ export function createAudio() {
       tone('triangle', 1976, 1976, 0.12, 0.22, 0.07);
       burst('highpass', 5000, 0.7, 0.05, 0.1, 0.02);
     },
-    alarm() {
+    alarm(k = 1) {
       if (!ready()) return;
-      for (let i = 0; i < 6; i++) tone('square', i % 2 ? 740 : 980, i % 2 ? 740 : 980, 0.07, 0.3, i * 0.26, 0.01);
+      for (let i = 0; i < 6; i++) tone('square', i % 2 ? 740 : 980, i % 2 ? 740 : 980, 0.07 * k, 0.3, i * 0.26, 0.01);
     },
     fail() {
       if (!ready()) return;

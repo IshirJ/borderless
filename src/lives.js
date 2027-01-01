@@ -45,9 +45,9 @@ export function createLives(g, { metro, mobile, hour }) {
       open_(T, w, H.t, D); for (const u of H.up) u.main = D; if (D.flats) T.homes.push(D); }
     // who works where, and who always sits in which bar: tied to a bed somewhere in town
     if (T.homes.length) T.works.forEach((p, i) => { const tie = (n, map, list) => { for (let k = 0; k < 4; k++) { const h = T.homes[Math.floor(hash(p.seed, n, k + 11) * T.homes.length)], f = Math.floor(hash(p.seed, n, k + 23) * h.flats), s = Math.floor(hash(p.seed, n, k + 31) * 2.4), q = `${h.id}|${f}|${s}`; if (map.has(q)) continue; map.set(q, { p, n }); list.push([h, f, s]); return; } }; p.staff = []; p.usual = []; for (let n = 0; n < STAFF[p.kind] * (p.kind === 'office' ? 1 : 2); n++) tie(n, T.job, p.staff); if (/eat|cafe|bar|gym/.test(p.kind)) for (let n = 0; n < 3; n++) tie(n + 50, T.haunt, p.usual); void i; });
-    T.ready = true; api.onReady?.(id);
+    T.ready = true; api.onWalls?.(id, walls, slot); api.onReady?.(id);
   }
-  function forget(id) { delete towns[id]; for (const s of shown) s.d = null; last.x = 1e9; }
+  function forget(id) { delete towns[id]; api.onForget?.(id); for (const s of shown) s.d = null; last.x = 1e9; }
 
   /* ================================================================ people */
   const crowd = new Map();

@@ -233,8 +233,10 @@ export function createStance() {
 }
 
 /** The player in the saddle: hips on the seat, hands on the grips, feet on the pegs or following the pedals, one foot down when stopped. */
+// craft you sit astride, in the same terms as a bike. splay: how far the knees go out, rad
+const SADDLES = { quad: { hip: [0, 1.23, -.08], grip: [.32, 1.14, .33], peg: [.50, .64, .10], lean: .42, splay: 1.15 }, jetski: { hip: [0, 1.12, -.42], grip: [.345, 1.15, .13], peg: [.42, .74, -.04], lean: .45, splay: .95 } };
 export function createRider(player) {
-  const A = new Float32Array(12), V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), J = player.joints, spot = player.state; let car = null, before = null;
+  const A = new Float32Array(12), V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), J = player.joints, spot = player.state; let car = null, before = null;
   function gap(joint) { W.setFromMatrixPosition(J[joint].matrixWorld); return V.sub(W).applyQuaternion(Q); }      // from that joint to V, in the body's own frame
   function pose(dt, T) {
     const kit = car.kit, S = kit.bike, p = car.stance; Q.copy(T.begin()).invert(); const moto = kit.id === 'moto', low = p.stand * p.stand;
@@ -244,15 +246,21 @@ export function createRider(player) {
       const m = i ? -1 : 1; V.set(m * S.peg[0], S.peg[1], S.peg[2]);
       if (kit.crank) { const a = p.crank + (i ? Math.PI : 0); V.set(m * (S.peg[0] + .005), S.crank[1] - Math.sin(a) * S.arm + .105, S.crank[2] + Math.cos(a) * S.arm - .07); }
       car.sprung.localToWorld(V); if (!i && low > 0) { W.set(.30, .085, S.hip[2] + .16); car.object3D.localToWorld(W); V.lerp(W, low); }      // the left foot holds the bike up
-      gap(`Bip01_${i ? 'R' : 'L'}_Thigh`); T.leg(i, V.x, V.y, V.z, i || !low ? .12 : 0, 1);
+      gap(`Bip01_${i ? 'R' : 'L'}_Thigh`); T.leg(i, V.x, V.y, V.z, i || !low ? .12 : 0, 1); if (S.splay) { const l = V.length(); T.bend((i ? 'R' : 'L') + '_Thigh', V.x / l, V.y / l, V.z / l, -m * S.splay); }      // a wide machine: the knees swing out round it, the feet stay where they are
       V.set(m * S.grip[0], S.grip[1] + .038, S.grip[2] - .062).sub(kit.fork.position); kit.fork.localToWorld(V); gap(`Bip01_${i ? 'R' : 'L'}_UpperArm`);
       A[0] = V.x; A[1] = V.y; A[2] = V.z; A[3] = m * .9; A[4] = -.7; A[5] = -.25; A[6] = -m * .12; A[7] = -.42; A[8] = .9; A[9] = -m * .95; A[10] = 0; A[11] = .1; T.arm(i, A);
     }
   }
-  return { get on() { return !!car; },
-    mount(c) { if (car) return; car = c; before = player.poser; player.poser = pose; player.grip([1, 1]); c.rider = player.object3D; },
+  return { saddles: SADDLES, get on() { return !!car; },
+    mount(c) { if (car === c) return; if (car) this.dismount(); car = c; before = player.poser; player.poser = pose; player.grip([1, 1]); c.rider = player.object3D; },
+    /** every frame, for whoever is flying or sailing c (null: nobody). seen: from outside */
+    craft(c, dt, seen) {
+      const S = c && SADDLES[c.type]; if (!S) { if (car?.flown) this.dismount(); return; }
+      if (car?.flown !== c) this.mount({ flown: c, object3D: c.object3D, sprung: c.object3D, state: c.state, stance: { stand: 0, lean: 0, lift: 0, crank: 0 }, kit: { id: c.type, bike: S, fork: { position: new THREE.Vector3(), localToWorld: (v) => c.object3D.localToWorld(v) } } });
+      player.setVisible(seen); this.update(dt);
+    },
     dismount() { if (!car) return; car.rider = null; car = null; player.poser = before; player.grip(null); player.object3D.rotation.set(0, spot.h, 0); },
     update(dt) {
       const S = car.kit.bike; car.object3D.updateMatrixWorld(true); V.fromArray(S.hip); car.sprung.localToWorld(V); spot.x = V.x; spot.z = V.z; spot.y = V.y - 1; spot.h = car.state.h; spot.speed = 0;
-      player.float(dt, car.sprung.rotation.x, car.sprung.rotation.z); } };
+      const f = car.flown ? E.setFromQuaternion(car.sprung.quaternion, 'YXZ') : car.sprung.rotation; player.float(dt, f.x, f.z); } };
 }

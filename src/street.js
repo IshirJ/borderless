@@ -15,7 +15,7 @@ const LIM = {   // metres: how far things are drawn, where detail drops, and how
 // fleet types by district, and how full the kerb is
 const PARKED = {
   Meridian: [.62, ['wedge', 'gt', 'suv', 'sedan', 'muscle', 'suv', 'gt']], Saltgate: [.58, ['classic', 'van', 'rally', 'pickup', 'suv', 'muscle']], 'Customs Green': [.6, ['gt', 'suv', 'classic', 'wedge', 'muscle']],
-  'Palmetto Mile': [.52, ['suv', 'wedge', 'muscle', 'classic', 'gt']], Ropeyard: [.44, ['van', 'pickup', 'muscle', 'rally', 'pickup']], 'Upper Calder': [.46, ['classic', 'suv', 'pickup', 'sedan', 'rally']],
+  'Palmetto Mile': [.52, ['roadster', 'suv', 'wedge', 'muscle', 'classic', 'gt']], Ropeyard: [.44, ['van', 'pickup', 'muscle', 'rally', 'pickup']], 'Upper Calder': [.46, ['classic', 'suv', 'pickup', 'sedan', 'rally']],
 };
 const COAT = ['#d9d6cd', '#cfccc4', '#e2dfd8', '#a9abaa', '#8b8f92', '#26292c', '#1e2226', '#b8301c', '#8a1a18', '#1f4f86', '#1a6f8a', '#2f5a3e', '#d99a1c', '#e8c21c', '#d8641c', '#4fa39a', '#5b3a76', '#0f2a4a', '#c0b08c', '#6f9a3a'];
 const FIRST = ['PEARL', 'TANNERY', 'HERON', 'CUTTER', 'MAGNOLIA', 'CALDER', 'ANCHOR', 'LARKSPUR', 'QUARRY', 'SALTMARSH', 'BRINE'], CROSS = ['NORTH LIGHT', 'ORCHARD', 'CHAPEL', 'EXCHANGE', 'FERRYMAN', 'NETMAKER', 'CUSTOMS', 'PALMETTO'];

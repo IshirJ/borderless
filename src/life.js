@@ -7,7 +7,7 @@ import { createMetroLife } from './metrolife.js';
 
 const PAINT = ['#e8c21c', '#1b1f24', '#c4301a', '#1a6f8a', '#e9e7e2', '#24405e', '#e0701a', '#2f6a4a', '#8f9aa3', '#5a1019', '#4fb0a8', '#0f2a6a', '#101214', '#a83a1e', '#c7a13a', '#5b3a86', '#c4c8ca', '#7aa63a'];
 const LIVERY = { taxi: '#f0b51e', police: '#14171b', medic: '#eceae2', tank: '#59603f', formula: '#e0401a', rod: '#7a1a10', bus: '#e6e1d2' };
-const MIX = ['wedge', 'suv', 'muscle', 'taxi', 'gt', 'classic', 'van', 'moto', 'rally', 'hyper', 'desert', 'taxi', 'police', 'coupe', 'scooter', 'sedan', 'bus', 'rod', 'truck', 'pickup'];
+const MIX = ['wedge', 'suv', 'roadster', 'moto', 'muscle', 'taxi', 'gt', 'classic', 'van', 'rally', 'hyper', 'desert', 'moto', 'police', 'coupe', 'scooter', 'sedan', 'bus', 'rod', 'truck', 'pickup'];
 // one of a kind: always to be found at their own place, even after you have used one up
 const RARE = [['tank', -176, 548, Math.PI / 2, 'army'], ['formula', 112, 157.9, Math.PI / 2], ['bubble', -118, 157.9, Math.PI / 2], ['medic', -240.2, 6, 0], ['bus', 150, 157.6, Math.PI / 2]];
 // metres and seconds
@@ -115,7 +115,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   /* ---------- meshes: two detail levels per type, one shadow shape, one soft contact shade */
   const CAP = cars.length + T.spawned + (mobile ? METRO.roomPhone : METRO.room), street = streetMaterial(), col = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3();
   const instanced = (geo, mat, name, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.name = name; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (geo.attributes.surf) geo.setAttribute('hurt', new THREE.InstancedBufferAttribute(new Float32Array(count), 1)); im.count = 0; im.visible = false; scene.add(im); return im; };
-  const types = [...Object.keys(FLEET), 'moto+', 'scooter+', 'tank#'], meshes = {}, used = {};      // moto+ has somebody riding it
+  const types = [...Object.keys(FLEET), 'moto+', 'scooter+', 'roadster+', 'tank#'], meshes = {}, used = {};      // moto+ has somebody riding it
   for (const id of types) {
     meshes[id] = streetLevels(id === 'tank' ? 'tank-' : id, model).map((geo) => { if (!geo) return null; const im = instanced(geo, street, 'traffic', CAP); im.receiveShadow = true; for (let i = 0; i < CAP; i++) im.setColorAt(i, col.set('#888888')); im.instanceColor.setUsage(THREE.DynamicDrawUsage); return im; });
     used[id] = [0, 0, 0];
@@ -386,17 +386,17 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   // glass, lamps and tyres of a street car. flat: one bit per wheel, front left first
   function harm(c, hurt, flat, parts = c.parts) { c.hurt = (c.hurt || 0) | hurt; c.flat = (c.flat || 0) | flat; c.parts = parts || null; const f = c.flat, b = (i) => (f >> i) & 1; c.sag = f && !c.bike ? [(b(1) + b(3) - b(0) - b(2)) * -.022, (b(0) + b(1) - b(2) - b(3)) * .012] : null; }
   function crush(c, k) { const paint = c.color; wreck(c); c.paint = c.color = paint; c.squash = k; c.hurt = -1; c.smoulder = 0; }      // flat under a tank
-  function unharm(c) { c.squash = 0; c.hurt = c.flat = 0; c.sag = c.parts = null; }
+  function unharm(c) { c.dirt = undefined; c.squash = 0; c.hurt = c.flat = 0; c.sag = c.parts = null; }
   // hand over slot i; your old car takes its place where you left it
   function take(i, old) {
-    const c = cars[i], got = { x: c.x, z: c.z, h: c.h, color: c.color, type: c.type, driven: c.moving, lay: c.lay, harm: { hurt: c.hurt || 0, flat: c.flat || 0, parts: c.parts || null } };
+    const c = cars[i], got = { x: c.x, z: c.z, h: c.h, color: c.color, type: c.type, driven: c.moving, lay: c.lay, harm: { dirt: c.dirt, hurt: c.hurt || 0, flat: c.flat || 0, parts: c.parts || null } };
     c.extra = c.extra || !!c.spawned || !!c.guest || !!c.slot; c.guest = false;      // a police or mission car joined the street for good: update() clears it away later
     if (c.moving && walkers.length) {                       // the driver gets out and runs: borrow whoever is furthest off
       let k = null; for (const w of walkers) if (!w.dead && !w.down && !w.idle && (!k || Math.hypot(w.x - c.x, w.z - c.z) > Math.hypot(k.x - c.x, k.z - c.z))) k = w;
       if (k) { const q = world.resolveCircle(c.x + Math.cos(c.h) * 1.9, c.z - Math.sin(c.h) * 1.9, .35); k.x = q.x; k.z = q.z; k.ground = ground; k.mode = 'walk'; flee(k, 9, c.h + 2.4); }
     }
     release(c); setType(c, old.type || 'coupe', old.color);
-    Object.assign(c, { x: old.x, z: old.z, h: old.h, v: 0, moving: false, left: true, spawned: null, path: null, siren: false, stuck: 0, lay: old.lay || 0, hp: undefined, pose: old.pose || null, lift: old.lift || 0, hurt: 0, flat: 0, sag: null, parts: null }); if (old.harm) harm(c, old.harm.hurt, old.harm.flat, old.harm.parts); return got;
+    Object.assign(c, { x: old.x, z: old.z, h: old.h, v: 0, moving: false, left: true, spawned: null, path: null, siren: false, stuck: 0, lay: old.lay || 0, hp: undefined, pose: old.pose || null, lift: old.lift || 0, hurt: 0, flat: 0, sag: null, parts: null }); if (old.harm) { harm(c, old.harm.hurt, old.harm.flat, old.harm.parts); c.dirt = old.harm.dirt; } return got;
   }
 
   /* ---------- drawing: only the cars the camera (or a reflection in your paint) can see; near ones in full */
@@ -418,8 +418,8 @@ export function createLife(scene, model, world, { mobile = false, people = null,
       if (!seen) continue;
       if (c.bike) m.compose(p.setY(0), q.setFromAxisAngle(Y, c.h), sc.set(.34, 1, .42)); else m.compose(p, q, sc.set(c.wid / 2, 1, c.len / 4.6)); blobs.setMatrixAt(shade++, m);
       const px = tallness / Math.max(d, 1), slack = c.lod === 2 ? 1.08 : 1; c.lod = px > FINE * (c.lod ? 1.08 : 1) ? 0 : px > SMALL * slack ? 1 : 2;       // a little slack so a car on the line does not flicker
-      const look = c.bike && (c.moving || c.spawned) && !c.wreck && !c.lay && (c.type === 'moto' || c.type === 'scooter') ? c.type + '+' : c.type, lv = meshes[look][c.lod] ? c.lod : 0, k = used[look][lv]++, im = meshes[look][lv]; if (c.bike) { p.y = c.lift || 0; if (c.pose) q.copy(c.pose); else { q.multiply(tip.setFromAxisAngle(Zed, c.lay || c.lean)); if (c.lay) p.y += .16; } }
-      m.compose(p, q, sc.set(1, c.squash || 1, 1)); im.setMatrixAt(k, m); im.setColorAt(k, col.set(c.color)); { const H = im.geometry.attributes.hurt, v = c.hurt || 0; if (H.array[k] !== v) { H.array[k] = v; H.dirty = true; } }
+      const look = (c.bike || c.type === 'roadster') && (c.moving || c.spawned) && !c.wreck && !c.lay && c.type !== 'bicycle' ? c.type + '+' : c.type, lv = meshes[look][c.lod] ? c.lod : 0, k = used[look][lv]++, im = meshes[look][lv]; if (c.bike) { p.y = c.lift || 0; if (c.pose) q.copy(c.pose); else { q.multiply(tip.setFromAxisAngle(Zed, c.lay || c.lean)); if (c.lay) p.y += .16; } }
+      m.compose(p, q, sc.set(1, c.squash || 1, 1)); im.setMatrixAt(k, m); im.setColorAt(k, col.set(c.color)); { const H = im.geometry.attributes.hurt, v = Math.fround((c.hurt || 0) + (c.dirt || 0) * .45); if (H.array[k] !== v) { H.array[k] = v; H.dirty = true; } }
       if (c.type === 'tank') { const n = used['tank#'][c.lod]++, T2 = meshes['tank#'][c.lod]; p.add(ring3.fromArray(FLEET.tank.odd.turretAt).applyQuaternion(q)); m.compose(p, tip.copy(q).multiply(spin3.setFromAxisAngle(Y, c.turret || 0)), sc); T2.setMatrixAt(n, m); T2.setColorAt(n, col); }
       if (c.siren) { m.compose(p.set(c.x, c.tall - .1, c.z), q, sc); beacons[0].setMatrixAt(lit, m); beacons[1].setMatrixAt(lit++, m); }
     }
