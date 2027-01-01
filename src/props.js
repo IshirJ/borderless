@@ -37,11 +37,12 @@ export function createProps(scene, city) {
     if (api.rigid && !b.hinge) {      // a real rigid body once Jolt is loaded
       b.g.updateMatrixWorld(true); box.makeEmpty(); for (const k of b.m) if (k.visible) box.expandByObject(k); if (!box.isEmpty()) { box.getSize(size); box.getCenter(mid).sub(b.g.position);
         b.body = api.rigid.add({ size: size.toArray(), middle: mid.clone(), pos: b.g.position, quat: b.g.quaternion, vel: b.vel.toArray(), spin: b.spin.toArray(), life: LIFE + 1, onPose: (P, Q) => { b.g.position.copy(P); b.g.quaternion.copy(Q); } }); } }
-    if (!live.includes(b)) live.push(b); broken.push(p); burst(p.x, .5, p.z, 14, 3 + s * .25);
+    if (!live.includes(b)) live.push(b); broken.push(p); p.jet = p.street?.pose.t === 'hydrant' ? 45 : 0; burst(p.x, .5, p.z, 14, 3 + s * .25);
   }
 
+  let drip = 0;
   const api = {
-    rigid: null,
+    rigid: null, /** (x, y, z, strength 0..1): main.js draws the water of a broken hydrant */ spray: null,
     // call before the car moves; returns {loss, force} for what it ran into
     strike(car, out) {
       out.loss = out.force = 0; const S = car.state, sp = Math.abs(S.speed); if (sp < 1.5) return out;
@@ -63,6 +64,8 @@ export function createProps(scene, city) {
         if (b.t < 1 && b.body) { api.rigid.remove(b.body); b.body = null; }
         if (b.t < 1) g.position.y -= dt * .9;
         if (b.t <= 0) { g.visible = false; live.splice(i, 1); } }
+      // a hydrant knocked off its pipe throws water until the pressure falls
+      if ((drip -= dt) <= 0) { drip = .05; for (const p of broken) if (p.jet > 0) { p.jet -= .05; if ((p.x - px) ** 2 + (p.z - pz) ** 2 < 6400) api.spray?.(p.x, city.heightAt(p.x, p.z) + .15, p.z, Math.min(1, p.jet / 12)); } }
       // the street is repaired once you are well away
       for (let i = broken.length - 1; i >= 0; i--) { const p = broken[i]; if ((p.x - px) ** 2 + (p.z - pz) ** 2 < BACK * BACK) continue; for (const [mesh, k, m] of p.saved) { mesh.setMatrixAt(k, m); mesh.instanceMatrix.needsUpdate = true; } p.street?.show(); p.box.dead = false; broken.splice(i, 1); }
       let any = false; for (let i = 0; i < N; i++) if (a[i] > 0) { any = true; a[i] -= dt * 1.4; const k = i * 3; vel[k + 1] -= 9.81 * dt; for (let j = 0; j < 3; j++) pos[k + j] += vel[k + j] * dt; if (pos[k + 1] < .04) { pos[k + 1] = .04; vel[k + 1] *= -.3; } }

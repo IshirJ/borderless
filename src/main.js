@@ -159,7 +159,7 @@ const life = createLife(scene, carModel, city, { mobile, people, makePedestrian:
 const world = life.solid;            // the city plus every other car
 scene.add(car.smoke);
 const street = createStreet({ scene, city, mobile, life });
-const props = createProps(scene, city);
+const props = createProps(scene, city); props.spray = (x, y, z, k) => { debris?.burst('splash', x, y, z, { x: 0, y: 1.7, z: 0 }, .16 * k); if (Math.random() < .3) debris?.burst('steam', x, y + 1.5 * k, z, { x: 0, y: .6, z: 0 }, .05); };
 const craft = createCraft({ scene, city, mobile });
 let sayT = 0;
 function say(text, tone = '') { const n = $('say'); n.textContent = text; n.dataset.tone = tone; n.classList.add('show'); clearTimeout(sayT); sayT = setTimeout(() => n.classList.remove('show'), 4200); }

@@ -153,7 +153,7 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
       if(aoOn>.5){ vec2 s=shadeAt(); float l=dot(c,vec3(.2126,.7152,.0722)), a=mix(s.r,1.,.55*smoothstep(.5,2.2,l));
         vec3 alb=clamp(c*1.1,0.,.8), ka=2.0404*alb-.3324, kb=-4.7951*alb+.6417, kc=2.7552*alb+.6903; vec3 m=max(vec3(a),((a*ka+kb)*a+kc)*a);      // pale surfaces bounce light into their own corners
         c*=m*mix(vec3(.40,.47,.58),vec3(1.),mix(1.,s.g,smoothstep(.05,.35,l))); }
-      if(lampK>.01&&texture2D(depthMap,v).r<.99999){ vec3 g=texture2D(lampMap,v).rgb*30.; float l=dot(c,vec3(.2126,.7152,.0722)); c+=c*g/(1.+l*9.); }
+      if(lampK>.01&&texture2D(depthMap,v).r<.99999){ vec3 g=texture2D(lampMap,v).rgb*30.; float l=dot(c,vec3(.2126,.7152,.0722)); g=g/(1.+dot(g,vec3(.06))); c+=c*g*.62/(1.+l*15.); }
       c=mix(c,texture2D(glow,v).rgb,glowK);
       c+=texture2D(rays,v).rgb*rayTint*raysK;
       c+=flareLight(glow,v,gl_FragCoord.xy);      // anamorphic streak and faint ghosts, from the blurred light

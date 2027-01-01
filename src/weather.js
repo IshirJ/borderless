@@ -5,9 +5,9 @@ import * as THREE from 'three';
 
 // hour, sun colour, sun, sky light, hemisphere, baked bounce, colour of the air, sun glow in the air, exposure
 const DAY = [
-  [0, '#8fb0ff', .34, .05, .03, .05, [.016, .024, .050], 0, 1.7], [4.8, '#8fb0ff', .34, .05, .03, .05, [.016, .024, .050], 0, 1.7], [6.3, '#ff9f78', 2.4, .42, .18, .45, [.60, .50, .60], .6, 1.25],
+  [0, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7], [4.8, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7], [6.3, '#ff9f78', 2.4, .42, .18, .45, [.60, .50, .60], .6, 1.25],
   [8.2, '#ffe2c0', 6.4, .98, .35, 1, [1, 1.01, 1.03], .7, 1], [12.5, '#fff3e0', 7.6, 1.08, .4, 1.05, [.92, 1.05, 1.18], .25, .94], [16, '#ffe9cc', 7.2, 1.04, .37, 1.02, [.96, 1.02, 1.08], .6, .97], [17.4, '#ffd6ab', 6.8, 1, .35, 1, [1, 1, 1], 1, 1],
-  [18.6, '#ffb070', 5, .72, .28, .75, [.86, .74, .74], 1, 1.1], [19.5, '#ff7d52', 1.7, .30, .14, .32, [.42, .28, .40], .8, 1.35], [20.6, '#8fb0ff', .34, .05, .03, .05, [.016, .024, .050], 0, 1.7], [24, '#8fb0ff', .34, .05, .03, .05, [.016, .024, .050], 0, 1.7],
+  [18.6, '#ffb070', 5, .72, .28, .75, [.86, .74, .74], 1, 1.1], [19.5, '#ff7d52', 1.7, .30, .14, .32, [.42, .28, .40], .8, 1.35], [20.6, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7], [24, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7],
 ].map((k) => { const c = new THREE.Color(k[1]); return [k[0], c.r, c.g, c.b, ...k.slice(2, 6), ...k[6], k[7], k[8]]; });
 export const SKIES = { clear: { cloud: 0, rain: 0, mist: 0 }, cloudy: { cloud: .75, rain: 0, mist: .15 }, rain: { cloud: .92, rain: .6, mist: .35 }, storm: { cloud: 1, rain: 1, mist: .5 }, mist: { cloud: .6, rain: 0, mist: 1 } };
 export const HOURS = { auto: ['Moves on', null], golden: ['Golden hour', 17.4], noon: ['Noon', 12.5], dusk: ['Dusk', 19.4], night: ['Night', 23], dawn: ['Dawn', 6.4] };
@@ -51,11 +51,11 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
   const ring = new THREE.Mesh(new THREE.RingGeometry(.72, 1, 64), new THREE.MeshBasicMaterial({ color: '#f4f7fa', transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, opacity: 0 })); ring.visible = false; scene.add(ring); let over = false;
 
   /* street lamps: where they all are, and each frame the nearest ones that matter */
-  const spots = []; { const v = new THREE.Vector3(), m = new THREE.Matrix4(); for (const [mesh, i] of city.group.userData.where?.lampG || []) { mesh.getMatrixAt(i, m); v.set(0, 6.75, 1.85).applyMatrix4(m); spots.push(v.x, v.y, v.z); } } const seen = new Set(), LN = look.lamps?.length || 0, near = [], view = new THREE.Vector3(), dir = new THREE.Vector3(); let lampT = 0;
+  const spots = []; { const v = new THREE.Vector3(), m = new THREE.Matrix4(); for (const [mesh, i] of city.group.userData.where?.lampG || []) { mesh.getMatrixAt(i, m); v.set(0, 6.75, 1.85).applyMatrix4(m); spots.push(v.x, v.y, v.z); } } const post = city.props?.filter((p) => p.kind === 'lamp') || [], owner = spots.length ? Array.from({ length: spots.length / 3 }, (_, i) => post.find((p) => (p.x - spots[i * 3]) ** 2 + (p.z - spots[i * 3 + 2]) ** 2 < 9)) : [], seen = new Set(), LN = look.lamps?.length || 0, near = [], view = new THREE.Vector3(), dir = new THREE.Vector3(); let lampT = 0;
   function light(dt, me) {
     for (const id in metro.cities) if (!seen.has(id) && metro.cities[id].lamps) { seen.add(id); spots.push(...metro.cities[id].lamps); }
     const on = smooth(S.night * 1.0 + S.cloud * .25 - .22, 0, .4); look.lampK = on; if (on < .01 || look.state.inside) { look.lampK = 0; return; }
-    if ((lampT -= dt) <= 0) { lampT = .25; near.length = 0; camera.getWorldDirection(dir); const cx = camera.position.x + dir.x * 22, cz = camera.position.z + dir.z * 22; for (let i = 0; i < spots.length; i += 3) { const d = (spots[i] - cx) ** 2 + (spots[i + 2] - cz) ** 2; if (d < 12000) near.push([d, i]); } near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, LN); }
+    if ((lampT -= dt) <= 0) { lampT = .25; near.length = 0; camera.getWorldDirection(dir); const cx = camera.position.x + dir.x * 22, cz = camera.position.z + dir.z * 22; for (let i = 0; i < spots.length; i += 3) { if (owner[i / 3]?.box.dead) continue; const d = (spots[i] - cx) ** 2 + (spots[i + 2] - cz) ** 2; if (d < 12000) near.push([d, i]); } near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, LN); }
     for (let i = 0; i < LN; i++) { const q = look.lamps[i]; if (i < near.length) { const o = near[i][1]; view.set(spots[o], spots[o + 1], spots[o + 2]).applyMatrix4(camera.matrixWorldInverse); q.set(view.x, view.y, view.z, 1); } else q.w = 0; }
     // headlights: your own, then the nearest cars
     const H = look.heads, D = look.headDirs; let n = 0; const add = (x, z, h, y = null) => { if (n >= H.length) return; const s = Math.sin(h), c = Math.cos(h), g = y ?? city.heightAt(x, z); view.set(x + s * 1.7, g + .75, z + c * 1.7).applyMatrix4(camera.matrixWorldInverse); H[n].set(view.x, view.y, view.z, 1); D[n].set(s, -.07, c).normalize().transformDirection(camera.matrixWorldInverse); n++; };
