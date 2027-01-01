@@ -21,7 +21,7 @@ import { createTank } from './tank.js';
 import { createRuin } from './ruin.js';
 import { createDebris } from './debris.js';
 import { createPolice } from './police.js';
-import { createPlaces } from './places.js'; import { createLives } from './lives.js'; import { createAmbient } from './ambient.js';
+import { createPlaces } from './places.js'; import { createLives } from './lives.js'; import { lens } from './trees.js'; import { createAmbient } from './ambient.js';
 import { createMissions } from './missions.js';
 import { createChatter } from './chatter.js';
 import { createNature } from './nature.js';
@@ -370,7 +370,7 @@ addEventListener('keydown', (e) => {
     const n = +e.key; if (n > 0) $('rows').querySelectorAll('button')[n - 1]?.click(); return;
   }
   keys.add(e.code); if (suit.on && suit.key(e.code)) return;      // the suit has its own weapons
-  if (heroes.on && heroes.key(e.code)) return; if (game.started && e.code === 'KeyZ') return void heroes.openWheel(); if (heroes.wheelOpen && e.code === 'Escape') return void heroes.openWheel(false);
+  if (heroes.on && heroes.key(e.code)) return; if (game.started && e.code === 'KeyJ') return void heroes.openWheel(); if (heroes.wheelOpen && e.code === 'Escape') return void heroes.openWheel(false);
   if (game.started && moves.key(e.code)) return;
   if (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter') act();
   if (e.code === 'KeyM') togglePhone();
@@ -837,7 +837,7 @@ function frame(now) {
   car.ail = damage > 55 ? (damage - 55) / 45 : 0;
   metro.update(camera.position); { const c = camera.position; let far = (mobile ? 900 : 1300) + (mobile ? 900 : 1500) * THREE.MathUtils.clamp(Math.max((c.z - 215) / 120, (c.y - 25) / 60), 0, 1) ; far *= weather?.state.reach ?? 1; scene.fog.far += (far - scene.fog.far) * Math.min(1, dt * 1.5 + (dt ? 0 : 1)); }      // over open water and from the air you see further
   camera.userData.lines = innerHeight * pixelRatio; city.update(dt, game.time, camera.position); street.update(dt, camera); if (game.mode !== 'craft') street.lend(sx.x, sx.z, game.mode === 'car' ? 12 + Math.abs(car.state.speed) * .6 : 9);
-  if (photo.on) photo.update(raw); else if (film.on) filmCamera(raw); else updateCamera(dt); if (live) suit.shot(camera, dt); if (outside) { cullView(); nature?.update(dt, camera); life.pack(camera); }
+  lens.value = photo.on || game.view === 'first' ? 0 : 3; if (photo.on) photo.update(raw); else if (film.on) filmCamera(raw); else updateCamera(dt); if (live) suit.shot(camera, dt); if (outside) { cullView(); nature?.update(dt, camera); life.pack(camera); }
   if (live && outside) {      // engines close to the ground blow dust, sand or spray away
     const c = game.mode === 'craft' ? craft.active : null; if (suit.flying) ruin.touch.suit(player.state, suit.thrust, suit.v); else if (heroes.flying && heroes.thrust > .1) ruin.touch.suit(player.state, heroes.thrust, heroes.v); else if (c) ruin.touch.craft(c);
     ruin.update(dt, camera);

@@ -1,13 +1,13 @@
 // NATURE - full trees and rocks near the camera only. The city keeps its light versions for distance; whatever comes close is swapped for a detailed one in the same place.
 import * as THREE from 'three';
-import { growTree, treeMaterials } from './trees.js';
+import { growTree, treeMaterials, clearLens } from './trees.js';
 import { makeRock } from './rocks.js';
 
 const zero = new THREE.Matrix4().makeScale(0, 0, 0), hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 export function createNature({ scene, city, mobile }) {
   const where = city.group.userData.where, group = new THREE.Group(); group.name = 'nature'; scene.add(group);
-  const NEAR = mobile ? 13 : 24, FAR = mobile ? 48 : 95, ROCK = mobile ? 0 : 26, mats = treeMaterials(), sets = [], things = [], touched = new Set();
+  const NEAR = mobile ? 13 : 24, FAR = mobile ? 48 : 95, ROCK = mobile ? 0 : 26, mats = treeMaterials(), _clear = [mats.wood || mats.bark, mats.leaves].forEach((m) => m?.isMaterial && clearLens(m)), sets = [], things = [], touched = new Set();
   function inst(geo, mat, cap, name, tint) { const m = new THREE.InstancedMesh(geo, mat, cap); m.name = name; m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (tint) m.setColorAt(0, new THREE.Color(1, 1, 1)); m.visible = false; group.add(m); return m; }
 
   // two seeds of the street crowns, one wide crown for open ground

@@ -169,6 +169,13 @@ const WIND = (leaf) => `#include <begin_vertex>
     transformed.xz += push * uWind;
     ${leaf ? 'transformed += normal * sin(uTime * 3.1 + aWind.y * 4. + ph) * .022 * gust * uWind; transformed.y += sin(uTime * 2.3 + aWind.y * 3.) * .014 * uWind;' : ''} }`;
 
+/** what stands right in front of the lens dissolves, so a trunk never hides you. value: metres, 0 in first person */
+export const lens = { value: 3 };
+export function clearLens(m) {
+  if (m.userData.clear) return m; m.userData.clear = true; const was = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m);
+  m.onBeforeCompile = (s, r) => { was?.call(m, s, r); s.uniforms.uLens = lens; s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float uLens;\nvoid main() {\n  if (uLens > 0.) { float nd = length(vViewPosition); if (nd < uLens && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uLens * .55, uLens, nd)) discard; }`); };
+  m.customProgramCacheKey = () => (key ? key() : '') + 'lens'; return m;
+}
 export function treeMaterials() {
   const uTime = { value: 0 }, uWind = { value: 1 }, bark = barkMaps(), map = leafMap();
   const wood = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normal, roughness: 0.93, metalness: 0 });

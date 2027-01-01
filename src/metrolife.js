@@ -140,7 +140,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
   const redFor = (K, g) => { const u = (clock + K.off) % CYCLE, start = g ? T.green[0] + T.amber + T.allRed : CYCLE; return start - u + (start < u ? CYCLE : 0); };      // seconds until that side goes
   function clash(a, b) {
     if (a.from === b.from) return false; if (a.to === b.to) return true; let v = a.clash.get(b.id); if (v !== undefined) return v; v = false;
-    const p = a.p, q = b.p; for (let i = 0; i < p.n && !v; i++) for (let j = 0; j < q.n; j++) if ((p.X[i] - q.X[j]) ** 2 + (p.Z[i] - q.Z[j]) ** 2 < 7.3) { v = true; break; }
+    const p = a.p, q = b.p; for (let i = 0; i < p.n && !v; i++) for (let j = 0; j < q.n; j++) if ((p.X[i] - q.X[j]) ** 2 + (p.Z[i] - q.Z[j]) ** 2 < 10.2) { v = true; break; }
     a.clash.set(b.id, v); b.clash.set(a.id, v); return v;
   }
   const leave = (K, c) => { const i = K.inside.indexOf(c); if (i >= 0) K.inside.splice(i, 1); };
@@ -154,6 +154,8 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     if (!c.turning) { if (s <= c.lane.L || !m) at(c.lane.p, s, O); else { s -= c.lane.L; if (s <= m.L) at(m.p, s, O); else at(m.to.p, s - m.L, O); } } else if (s <= m.L) at(m.p, s, O); else at(m.to.p, s - m.L, O);
     if (c.side || c.dodge) { const k = d <= 0 ? c.side : swing(c, d); O.x -= O.dz * k; O.z += O.dx * k; } return O;
   }
+  // somebody right beside, on the side you are moving to: hold your line until they are past
+  function beside(c, k) { const dk = k - c.side; if (Math.abs(dk) < 1e-4) return false; pathAt(c, 0); const dx = O.dx, dz = O.dz; for (let i = -1; i < cars.length; i++) { const o = i < 0 ? you : cars[i]; if (o === c || o.slot) continue; const X = o.x - c.x, Z = o.z - c.z; if (X * X + Z * Z > 90) continue; const lat = -X * dz + Z * dx; if (lat * dk > 0 && Math.abs(lat) - Math.abs(dk) < (c.wid + (o.wid || 1.9)) / 2 + .3 && Math.abs(X * dx + Z * dz) < (c.len + (o.len || 4.6)) / 2 + .5) return true; } return false; }
   function put(c, dt = 0) { pathAt(c, 0); c.x = O.x; c.z = O.z; const h = Math.atan2(O.dx, O.dz) + (c.side || c.dodge ? Math.atan((c.side - swing(c, 1)) / 1) : 0); c.h = dt ? c.h + wrap(h - c.h) * Math.min(1, dt * (c.side || c.dodge || c.settle > 0 ? 2 + c.v : 30)) : h; }
   function room(c, m) {
     let free = 1e9, due = 0; const B = m.to;
@@ -170,7 +172,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
   // round a wreck or an empty car: into the lane beside it, if that is free
   function sidestep(c, b) {
     if (!c.turning) for (const l of c.lane.set) { if (Math.abs(l.i - c.lane.i) !== 1 || !l.live) continue; const s = Math.min(l.L - 1, c.s * l.L / c.lane.L); at(l.p, s, O); const x = O.x, z = O.z, dx = O.dx, dz = O.dz; let ok = true;
-      for (let i = -1; i < cars.length && ok; i++) { const o = i < 0 ? you : cars[i]; if (o === c || o.slot) continue; const f = (o.x - x) * dx + (o.z - z) * dz, r = Math.abs(-(o.x - x) * dz + (o.z - z) * dx); if (r < 2.4 && f > -12 && f < 20) ok = false; }
+      for (let i = -1; i < cars.length && ok; i++) { const o = i < 0 ? you : cars[i]; if (o === c || o.slot) continue; const f = (o.x - x) * dx + (o.z - z) * dz, r = Math.abs(-(o.x - x) * dz + (o.z - z) * dx); if ((r < 2.4 || (o.lane === l && o.side)) && f > -12 - Math.max(0, (o.v || 0) - c.v) * 1.6 && f < 20) ok = false; }      // a lane somebody is already moving into is taken too
       if (!ok) continue; if (c.hold) { leave(c.hold, c); c.hold = null; } c.side = c.lane.off - l.off; c.lane = l; c.s = s; choose(c); return; }
     // no lane to spare: swing past it if the road is wide enough and nobody is coming
     let D = -1, bd = 25, right = 0, dh = 0; for (let d = 0; d < 32; d++) { pathAt(c, d); const q = (O.x - b.x) ** 2 + (O.z - b.z) ** 2; if (q < bd) { bd = q; D = d; right = -(b.x - O.x) * O.dz + (b.z - O.z) * O.dx; dh = b.h - Math.atan2(O.dx, O.dz); } } if (D < 0) return;
@@ -198,7 +200,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     if (c.back > 0) { if (backUp(c, dt)) return; c.back = 0; }
     if (c.hit > 0) want = 0; if (c.dodge) want = Math.min(want, 5.5);
     steerSpeed(c, want, dt); const step = Math.min(c.v * dt, hard); if (step < c.v * dt * .5) c.v = Math.min(c.v, 1); c.s += step;
-    if (c.side || c.dodge) { c.side = swing(c, step); if (c.dodge && (c.past -= step) <= 0) c.dodge = 0; c.settle = .8; } else if (c.settle > 0) c.settle -= dt;
+    if (c.side || c.dodge) { const k = swing(c, step); if (!beside(c, k)) c.side = k; if (c.dodge && (c.past -= step) <= 0) c.dodge = 0; c.settle = .8; } else if (c.settle > 0) c.settle -= dt;
     if (!c.turning && c.s >= c.lane.L) { if (c.move.K.turns && !c.hold) c.s = c.lane.L; else { c.s -= c.lane.L; c.turning = true; } }
     if (c.turning && c.s >= c.move.L) { c.s -= c.move.L; if (c.was) leave(c.was, c); c.was = c.hold; c.hold = null; c.last = c.move; c.lane = c.move.to; c.turning = false; choose(c); }
     if (c.was && !c.turning && c.s > c.len / 2 + 1) { leave(c.was, c); c.was = null; }

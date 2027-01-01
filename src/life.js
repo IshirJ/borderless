@@ -127,7 +127,9 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   const casterSize = FLEET.sedan.size, caster = instanced(streetGeometry(Object.entries(FLEET.sedan.build('caster').geo)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 'traffic shadow', CAP); caster.castShadow = true;
   const thin = instanced(streetGeometry(Object.entries(FLEET.moto.build('far').geo)), caster.material, 'bike shadow', CAP); thin.castShadow = true;
   const blobMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
-  const blobs = instanced(new THREE.PlaneGeometry(1.9, 4.2).rotateX(-Math.PI / 2).translate(0, .02, 0), blobMat, 'traffic contact', CAP); blobs.renderOrder = 3;
+  // darkest under the floor, gone at the bumpers: never a slab with edges
+  blobMat.defines = { USE_UV: '' }; blobMat.onBeforeCompile = (m) => { m.fragmentShader = m.fragmentShader.replace('#include <opaque_fragment>', 'vec2 bq = abs(vUv - .5) * 2.; float bd = length(max(bq - vec2(.45, .62), 0.) / vec2(.55, .38)); diffuseColor.a *= pow(max(0., 1. - bd), 1.3) * 1.25;\n#include <opaque_fragment>'); };
+  const blobs = instanced(new THREE.PlaneGeometry(2.3, 4.9).rotateX(-Math.PI / 2).translate(0, .02, 0), blobMat, 'traffic contact', CAP); blobs.renderOrder = 3;
   const beacons = ['#ff2014', '#2458ff'].map((c, i) => instanced(new THREE.BoxGeometry(.46, .14, .26).translate(i ? -.42 : .42, 0, -.22), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), 'beacon', CAP));
 
   /* ---------- pavements: a second graph, two walking lines beside every road and crossings at the junctions */
