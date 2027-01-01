@@ -234,7 +234,8 @@ export function createStance() {
 
 /** The player in the saddle: hips on the seat, hands on the grips, feet on the pegs or following the pedals, one foot down when stopped. */
 // craft you sit astride, in the same terms as a bike. splay: how far the knees go out, rad
-const SADDLES = { quad: { hip: [0, 1.23, -.08], grip: [.32, 1.14, .33], peg: [.50, .64, .10], lean: .42, splay: 1.15 }, jetski: { hip: [0, 1.12, -.42], grip: [.345, 1.15, .13], peg: [.42, .74, -.04], lean: .45, splay: .95 } };
+const SADDLES = { quad: { hip: [0, 1.23, -.08], grip: [.32, 1.14, .33], peg: [.50, .64, .10], lean: .42, splay: 1.15 }, jetski: { hip: [0, 1.12, -.42], grip: [.345, 1.15, .13], peg: [.42, .74, -.04], lean: .45, splay: .95 },
+  speedboat: { x: .5, hip: [.5, .97, -1.0], grip: [.16, 1.15, -.17], peg: [.15, .62, -.22], lean: .06, splay: .12 } };      // x: the seat's place beside the middle line
 export function createRider(player) {
   const A = new Float32Array(12), V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), J = player.joints, spot = player.state; let car = null, before = null;
   function gap(joint) { W.setFromMatrixPosition(J[joint].matrixWorld); return V.sub(W).applyQuaternion(Q); }      // from that joint to V, in the body's own frame
@@ -243,11 +244,11 @@ export function createRider(player) {
     T.bend('Spine', 1, 0, 0, S.lean * .5 + p.lift * .15); T.bend('Spine1', 1, 0, 0, S.lean * .5); T.bend('Neck', 1, 0, 0, -S.lean * .35); T.bend('Head', 1, 0, 0, -S.lean * .4 + p.lift * .4); T.bend('Head', 0, 0, 1, -p.lean * .55);
     V.fromArray(S.hip); V.x -= p.lean * .05; car.sprung.localToWorld(V); gap('Bip01'); T.drop(V.x, V.y, V.z);
     for (let i = 0; i < 2; i++) {
-      const m = i ? -1 : 1; V.set(m * S.peg[0], S.peg[1], S.peg[2]);
+      const m = i ? -1 : 1; V.set((S.x || 0) + m * S.peg[0], S.peg[1], S.peg[2]);
       if (kit.crank) { const a = p.crank + (i ? Math.PI : 0); V.set(m * (S.peg[0] + .005), S.crank[1] - Math.sin(a) * S.arm + .105, S.crank[2] + Math.cos(a) * S.arm - .07); }
       car.sprung.localToWorld(V); if (!i && low > 0) { W.set(.30, .085, S.hip[2] + .16); car.object3D.localToWorld(W); V.lerp(W, low); }      // the left foot holds the bike up
       gap(`Bip01_${i ? 'R' : 'L'}_Thigh`); T.leg(i, V.x, V.y, V.z, i || !low ? .12 : 0, 1); if (S.splay) { const l = V.length(); T.bend((i ? 'R' : 'L') + '_Thigh', V.x / l, V.y / l, V.z / l, -m * S.splay); }      // a wide machine: the knees swing out round it, the feet stay where they are
-      V.set(m * S.grip[0], S.grip[1] + .038, S.grip[2] - .062).sub(kit.fork.position); kit.fork.localToWorld(V); gap(`Bip01_${i ? 'R' : 'L'}_UpperArm`);
+      V.set((S.x || 0) + m * S.grip[0], S.grip[1] + .038, S.grip[2] - .062).sub(kit.fork.position); kit.fork.localToWorld(V); gap(`Bip01_${i ? 'R' : 'L'}_UpperArm`);
       A[0] = V.x; A[1] = V.y; A[2] = V.z; A[3] = m * .9; A[4] = -.7; A[5] = -.25; A[6] = -m * .12; A[7] = -.42; A[8] = .9; A[9] = -m * .95; A[10] = 0; A[11] = .1; T.arm(i, A);
     }
   }

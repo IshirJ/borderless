@@ -90,7 +90,8 @@ export function createWater({ waves, mobile = false, random = Math.random, time 
       vec3 T=exp(-vec3(.50,.115,.095)*path); float up=smoothstep(.04,.26,vCrest)*pow(max(dot(-V,L),0.),3.);
       float lum=clamp(dot(uAir,vec3(.35,.4,.25)),.03,1.1); vec3 milk=lum*mix(vec3(.030,.150,.140),deep,smoothstep(.4,6.,drop)); vec3 c=below*T+milk*(1.-T)+vec3(.02,.16,.12)*up*lum;
       // what it mirrors: sky, or whatever on screen the reflected line of sight runs into
-      vec3 Nr=normalize(vec3(-s.x*mix(.7,.22,smoothstep(8.,160.,dist)),1.,-s.y*mix(.7,.22,smoothstep(8.,160.,dist)))), R=reflect(-V,Nr); R.y=sqrt(R.y*R.y+.0035+.006*far); R=normalize(R); sky=skyAt(R); float open=1.;
+      vec3 Nr=normalize(vec3(-s.x*mix(.7,.22,smoothstep(8.,160.,dist)),1.,-s.y*mix(.7,.22,smoothstep(8.,160.,dist)))), R=reflect(-V,Nr); R.y=sqrt(R.y*R.y+.0035+.006*far); R=normalize(R); sky=skyAt(R); { float q=mix(.26,.12,smoothstep(6.,90.,dist)); R=reflect(-V,normalize(vec3(-s.x*q,1.,-s.y*q))); R.y=sqrt(R.y*R.y+.0035); R=normalize(R); }      // what stands nearby is mirrored by the larger waves only: fine ripples would tear it into specks
+       float open=1.;
       if(uOn>.5){
         vec3 P=(viewMatrix*vec4(vW,1.)).xyz, D=(viewMatrix*vec4(R,0.)).xyz; float t=.35, was=0.;
         for(int i=0;i<STEPS;i++){
@@ -98,7 +99,7 @@ export function createWater({ waves, mobile = false, random = Math.random, time 
           float gap=-q.z-lin(u);
           if(gap>0.&&gap<(t-was)*1.3+.5){
             float a=was,b=t; for(int k=0;k<5;k++){ float m=.5*(a+b); q=P+D*m; h=uProj*vec4(q,1.); u=h.xy/h.w*.5+.5; if(-q.z>lin(u)) b=m; else a=m; }
-            q=P+D*b; h=uProj*vec4(q,1.); u=h.xy/h.w*.5+.5; vec2 e=min(u,1.-u); float k=smoothstep(0.,.08,min(e.x,e.y)); if(-q.z-lin(u)<.6+b*.05){ sky=mix(sky,textureLod(tScene,u,0.).rgb,k); open=1.-k; } break; }
+            q=P+D*b; h=uProj*vec4(q,1.); u=h.xy/h.w*.5+.5; vec2 e=min(u,1.-u); float k=smoothstep(0.,.08,min(e.x,e.y)); k*=smoothstep(1.,.35,(-q.z-lin(u))/(1.1+b*.10)); sky=mix(sky,textureLod(tScene,u,0.).rgb,k); open=1.-k; break; }
           was=t; t=t*GROW+.12; }
       }
       float fr=.02+.98*pow(1.-clamp(nv+.10*far,0.,1.),5.); fr=min(fr,.92-.22*far);

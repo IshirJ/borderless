@@ -14,6 +14,7 @@ import { chunkWorld, cheaperShadows } from './optimize.js';
 import { createAudio } from './audio.js';
 import { FLEET } from './fleet.js';
 import { createRider } from './bikes.js';
+import { createTidy } from './tidy.js';
 import { createWreckage } from './wreckage.js';
 import { createCombat, WEAPONS } from './combat.js';
 import { createBlast } from './blast.js';
@@ -351,9 +352,10 @@ function fightHud(dt) {
   $('gun').classList.toggle('on', s.weapon !== 'fists' && (game.mode === 'foot' || s.weapon === 'smg')); put('gunName', s.weapon === 'fists' ? '' : W.name); put('gunMag', W.melee ? '' : String(s.mag)); put('gunAmmo', W.melee ? '' : String(s.ammo[s.weapon])); put('fire', suit?.on ? 'Fire' : W.melee ? 'Hit' : W.thrown ? 'Throw' : 'Fire');
   const L = police.level, w = $('wanted'); w.classList.toggle('on', L > 0); w.classList.toggle('hidden-from', police.searching > 0);
   for (let i = 0; i < 5; i++) w.children[i].classList.toggle('lit', i < L);
-  put('wantedText', police.arrest > .05 ? 'Move, or be arrested' : police.searching > 0 ? 'Out of sight' : '');
+  put('wantedText', police.arrest > .05 ? 'Move, or be arrested' : police.searching > 0 ? 'Out of sight' : ''); tidy.update();
 }
 function surfaceAt(x, z) { return city.surfaceAt(x, z); }
+const tidy = createTidy({ game, combat, police, player });
 function buzz(ms) { pad?.shake(ms, Math.min(1, ms / 60)); try { navigator.vibrate?.(ms); } catch (e) { /* unsupported on iPhone */ } }
 // any view or mode change glides from the current camera instead of cutting
 function glide() { fx.from.copy(camera.position); fx.fromQ.copy(camera.quaternion); fx.blend = 0; camInit = false; }
@@ -493,7 +495,7 @@ const boost = { fuel: 1, dry: false };
 const nearCraft = () => (game.mode === 'foot' && !places.inside ? craft.near(player.state.x, player.state.y, player.state.z) : null);
 function board(c) {
   glide(); audio.door(true); buzz(12); craft.board(c); game.mode = 'craft'; game.carLook = 0; player.setVisible(!!c.S.remote);
-  say(c.S.float ? (mobile ? 'Hold Gas for the burner, Brake lets heat out. The wind carries you.' : 'Space burns, Shift lets heat out. The wind carries you; W, A, D lean.') : c.S.remote ? (mobile ? 'You fly it from here. Gas climbs, Brake descends.' : 'You fly it from here. Space climbs, Shift descends. F to put the controls down.') : { boat: 'W and S for power, A and D to steer. F to get off.', plane: mobile ? 'Hold Gas. When fast, pull the stick back to climb.' : 'W for power. When fast, pull up with the down arrow or the mouse. A and D roll. F to jump out.', heli: mobile ? 'Gas climbs, Brake descends. Stick flies.' : 'Space climbs, Shift descends. W, S, A, D fly.' }[c.S.kind]);
+  say(c.S.float ? (mobile ? 'Hold Gas for the burner, Brake lets heat out. The wind carries you.' : 'Space burns, Shift lets heat out. The wind carries you; W, A, D lean.') : c.S.remote ? (mobile ? 'You fly it from here. Gas climbs, Brake descends.' : 'You fly it from here. Space climbs, Shift descends. F to put the controls down.') : { boat: mobile ? 'Hold Gas. Steer with the stick.' : 'W and S for power, A and D to steer. F to get off.', plane: mobile ? 'Hold Gas. When fast, pull the stick back to climb.' : 'W for power. When fast, pull up with the down arrow or the mouse. A and D roll. F to jump out.', heli: mobile ? 'Gas climbs, Brake descends. Stick flies.' : 'Space climbs, Shift descends. W, S, A, D fly.' }[c.S.kind]);
 }
 function alight() {
   const c = craft.active; if (!c) return; if (c.S.remote) return handBack(c); const s = c.state, high = c.S.kind !== 'boat' && s.alt > 6; if (!high && c.S.kind !== 'boat' && Math.abs(s.speed) > 9) return say('Slow down first.');
@@ -917,7 +919,7 @@ function standIns() { for (const set of Object.values(city.kits || {})) for (con
 // people a fight brings are dressed here: the first patrol used to stop the picture for a third of a second while its vests were cut
 const dressOne = (kind) => combat.spawnActor({ kind, outfit: kind === 'enemy' ? 'gang' : kind, x: 0, z: 9000, hp: 1, weapon: 'fists' });
 // (ten of them took 200 MB of a phone's memory: there only one officer is made now, and the rest one by one as your wanted level rises)
-async function dressExtras() { const L = []; for (const [kind, n] of [['police', mobile ? 1 : 6], ['army', mobile ? 0 : 6], ['enemy', mobile ? 0 : 2]]) for (let i = 0; i < n; i++) { const a = dressOne(kind); if (a) L.push(a); await new Promise((r) => setTimeout(r, 0)); } return () => L.forEach((a) => combat.release(a)); }
+async function dressExtras() { const L = []; for (const [kind, n] of [['police', mobile ? 3 : 6], ['army', 6], ['enemy', 3]]) for (let i = 0; i < n; i++) { const a = dressOne(kind); if (a) L.push(a); await new Promise((r) => setTimeout(r, 0)); } return () => L.forEach((a) => combat.release(a)); }
 async function warmPhone() {
   const breath = () => new Promise((r) => setTimeout(r, 0)), seen = new Set(), one = [], all = [], S = fxLook.state, was = [S.focusR, S.rush, S.inside, fxLook.lampK], undo = [];
   scene.traverse((o) => { if (o.isLight || o === scene) return; if (o.isLOD) o.autoUpdate = false; undo.push([o, o.visible, o.frustumCulled, o.count]); if (o.isMesh || o.isPoints || o.isLine || o.isSprite) { all.push(o); const k = shaderKind(o); if (!seen.has(k)) { seen.add(k); one.push(o); } o.frustumCulled = false; } o.visible = true; });
@@ -929,7 +931,7 @@ async function warmPhone() {
   closeUp();
   for (const [o, v, f, n] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; if (o.isLOD) o.autoUpdate = true; } [S.focusR, S.rush, S.inside, fxLook.lampK] = was; canvas.style.visibility = ''; last = performance.now();
 }
-if (!params.has('bake') && !params.has('cold') && !lite) { $('startLabel').textContent = 'Preparing'; await Promise.race([grab.ready, new Promise((ok) => setTimeout(ok, 8000))]); const release = await dressExtras(); standIns(); const away = metro.samples(); fxLook.state.warm = true;      // the sun's rays too, wherever you look
+if (!params.has('bake') && !params.has('cold') && !lite) { $('startLabel').textContent = 'Preparing'; await Promise.race([grab.ready, new Promise((ok) => setTimeout(ok, 8000))]); suit.forge(); await new Promise((ok) => setTimeout(ok, 0)); const release = await dressExtras(); standIns(); const away = metro.samples(); fxLook.state.warm = true;      // the sun's rays too, wherever you look
    await (mobile ? warmPhone() : warm()); release(); away(); fxLook.state.warm = false; }
 if (lite) { fxLook.state.ao = fxLook.state.rays = fxLook.state.blur = false; }
 if (mobile) setTimeout(boot.calm, 40000);
@@ -961,4 +963,4 @@ function keepCities() {
   metro.load(next.id); coming = { id: next.id, at: performance.now(), fast: sp > 300 };
 }
 setInterval(keepCities, 300); setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; race.near(p.x, p.z); }, 1000); if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
-window.__game = { pace, slices, viewList, horizon, drawOnce: () => draw(0), race, bystanders, pad, photo, saveFile, lives, places, ambient, raceFleet, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };
+window.__game = { tidy, pace, slices, viewList, horizon, drawOnce: () => draw(0), race, bystanders, pad, photo, saveFile, lives, places, ambient, raceFleet, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };

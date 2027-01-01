@@ -48,8 +48,8 @@ function kit() {
 
 // v: cruise m/s, top m/s, push: thrust m/s2, roll and pitch: rates rad/s
 const SPEC = {
-  speedboat: { kind: 'boat', name: 'Speedboat', L: 6.6, W: 2.3, power: 7.5, top: 27, eye: [.5, 1.85, -.95], cam: [9, 3.2] },
-  jetski: { kind: 'boat', name: 'Jet ski', L: 2.9, W: 1.1, power: 9, top: 25, eye: [0, 1.75, -.4], cam: [6, 2.4], open: true },
+  speedboat: { kind: 'boat', sit: .2, name: 'Speedboat', L: 6.6, W: 2.3, power: 7.5, top: 27, eye: [.5, 1.85, -.95], cam: [9, 3.2] },
+  jetski: { kind: 'boat', sit: .13, name: 'Jet ski', L: 2.9, W: 1.1, power: 9, top: 25, eye: [0, 1.75, -.4], cam: [6, 2.4], open: true },
   patrol: { kind: 'boat', name: 'Navy patrol boat', L: 11.5, W: 3.8, power: 5, top: 22, eye: [.5, 3.0, .9], cam: [16, 5.6] },
   prop: { kind: 'plane', name: 'Skipper propeller plane', v: 40, top: 74, push: 5.2, roll: 1.7, pitch: .8, span: 5.4, nose: 3.3, eye: [0, 2.12, .35], cam: [13, 3.6] },
   bizjet: { kind: 'plane', name: 'Calder private jet', v: 62, top: 135, push: 7, roll: 1.3, pitch: .6, span: 7, nose: 6.9, eye: [.3, 2.35, 4.7], cam: [21, 5.2], jet: true },
@@ -84,7 +84,7 @@ export function createCraft({ scene, city, mobile }) {
   const water = (x, z) => city.isWater(x, z), ground = (x, z) => (water(x, z) ? city.waveAt(x, z) : city.heightAt(x, z));
   const floor = (x, z, y = 0) => { const r = city.roofAt?.(x, z) || 0; return r > 2.5 && y > r - 1.6 ? r : ground(x, z); };      // a roof counts as ground once you are over it
   function park(c) { const { x, z, h } = c.home; Object.assign(c.state, { x, z, h, y: c.S.kind === 'boat' ? -.6 : city.heightAt(x, z), speed: 0 }); c.v.set(0, 0, 0); c.w.set(0, 0, 0); c.q.setFromAxisAngle(new V3(0, 1, 0), h); c.thr = c.spool = c.P = c.R = c.dP = c.dR = c.gone = 0; c.air = false; c.object3D.visible = true; place(c); }
-  function place(c) { c.object3D.position.set(c.state.x, c.state.y, c.state.z); if (c.S.kind === 'boat') c.object3D.quaternion.setFromEuler(E.set(-c.P, c.state.h, c.R)); else c.object3D.quaternion.copy(c.q); }
+  function place(c) { c.object3D.position.set(c.state.x, c.state.y - (c.S.sit || 0), c.state.z); if (c.S.kind === 'boat') c.object3D.quaternion.setFromEuler(E.set(-c.P, c.state.h, c.R)); else c.object3D.quaternion.copy(c.q); }
   function axes(c) { f.set(0, 0, 1).applyQuaternion(c.q); l.set(1, 0, 0).applyQuaternion(c.q); u.set(0, 1, 0).applyQuaternion(c.q); }
   // does this point sit inside a building?
   function inside(x, y, z) { if (city.roofAt) { const r = city.roofAt(x, z); return r > 2.5 && y < r - .4; } for (const b of city.occ) if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && y < b[4]) return true; for (const b of AIR_BLOCKS) if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && y < b[4] + Y) return true; return false; }
@@ -105,7 +105,11 @@ export function createCraft({ scene, city, mobile }) {
     c.w.y += (-I.steer * clamp(along / 7, -1, 1) * lerp(1.15, .7, plane) - c.w.y) * (1 - Math.exp(-3 * dt)); s.h += c.w.y * dt;
     const s2 = Math.sin(s.h), c2 = Math.cos(s.h); c.v.x = s2 * along + c2 * side; c.v.z = c2 * along - s2 * side;
     const nx = s.x + c.v.x * dt, nz = s.z + c.v.z * dt; let bad = false; for (const k of [.45, 0, -.45]) if (city.heightAt(nx + s2 * k * S.L, nz + c2 * k * S.L) > -.85) bad = true;
-    if (bad) { const hit = Math.hypot(c.v.x, c.v.z); c.v.x *= -.25; c.v.z *= -.25; if (hit > 5) api.onBump(hit / 20); if (hit < 1.5 && I.throttle) { s.x -= Math.sign(I.throttle) * s2 * dt * 1.5; s.z -= Math.sign(I.throttle) * c2 * dt * 1.5; } } else { s.x = nx; s.z = nz; }
+    if (bad) {      // aground: the hull rides along the shore and only loses what goes into it
+      let ax = 0, az = 0; for (const k of [.45, 0, -.45]) for (let i = 0; i < 8; i++) { const a = i * .7854, X = Math.cos(a), Z = Math.sin(a), q = S.L * .3 + 1; if (city.heightAt(s.x + s2 * k * S.L + X * q, s.z + c2 * k * S.L + Z * q) > -.85) { ax -= X; az -= Z; } }
+      const l = Math.hypot(ax, az); if (l > .01) { ax /= l; az /= l; const n = c.v.x * ax + c.v.z * az; if (n < 0) { c.v.x -= ax * n * 1.12; c.v.z -= az * n * 1.12; if (n < -4) api.onBump(Math.min(.8, -n / 40)); } c.w.y += clamp(s2 * az - c2 * ax, -1, 1) * -clamp(n / 12, -1, 0) * -2.2 * dt * 10; s.x += ax * dt * 1.2; s.z += az * dt * 1.2; }
+      else { c.v.x *= -.2; c.v.z *= -.2; }
+      const ex = s.x + c.v.x * dt, ez = s.z + c.v.z * dt; let free = true; for (const k of [.45, 0, -.45]) if (city.heightAt(ex + s2 * k * S.L, ez + c2 * k * S.L) > -.85) free = false; if (free) { s.x = ex; s.z = ez; } } else { s.x = nx; s.z = nz; }
     for (const k of [.4, -.4]) { const q = city.resolveCircle(s.x + s2 * k * S.L, s.z + c2 * k * S.L, S.W / 2); if (q.hit) { s.x += q.x - (s.x + s2 * k * S.L); s.z += q.z - (s.z + c2 * k * S.L); const n = c.v.x * q.nx + c.v.z * q.nz; if (n < 0) { c.v.x -= q.nx * n * 1.3; c.v.z -= q.nz * n * 1.3; if (n < -4) api.onBump(-n / 20); } } }
     // other boats are solid: both hulls are rows of circles, the lighter one gives way
     for (const o of list) { if (o === c || o.S.kind !== 'boat' || o.gone > 0) continue; const q = o.state, gap = (S.L + o.S.L) / 2 + 1, dx = q.x - s.x, dz = q.z - s.z; if (dx * dx + dz * dz > gap * gap) continue;
@@ -186,17 +190,17 @@ export function createCraft({ scene, city, mobile }) {
   /* -------------------------------------------------- spray and wake */
   const N = mobile ? 160 : 420, pos = new Float32Array(N * 3), dat = new Float32Array(N * 3), vel = new Float32Array(N * 3), life = new Float32Array(N), pg = new THREE.BufferGeometry(); let next = 0;
   pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('d', new THREE.BufferAttribute(dat, 3));
-  const cloud = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 700 } }, vertexShader: 'attribute vec3 d;varying vec2 a;uniform float h;void main(){a=d.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;a.x*=smoothstep(2.5,7.,-p.z);gl_PointSize=min(d.x*h/-p.z,110.);}', fragmentShader: 'varying vec2 a;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float g=.5+.5*sin(p.x*31.+a.x*40.)*sin(p.y*27.+a.x*23.);float k=smoothstep(1.,.2,r+g*.35);gl_FragColor=vec4(mix(vec3(.5,.43,.36),vec3(.95,.97,.98),a.y),a.x*k);}' })); cloud.frustumCulled = false; cloud.renderOrder = 7; scene.add(cloud);
+  const cloud = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 700 } }, vertexShader: 'attribute vec3 d;varying vec2 a;uniform float h;void main(){a=d.yz;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;a.x*=smoothstep(2.5,7.,-p.z);gl_PointSize=min(d.x*h/-p.z,110.);}', fragmentShader: 'varying vec2 a;void main(){vec2 p=gl_PointCoord-.5;float r=length(p)*2.;float g=.5+.25*sin(p.x*9.+a.x*17.)+.25*sin(p.y*11.-a.x*13.);float k=smoothstep(1.,0.,r+g*.3);k*=k;gl_FragColor=vec4(mix(vec3(.5,.43,.36),vec3(.95,.97,.98),a.y),a.x*k);}' })); cloud.frustumCulled = false; cloud.renderOrder = 7; scene.add(cloud);
   function puff(x, y, z, white, power, vx = 0, vz = 0) { const i = next = (next + 1) % N; life[i] = 1; pos.set([x, y, z], i * 3); vel.set([vx + (Math.random() - .5) * power, Math.random() * power, vz + (Math.random() - .5) * power], i * 3); dat[i * 3 + 2] = white; }
   const TR = 90, tp = new Float32Array(TR * 2 * 3), ta = new Float32Array(TR * 2), te = Float32Array.from({ length: TR * 2 }, (_, i) => i % 2 * 2 - 1), tg = new THREE.BufferGeometry(), TI = []; for (let i = 0; i < TR - 1; i++) TI.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('a', new THREE.BufferAttribute(ta, 1)); tg.setAttribute('e', new THREE.BufferAttribute(te, 1)); tg.setIndex(TI);
   const wake = new THREE.Mesh(tg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute float a,e;varying float k,s;varying vec3 w;void main(){k=a;s=e;w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float k,s;varying vec3 w;float h(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){float g=n(w.xz*2.1)*.6+n(w.xz*6.3)*.4,b=abs(s);float band=smoothstep(1.,.86,b)*(.35+.9*smoothstep(.45,.85,b)+.5*smoothstep(.4,0.,b));gl_FragColor=vec4(.86,.93,.94,k*1.5*band*smoothstep(.38,.72,g));}' })); wake.frustumCulled = false; wake.renderOrder = 3; scene.add(wake);
   const crumbs = []; let crumbT = 0;
-  function trail(c, sn, cs, k) { if (time - crumbT < .07) return; crumbT = time; crumbs.unshift({ x: c.state.x - sn * c.S.L * .5, z: c.state.z - cs * c.S.L * .5, sn, cs, w: c.S.W * .3, k, t: time }); if (crumbs.length > TR) crumbs.pop(); }
+  function trail(c, sn, cs, k) { const now = { x: c.state.x - sn * c.S.L * .36, z: c.state.z - cs * c.S.L * .36, sn, cs, w: c.S.W * .3, k, t: time }; if (time - crumbT < .07 && crumbs.length) { crumbs[0] = now; return; } crumbT = time; crumbs.unshift(now); if (crumbs.length > TR) crumbs.pop(); }
   function drawSpray(dt) {
     for (let i = 0; i < N; i++) { if (life[i] <= 0) { dat[i * 3 + 1] = 0; continue; } life[i] -= dt * 1.25; vel[i * 3 + 1] -= 3.2 * dt; for (let k = 0; k < 3; k++) pos[i * 3 + k] += vel[i * 3 + k] * dt; dat[i * 3] = dat[i * 3 + 2] > .5 ? .16 + (1 - life[i]) * .55 : .5 + (1 - life[i]) * 2; dat[i * 3 + 1] = Math.max(0, life[i]) * .34; }
     pg.attributes.position.needsUpdate = pg.attributes.d.needsUpdate = true;
-    for (let i = 0; i < TR; i++) { const b = crumbs[i], a = b ? time - b.t : 9, w = b ? b.w + a * .55 : 0; for (const s of [0, 1]) { const o = (i * 2 + s) * 3, q = b || crumbs[crumbs.length - 1]; if (!q) continue; tp[o] = q.x + q.cs * (s ? w : -w); tp[o + 2] = q.z - q.sn * (s ? w : -w); tp[o + 1] = b ? city.waveAt(tp[o], tp[o + 2]) + .05 : -5; ta[i * 2 + s] = b ? Math.max(0, .5 * (1 - a / 6)) * (.4 + b.k * .6) : 0; } }
+    for (let i = 0; i < TR; i++) { const b = crumbs[i], a = b ? time - b.t : 9, w = b ? b.w + a * .55 : 0; for (const s of [0, 1]) { const o = (i * 2 + s) * 3, q = b || crumbs[crumbs.length - 1]; if (!q) continue; tp[o] = q.x + q.cs * (s ? w : -w); tp[o + 2] = q.z - q.sn * (s ? w : -w); tp[o + 1] = b ? city.waveAt(tp[o], tp[o + 2]) + .05 : -5; ta[i * 2 + s] = b ? Math.max(0, .5 * (1 - a / 6)) * (.4 + b.k * .6) * (i ? 1 : 0) : 0; } }
     wake.visible = crumbs.length > 1; if (wake.visible) { tg.attributes.position.needsUpdate = tg.attributes.a.needsUpdate = true; if (time - crumbs[0].t > 6) crumbs.length = 0; }
   }
 
