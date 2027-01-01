@@ -9,15 +9,20 @@
 import * as THREE from 'three';
 import { ISLE, STRAIGHT, createPlan, smooth } from './racetracks.js';
 import { buildIsland } from './racebuild.js';
-import { createRacing, statsOf } from './racers.js';
+import { clock, createRacing, statsOf } from './racers.js';
+import { FLEET } from './fleet.js';
 import { createRaceMenu } from './racemenu.js';
+import { createPads } from './racepads.js';
+import { createCrowd, loadCrowd } from './crowd.js';
+import { createDoubles } from './doubles.js';
+import { createFireworks } from './fireworks.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), X0 = STRAIGHT.x0, ZS = STRAIGHT.z, ASSIST = [45, 85];
 
 export function createRaceIsland({ scene, maps, kits, mobile }) {
   let plan = null, built = null, busy = null, g = null, car = null, racing = null, menu = null, city = null, asked = false, nightWas = -1;
   const night = { value: 0 }, breath = () => new Promise((r) => setTimeout(r, 0)), slabs = [];
-  const S = { on: false, shift: 0, off: 0, at: 0, driven: 0, look: 1, v: 0, gain: 1 }, carry = new THREE.Vector3(); let hop = 0, wide = 0;
+  const S = { on: false, shift: 0, off: 0, at: 0, driven: 0, look: 1, v: 0, gain: 1 }, carry = new THREE.Vector3(); let hop = 0, wide = 0, crowd = null, doubles = null, sky = null, pads = null, party = 0, showAt = 70, roar = 0, doneWas = false;
   for (let x = X0 + 25; x < X0 + STRAIGHT.free + 4 * STRAIGHT.period + 2000; x += 50) for (const e of [-1, 1]) slabs.push(x, 7.6, ZS + e * 14.6);
 
   /* ---------- the ground, for everybody who asks the city */
@@ -34,14 +39,27 @@ export function createRaceIsland({ scene, maps, kits, mobile }) {
   function load() {
     asked = true; if (built) return Promise.resolve(built);
     return busy ||= (async () => {
-      plan ||= await createPlan(breath); const b = await buildIsland({ plan, maps, kits, mobile, night, breath }); if (!asked) { b.dispose(); busy = null; return null; }
+      plan ||= await createPlan(breath); const [b, people] = await Promise.all([buildIsland({ plan, maps, kits, mobile, night, breath }), loadCrowd().catch((e) => (console.warn('crowd', e), null))]); if (!asked) { b.dispose(); busy = null; return null; }
+      await populate(b, people); if (!asked) { empty(); b.dispose(); busy = null; return null; }
       built = b; nightWas = -1; dusk(); b.straight.group.visible = true; b.straight.set(0, 0, 1, night.value); scene.add(b.group); b.group.updateMatrixWorld(true); b.group.visible = false;
       if (g) { try { await Promise.race([g.prepare(b.group), new Promise((r) => setTimeout(r, 6000))]); } catch { /* it compiles when first seen */ } g.weather?.addLamps(b.lamps); g.weather?.addLamps(slabs); } b.group.visible = true; busy = null; return b;
     })();
   }
-  function drop() { asked = false; if (!built) return; racing?.stop(); menu?.close(); g?.weather?.dropLamps(built.lamps); g?.weather?.dropLamps(slabs); built.dispose(); built = null; home(); }
+  /** people, pads and fireworks, a little at a time */
+  async function populate(b, people) {
+    b.pads.put(pads ? pads.list.map(stand) : []); await breath(); sky = createFireworks({ group: b.group, mobile, sound: (d) => { const d2 = d * .7 + 60; if (d2 < 650) g?.audio.explosion?.(d2); } }); if (!people) return;
+    crowd = createCrowd({ group: b.group, mobile, night, data: people }); let t = performance.now(); for (const [x, y, z, h, o] of b.folk) { crowd.add(x, y, z, h, o); if (performance.now() - t > 4) { await breath(); t = performance.now(); } } b.folk.length = 0;
+    // along the straight: a few at every pad, more at the start
+    const R = STRAIGHT.rail + 1.4, h = (k, j) => { const q = Math.sin(k * 12.9898 + j * 78.233) * 43758.5453; return q - Math.floor(q); }; crowd.period = 1000; for (let k = 0; k < 26; k++) { const e = k % 3 ? 1 : -1; crowd.add(X0 + 500 + (h(k, 1) - .5) * 46, .02, ZS + e * (R + h(k, 2) * 2.4), e > 0 ? Math.PI : 0, { act: ['idle', 'talk', 'film', 'clap', 'listen'][k % 5], wild: ['cheer', 'wave', 'clap', 'film'][k % 4], roll: 1000 }); } for (let k = 0; k < 70; k++) { const e = k & 1 ? 1 : -1; crowd.add(X0 + 46 + h(k, 3) * 130, .02, ZS + e * (R + h(k, 4) * 3), e > 0 ? Math.PI : 0, { act: ['idle', 'talk', 'film', 'clap', 'phone'][k % 5], wild: ['cheer', 'wave', 'clap', 'cheer'][k % 4] }); }
+    await breath(); doubles = createDoubles({ group: b.group, crowd, mobile }); while (doubles?.more()) { await new Promise((r) => setTimeout(r, 40)); if (!asked) return; }
+  }
+  const nrm = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  /** how a pad lies on the ground: the post on the side of the barrier, the plate along the slope */
+  function stand(p) { const a = 1.6, hx = plan.height(p.x + a, p.z) - plan.height(p.x - a, p.z), hz = plan.height(p.x, p.z + a) - plan.height(p.x, p.z - a); nrm.set(-hx, 2 * a, -hz).normalize(); return { x: p.x, y: p.y + .02, z: p.z, h: p.h + (p.sd > 0 ? 0 : Math.PI), tilt: new THREE.Quaternion().setFromUnitVectors(UP, nrm) }; }
+  function empty() { doubles?.dispose(); crowd?.dispose(); sky?.dispose(); doubles = crowd = sky = null; }
+  function drop() { asked = false; if (!built) return; pads?.close(); pads?.giveBack(); empty(); racing?.stop(); menu?.close(); g?.weather?.dropLamps(built.lamps); g?.weather?.dropLamps(slabs); built.dispose(); built = null; home(); }
   const away = (x, z) => Math.max(0, Math.hypot(Math.max(0, Math.abs(x - ISLE.x) - ISLE.half), Math.max(0, Math.abs(z - ISLE.z) - ISLE.half)));
-  function near(x, z) { if (S.on || menu?.open) return; const d = away(x, z), r = mobile ? 900 : 2200; if (d < r) { if (!built && !busy) load(); } else if (d > r + (mobile ? 700 : 1800) && (built || busy) && !going) drop(); }
+  function near(x, z) { if (S.on || menu?.open || pads?.open || pads?.lent && g.craft?.active === pads.lent && away(x, z) < 6000) return; const d = away(x, z), r = mobile ? 900 : 2200; if (d < r) { if (!built && !busy) load(); } else if (d > r + (mobile ? 700 : 1800) && (built || busy) && !going) drop(); }
   let going = false;
   function dusk() { const n = g?.weather?.state.night || 0; if (Math.abs(n - nightWas) > .004) { nightWas = n; built.setNight(n); } }
 
@@ -72,12 +90,13 @@ export function createRaceIsland({ scene, maps, kits, mobile }) {
   }
 
   function wire(game) {
-    g = game; car = g.car; const step = car.update, pose = car.setPose; if (built) { g.weather?.addLamps(built.lamps); g.weather?.addLamps(slabs); }
+    g = game; for (const k of ['craft', 'board', 'rider']) if (!(k in g)) Object.defineProperty(g, k, { get: () => globalThis.window?.__game?.[k], enumerable: false });      // until main.js hands them over
+    car = g.car; const step = car.update, pose = car.setPose; if (built) { g.weather?.addLamps(built.lamps); g.weather?.addLamps(slabs); }
     car.setPose = (x, z, h) => { const s = car.state; if (S.shift && !(onRoad(x, z) && Math.hypot(x - s.x, z - s.z) < 60)) S.shift = 0; S.off = 0; S.gain = 1; S.v = 0; car.smoke.position.x = 0; carry.set(0, 0, 0); pose(x, z, h); };
     car.update = (dt, c, w) => {
       const s = car.state; carry.set(0, 0, 0); if (!plan || !(S.off || plan.holds(s.x, s.z))) { S.on = false; return step(dt, c, w); }
-      const x0 = s.x, z0 = s.z; S.on = onRoad(s.x, s.z); under.w = w; const rivals = racing.traffic; under.traffic = rivals || undefined; under.walls = rivals ? walls : undefined;
-      const T = statsOf(car.type).table; S.pace = clamp(T.top * .95, 42, 92); let U = 0, v0 = 0; if (S.on) { helm(c); v0 = s.speed / S.gain; if (Math.sin(s.h) < 0 && !S.shift && v0 > 24 && v0 > homeward(s.x - X0)) { c.throttle = -1; c.boost = false; } if (S.gain > 1 || v0 >= S.pace) U = haste(dt, c, T, v0); } else if (racing.active) { c.free = false; c.boost = false; } if (racing.auto) racing.pilot(c);
+      const x0 = s.x, z0 = s.z; S.on = onRoad(s.x, s.z); under.w = w; const rivals = racing.traffic; under.traffic = (S.on ? S.gain === 1 && racing.beside : rivals) || undefined; under.walls = under.traffic ? walls : undefined;
+      const T = statsOf(car.type).table; S.pace = clamp(T.top * .95, 42, 92); let U = 0, v0 = 0; if (S.on) { helm(c); v0 = s.speed / S.gain; if (Math.sin(s.h) < 0 && !S.shift && v0 > 24 && v0 > homeward(s.x - X0)) { c.throttle = -1; c.boost = false; } if (S.gain > 1 || v0 >= S.pace) U = haste(dt, c, T, v0); } else if (racing.busy) { c.free = false; c.boost = false; } if (racing.auto) racing.pilot(c);
       s.x += S.off; const px = s.x; step(dt, c, under);
       if (U) { const v1 = s.speed; if (v1 < v0 - 2.5) U *= Math.max(0, v1 / v0); S.v = U = Math.max(U, v1); S.gain = v1 > 5 ? U / v1 : 1; if (S.gain < 1.0005 || U <= S.pace) { S.gain = 1; S.v = 0; } S.off -= (s.x - px) * (S.gain - 1); s.speed = v1 * S.gain; } else S.gain = 1;
       s.x -= S.off; if (!car.held) car.object3D.position.x = s.x;
@@ -91,17 +110,30 @@ export function createRaceIsland({ scene, maps, kits, mobile }) {
       const lag = 1 - Math.min(1, 36 / Math.max(v, 1)); carry.set(dx * lag + back, 0, dz * lag);      // the camera follows with a fixed lag, however fast you go
     };
     racing = createRacing({ ...g, plan: () => plan, built: () => built, night, scene, S, mobile }); menu = createRaceMenu({ ...g, race: api, racing, plan: () => plan, built: () => built, S, mobile });
+    pads = createPads({ g, plan: () => plan, racing, S, home, swap: (id) => menu.swap(id), park: () => { const h = built.house; if (racing.active || racing.lanes.length) racing.stop(); S.on = false; car.setPose(h.x + 30, h.z + 26, Math.PI / 2); } }); if (built && !built.padsPut) built.pads.put(pads.list.map(stand));
     g.jobs.extra?.('race', () => racing.save, (o) => racing.restore(o));
   }
 
   /* ---------- once a frame, while the world runs. at: who the player is just now */
   function update(dt, x, z, inCar) {
     if (!built) { racing?.stop(); return false; } dusk();
-    if (!S.on || !inCar) S.on = onRoad(x, z) && (S.shift > 0 || x > X0 - 70); if (S.shift && !onRoad(x, z) && inCar) home();
+    if (!S.on || !inCar) S.on = onRoad(x, z) && (S.shift > 0 || x > X0 - 70); if (S.shift && (!onRoad(x, z) || !inCar && x - X0 < STRAIGHT.free - 100)) home();
     const here = away(x, z) < 1500 || S.on, d = x - X0; built.group.visible = here || away(x, z) < 4500; built.isle.visible = S.shift === 0 && d < 3600;
     const v = inCar ? Math.abs(car.state.speed) : 0; built.straight.set(clamp(d, 0, 1e9) + S.shift, S.shift, S.on ? S.look : 1, night.value); wide = S.on ? smooth(55, 420, v) * 22 : 0;
-    const held = racing.update(dt, x, z, inCar); menu.update(dt, x, z, inCar, here); return held;
+    const held = racing.update(dt, x, z, inCar); menu.update(dt, x, z, inCar, here); pads.update(dt, x, z, here && !menu.open); if (here) liven(dt, x, z, inCar, v); return held;
   }
+
+  /** everything that moves by itself: people, flags, screens, fireworks */
+  function liven(dt, x, z, inCar, v) {
+    const cam = g.camera, y = inCar ? plan.height(x, z) : g.craft?.active ? g.craft.active.state.y : g.player.state.y || 0, n = night.value, s = racing.session; built.wind.time.value = (built.wind.time.value + dt) % 3600; built.fleet.position.y = Math.sin(built.wind.time.value * .9) * .05; built.fleet.updateMatrix(); built.fleet.updateMatrixWorld(true);
+    if (crowd) { const me = inCar || g.craft?.active; doubles?.update(dt, cam); crowd.update(dt, cam, x, y, z, y > 60 ? 0 : me ? 26 + Math.min(44, v * .8) : 13, inCar ? 2.1 : 0); built.reach.value = crowd.reach * .97; if ((roar -= dt) < 0 && v > 22 && !S.on) { roar = 5 + Math.random() * 4; let k = 0; crowd.around(x, z, 26, near_); for (const q of near_) if (crowd.person(q[1]).wild) k++; if (k > 9) g.audio.play?.('crowd', { level: Math.min(.5, .12 + k * .006), rate: 1.28, cut: 3.2, wet: .3 }); } }
+    const done = s?.phase === 'done'; if (done && !doneWas && s.kind === 'race' && s.place === 1) { const q = plan.spot(s.T, 30, -s.T.pit * 190); sky?.show(q.x, q.z, 26); crowd?.cheer(26); g.audio.play?.('crowd', { level: .6, rate: 1.3, cut: 6, wet: .3 }); } doneWas = done;
+    if (n > .6 && (showAt -= dt) < 0) { showAt = 110 + Math.random() * 120; if (Math.abs(x - ISLE.x) < 1500) sky?.show(ISLE.x - 1000 + Math.random() * 300, ISLE.z + (Math.random() - .5) * 200, 16); } if (sky) sky.update(dt, cam.position.x, cam.position.y, cam.position.z, innerHeight * (cam.userData.lines ? cam.userData.lines / innerHeight : 1) * .9);
+    built.screen?.update(dt, x, z, () => { const T = s?.T || plan.on(x, z).T || plan.byId.ring, L = Object.entries(racing.save.laps[T.id] || {}).sort((a, b) => a[1].t - b[1].t)[0], dots = racing.rivals.map((r) => ({ x: r.c.x, z: r.c.z })); if (inCar) dots.push({ x, z, me: true }); return { T, dots, title: T.name.toUpperCase(), big: s && s.phase !== 'done' ? (s.kind === 'race' ? `P${s.place}  LAP ${Math.min(s.lap, s.laps)}/${s.laps}` : s.warm ? 'OPEN TRACK' : clock(s.t)) : done ? 'FINISH' : 'OPEN TRACK', small: L ? ['Best lap ' + clock(L[1].t), FLEET[L[0]]?.name || ''] : ['No lap yet', 'Who is first?'] }; });
+  }
+  const near_ = [];
+  /** the circuit you are on, when you drive there freely */
+  const here_ = () => { const q = plan?.on(car.state.x, car.state.z); return q?.T && Math.abs(q.d) < q.T.half + 16 && Math.abs(car.state.x - ISLE.x) < 1300 ? q.T : null; };
 
   /* ---------- places to be */
   /** put the car on the straight, `from` metres from the start line */
@@ -110,21 +142,21 @@ export function createRaceIsland({ scene, maps, kits, mobile }) {
   }
   function turnRound() { if (!S.on) return; const s = car.state, k = S.shift; car.setPose(s.x, s.z, s.h > 0 && Math.sin(s.h) > 0 ? -Math.PI / 2 : Math.PI / 2); S.shift = k; g.place({ x: s.x, z: s.z, h: s.h, inCar: true }); racing.run.reset(); }
   const seen = () => { built.group.visible = built.isle.visible = true; };      // the menu holds the world still, so nobody else would switch it on
-  function toHouse() { seen(); const h = built.house; racing.stop(); S.shift = 0; S.on = false; car.setPose(h.x, h.z, .5); g.place({ x: h.x, z: h.z, h: .5, inCar: true }); }
+  function toHouse() { seen(); pads?.giveBack(); const h = built.house; racing.stop(); S.shift = 0; S.on = false; car.setPose(h.x, h.z, .5); g.place({ x: h.x, z: h.z, h: .5, inCar: true }); }
   /** from anywhere in the world */
   function go(then = null) {
     if (!g.canTravel()) return Promise.resolve(false); going = true; g.say('Heading for ' + ISLE.name + '.');
     return load().then((b) => new Promise((ok) => { if (!b) { going = false; return ok(false); } g.hop(() => { g.leaveAll(); toHouse(); going = false; if (then) then(); else menu.show('cars'); ok(true); }); })).catch((e) => { going = false; console.warn('race island', e); g.say('The island did not load.', 'bad'); return false; });
   }
-  function begin(id, kind) { seen(); S.shift = 0; S.on = false; const p = racing.start(id, kind); g.place({ x: p.x, z: p.z, h: p.h, inCar: true }); g.mended(); return p; }
+  function begin(id, kind) { seen(); pads?.giveBack(); S.shift = 0; S.on = false; const p = racing.start(id, kind); g.place({ x: p.x, z: p.z, h: p.h, inCar: true }); g.mended(); return p; }
   function rescue() { const q = racing.rescue(); if (q) { g.place({ x: q.x, z: q.z, h: q.h, inCar: true }); g.mended(); } }
   /** for the maps: the island, its roads and the first kilometres of the straight */
   let drawn = null;
   function chart(c, X, Y, s, reach, m) {
     if (m && Math.abs(m.z - ISLE.z) > 1300 + reach || m && m.x < ISLE.x - 1300 - reach) return; if (!drawn || (plan && !drawn.full)) { drawn = { full: !!plan, land: new Path2D(), roads: [], yard: new Path2D() }; drawn.land.roundRect(-1200, -1200, 2400, 2400, 260); drawn.yard.rect(-420, -92, 850, 184); if (plan) for (const T of plan.list) { const q = new Path2D(); for (let i = 0; i < T.n; i += 4) q.lineTo(T.X[i] - ISLE.x, T.Z[i] - ISLE.z); q.closePath(); drawn.roads.push(q); } }
-    c.save(); c.translate(X(ISLE.x), Y(ISLE.z)); c.scale(s, s); c.fillStyle = '#c9b48a'; c.fillRect(1100, -62, 7000, 124); c.fill(drawn.land); c.fillStyle = '#5f7a45'; c.save(); c.scale(.97, .97); c.fill(drawn.land); c.restore(); c.fillStyle = '#8d9094'; c.fill(drawn.yard); c.lineJoin = 'round'; for (const q of drawn.roads) { c.lineWidth = Math.max(18, (m ? 0 : 2.5) / s); c.strokeStyle = '#e9e2d3'; c.stroke(q); } c.fillRect(400, -12, 7700, 24); c.restore();
+    c.save(); c.translate(X(ISLE.x), Y(ISLE.z)); c.scale(s, s); c.fillStyle = '#c9b48a'; c.fillRect(1100, -62, 7000, 124); c.fill(drawn.land); c.fillStyle = '#5f7a45'; c.save(); c.scale(.97, .97); c.fill(drawn.land); c.restore(); c.fillStyle = '#8d9094'; c.fill(drawn.yard); c.lineJoin = 'round'; for (const q of drawn.roads) { c.lineWidth = Math.max(18, (m ? 0 : 2.5) / s); c.strokeStyle = '#e9e2d3'; c.stroke(q); } c.fillRect(400, -12, 7700, 24); c.fillRect(-1121, -15, 702, 30); if (pads && m) { c.fillStyle = '#ff6a45'; for (const p of pads.list) { c.beginPath(); c.arc(p.x - ISLE.x, p.z - ISLE.z, Math.max(5, 3 / s), 0, 7); c.fill(); } } c.restore();
   }
-  const api = { join, begin, chart, rescue, load, drop, near, wire, update, go, toStraight, toHouse, turnRound, S, carry, takeHop() { const h = hop; hop = 0; return h; }, get wide() { return wide; }, get open() { return !!menu?.open; }, get held() { return !!racing?.held; }, get active() { return !!racing?.active; },
+  const api = { join, begin, chart, rescue, load, drop, near, wire, update, go, toStraight, toHouse, turnRound, S, carry, takeHop() { const h = hop; hop = 0; return h; }, get wide() { return wide; }, here: here_, get open() { return !!menu?.open || !!pads?.open; }, get pads() { return pads; }, get crowd() { return crowd; }, get doubles() { return doubles; }, get sky() { return sky; }, get held() { return !!racing?.held; }, get active() { return !!racing?.active; },
     get fast() { return S.on; }, get soft() { return plan && car && plan.holds(car.state.x, car.state.z) ? .25 : 1; }, view(camera, dt) { menu?.view(camera, dt); }, get plan() { return plan; }, get built() { return built; }, get racing() { return racing; }, get menu() { return menu; }, get busy() { return !!busy; },
     pins: () => [{ kind: 'race', x: ISLE.x - 60, z: ISLE.z, name: ISLE.name }], ride: () => ({ name: ISLE.name, note: 'Three circuits, the 500 km straight, the car house', go: 'Go there', run: () => go() }) };
   return api;

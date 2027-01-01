@@ -773,7 +773,7 @@ function moveWorld() { for (const o of scene.children) if (o !== city.group && o
 const fxLook = createLook(renderer, scene, camera, { mobile, sun: { position: sunDir } }); if (sharp) fxLook.scale = pixelRatio;
 
 const weather = params.has('bake') ? null : createWeather({ scene, camera, sun, hemi, gi, sky, look: fxLook, city, metro, life, audio, mobile }), wind = { y: 0, z: 0 };
-race.wire({ car, player, life, jobs, say, audio, camera, mended, hop, canTravel, goHome, weather, look: fxLook, place: shared.place, prepare: compileNow, leaveAll() { places.eject(); places.close(); if (game.mode === 'craft') craft.leave(); suit.land(); heroes.clear(); rider.dismount(); } });
+race.wire({ craft, board, rider, car, player, life, jobs, say, audio, camera, mended, hop, canTravel, goHome, weather, look: fxLook, place: shared.place, prepare: compileNow, leaveAll() { places.eject(); places.close(); if (game.mode === 'craft') craft.leave(); suit.land(); heroes.clear(); rider.dismount(); } });
 const bystanders = weather && createBystanders({ scene, life, city, street, hold: grab, chatter, suit, weather, player, blast, combat, police, camera, craft, tasks, mobile, hurt: () => damage });
 photo = createPhoto({ canvas, camera, game, player, city, places: () => places, fxLook, weather, audio, say, pad: () => pad, may: () => game.started && !sheetOpen() && !resting && !swapping && !wheel && !combat.state.dead, subject: () => { const q = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active.state : player.state; return { x: q.x, y: q.y || 0, z: q.z }; }, changed: () => { releaseAll(); last = performance.now(); } });
 pad.onBack = () => photo.open(); addEventListener('keydown', (e) => { if (e.code === 'KeyI' && !e.repeat) photo.open(); });

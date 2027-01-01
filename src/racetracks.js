@@ -107,8 +107,11 @@ export async function createPlan(breath = async () => {}) {
   /* coast: a rounded square with an uneven edge. Metres inland, less than nothing on the beach */
   function inland(x, z) {
     const u = x - ISLE.x, v = z - ISLE.z, r = Math.hypot(u, v), strip = u > 300 ? STRAIGHT.land - Math.abs(v) : -999; if (r < 1) return 1000; const a = Math.atan2(v, u);
-    return Math.max(edge(a) - r, strip);
+    return Math.max(edge(a) - r, strip, deck(u, v) ? 40 : -999);
   }
+  /* what is built out over the water: the quay and its jetties, from the middle of the island [x0, z0, x1, z1] */
+  const decks = [[-1222, -118, -1120, 112], ...[-86, 0, 84].map((z) => [-1300, z - 2.6, -1221, z + 2.6])];
+  function deck(u, v) { if (u > -1119) return false; for (const r of decks) if (u > r[0] && u < r[2] && v > r[1] && v < r[3]) return true; return false; }
   function edge(a) { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return 1192 / Math.pow(c ** 10 + s ** 10, .1) + 12 * Math.sin(a * 7 + 1) + 8 * Math.sin(a * 17) + 5 * Math.sin(a * 31 + 2); }
 
   /* the hill: a grid of heights drawn from the road that climbs it */
@@ -122,9 +125,10 @@ export async function createPlan(breath = async () => {}) {
   }
 
   /* paved ground away from the circuits: the paddock and the roads to the three pit lanes. [x0, z0, x1, z1] */
-  const paved = [[-420, -92, 430, 92]], gates = [];
+  const paved = [[-420, -92, 430, 92]], gates = [], town = [[-1121, -15, -419, 15], [-812, -76, -728, 76], decks[0]];      // town: the boulevard to the sea, its square, the quay
   for (const T of list) { const i = ((Math.round(T.gate / T.ds) % T.n) + T.n) % T.n, o = (T.half + 18) * T.pit, x = T.X[i] + T.C[i] * o - ISLE.x, z = T.Z[i] - T.S[i] * o - ISLE.z; T.gateAt = i; gates.push({ T, x: x + ISLE.x, z: z + ISLE.z }); paved.push([x - 7, Math.min(z, Math.sign(z) * 80) - 1, x + 7, Math.max(z, Math.sign(z) * 80) + 1]); }
-  const isPaved = (x, z) => { const u = x - ISLE.x, v = z - ISLE.z; for (const r of paved) if (u > r[0] && u < r[2] && v > r[1] && v < r[3]) return true; return false; };
+  paved.push(...town); const inTown = (u, v) => u > -1230 && u < -424 && Math.abs(v) < (u < -900 ? 150 : 168);
+  const isPaved = (x, z) => { const u = x - ISLE.x, v = z - ISLE.z; for (const r of paved) if (u > r[0] && u < r[2] && v > r[1] && v < r[3]) return true; return deck(u, v); };
   const gateNear = (q) => { const g = Math.abs(q.i - q.T.gateAt); return Math.sign(q.d) === q.T.pit && Math.min(g, q.T.n - g) * q.T.ds < 7.5; };
   const straightAt = (x, z) => x > STRAIGHT.x0 && Math.abs(z - STRAIGHT.z) < STRAIGHT.land;
   function surface(x, z) {
@@ -152,7 +156,7 @@ export async function createPlan(breath = async () => {}) {
   const holds = (x, z) => Math.abs(x - ISLE.x) < ISLE.half + 60 && Math.abs(z - ISLE.z) < ISLE.half + 60 || (x > ISLE.x && x < STRAIGHT.x0 + 24000 && Math.abs(z - STRAIGHT.z) < STRAIGHT.land + 75);
   /** a place on a circuit: { x, z, h, y } */
   function spot(T, s, d = 0) { const k = (((s / T.ds) % T.n) + T.n) % T.n, i = Math.floor(k) % T.n, j = (i + 1) % T.n, f = k - Math.floor(k), S = mix(T.S[i], T.S[j], f), C = mix(T.C[i], T.C[j], f); return { x: mix(T.X[i], T.X[j], f) + C * d, z: mix(T.Z[i], T.Z[j], f) - S * d, h: Math.atan2(S, C), y: mix(T.Y[i], T.Y[j], f), i }; }
-  return { list, shut, byId: Object.fromEntries(list.map((T) => [T.id, T])), on, along, pick, inland, edge, height, hill, H, surface, resolve, roof, box, boxes, paved, isPaved, gates, straightAt, holds, spot, get bytes() { return near.byteLength + H.y.byteLength; } };
+  return { list, shut, byId: Object.fromEntries(list.map((T) => [T.id, T])), on, along, pick, inland, edge, height, hill, H, surface, resolve, roof, box, boxes, paved, decks, inTown, isPaved, gates, straightAt, holds, spot, get bytes() { return near.byteLength + H.y.byteLength; } };
 }
 
 /** how fast each metre of a circuit can be driven. car: { grip (g sideways), brake (g), pull (m/s2 from rest), power (W per kg), drag (1/m), down (extra grip per m/s squared), top } */

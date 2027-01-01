@@ -36,21 +36,42 @@ export function createRacing({ plan, built, car, life, say, audio, scene, S, mob
   }
 
   /* ---------- a lap */
-  const rivals = [], traffic = [];
+  const rivals = [], traffic = [], COATS = ['#c23b28', '#e2a52a', '#1f5f8a', '#e8e2d4', '#2f6b4f', '#5a3a6a'];
+  const choice = (kind) => { const own = classOf(FLEET[car.type]), all = garage().filter((c) => c.kind !== 'other' && c.kind !== 'kart'), same = all.filter((c) => c.kind === own || c.kind === kind); return same.length ? same : all; };
+
+  /* ---------- company: other cars come only when you ask for them, and go when you say so. On a circuit they lap ahead of you, on the straight they drive beside you */
+  const lanes = [], beside = []; let gone = 0;
+  function company(on) {
+    if (!on) { const had = rivals.length + lanes.length; if (session?.kind === 'open') stop(); clearLanes(); if (had) say('The track is yours again.'); return false; }
+    if (S.on) { clearLanes(); const pick = choice('super'), dir = S.look; for (let k = 0; k < 4; k++) { const id = pick[Math.floor(hash(k + 3, S.at) * pick.length) % pick.length].id, at = clamp(S.at + dir * (24 + k * 17), 30, STRAIGHT.total - 30), h = life.spawnCar({ type: id, x: 0, z: 0, h: 0 }); if (!h) continue; const o = h.car || h; o.color = COATS[k]; o.moving = false; o.path = null; const r = { h, c: o, at, z: [-8, 8, -4, 4][k], lane: [-8, 8, -4, 4][k], v: Math.abs(st.speed) * .9, w: 0, k, t: k * 2.1, px: null }; r.px = Object.create(o, { x: { get: () => o.x + S.off, set() {} }, loose: { value: null, writable: true } }); lanes.push(r); beside.push(r.px); } placeLanes(0); say('Rivals are on the road. Send them away whenever you like.'); return lanes.length > 0; }
+    const P = plan(), q = P.on(st.x, st.z, Q); if (!q.T || Math.abs(q.d) > 45) return false; const T = q.T, s0 = q.s, i0 = q.i; stop(); const me = statsOf(car.type); V = pace(T, me.pace);
+    session = { T, id: T.id, kind: 'open', type: car.type, laps: 0, lap: 1, t: 0, total: 0, s: s0, prog: s0 - T.L, phase: 'run', goT: 99, warm: true, wait: 0, lit: 0, hold: 0, sector: 0, sect: [], splits: new Float32Array(SPLITS + 1), delta: null, last: null, times: [], off: 0, wrong: 0, place: 0, of: 0, rec: [], recT: 0, result: null, idx: i0, away: 0 };
+    const pick = choice(T.kind); for (let k = 0; k < 5; k++) { const c = pick[Math.floor(hash(k + 2, T.L + s0) * pick.length) % pick.length], ahead = 45 + k * 30, d = (k & 1 ? -1 : 1) * T.half * .3, p = P.spot(T, s0 + ahead, d), h = life.spawnCar({ type: c.id, x: p.x, z: p.z, h: p.h }); if (!h) continue; const o = h.car || h; o.color = COATS[k]; o.moving = false; o.path = null; o.lift = p.y; rivals.push(rival(k, h, o, (s0 + ahead) % T.L, session.prog + ahead, d, p.i, T, c.id, me)); rivals[rivals.length - 1].v = 14; traffic.push(o); }
+    say('Rivals are on the track. Send them away whenever you like.'); return rivals.length > 0;
+  }
+  const rival = (k, h, o, s, prog, d, i, T, id, me) => ({ h, c: o, name: NAMES[k], s, prog, d, v: 0, w: 0, yaw: 0, spin: 0, skill: .915 - k * .014, bias: (hash(k, 4) - .5) * 1.2, V: pace(T, { ...statsOf(id).pace, ...level(statsOf(id).pace, me.pace) }), P: statsOf(id).pace, done: 0, react: .12 + hash(k, 9) * .3, idx: i, pass: 0, acc: 0, late: 0 });
+  function clearLanes() { for (const r of lanes) r.h.remove(); lanes.length = beside.length = 0; }
+  /** the ones beside you on the straight: each keeps to a lane, at about your speed whatever it is, some quicker, some slower, and makes room */
+  function placeLanes(dt) {
+    const dir = S.look, me = Math.abs(st.speed), y = st.z - STRAIGHT.z; for (const r of lanes) {
+      const L = r.px.loose; if (L) { r.v = Math.max(0, (L.vx || 0) * dir); r.w = L.vz || 0; r.px.loose = null; } r.t += dt; let gap = (r.at - S.at) * dir; if (Math.abs(gap) > 700) { gap = gap > 0 ? 320 : -320; r.at = S.at + dir * gap; r.v = me; }
+      const want = Math.max(24, me) * (1 + .05 * Math.sin(r.t * .23 + r.k * 1.9) - clamp((gap - 30) / 420, -.3, .3)); r.v += clamp(want - r.v, -(9 + r.v * .1) * dt, (7 + r.v * .09) * dt); r.at = clamp(r.at + dir * r.v * dt, 20, STRAIGHT.total - 20); gap = (r.at - S.at) * dir; let aim = r.lane; if (Math.abs(gap) < 9 + Math.max(0, r.v - me) * 1.2 && Math.abs(y - r.z) < 3.4) { aim = r.z > y ? y + 4 : y - 4; if (Math.abs(aim) > 10) aim = y - Math.sign(aim) * 4; if (gap < 0 && gap > -12) r.v = Math.min(r.v, me - .5); }
+      r.w += clamp(clamp((aim - r.z) * 1.1, -4, 4) - r.w, -9 * dt, 9 * dt); r.z = clamp(r.z + r.w * dt, -10.6, 10.6); const c = r.c; c.x = STRAIGHT.x0 + r.at - S.shift; c.z = STRAIGHT.z + r.z; c.h = dir * Math.PI / 2 - dir * Math.atan2(r.w, Math.max(r.v, 8)) ; c.v = r.v; c.lift = plan().height(c.x, c.z); c.moving = false; c.braking = false; }
+  }
   /** kind: 'time' (alone, with your ghost) or 'race' (rivals, a number of laps) */
   function start(id, kind = 'time') {
     stop(); const T = plan().byId[id], n = kind === 'race' ? 5 : 0, type = car.type, me = statsOf(type); V = pace(T, me.pace); plan().shut.T = T;
     session = { T, id, kind, type, laps: kind === 'race' ? T.laps : 0, lap: 1, t: 0, total: 0, s: 0, prog: 0, phase: 'lights', wait: 1.2, lit: 0, hold: .5 + Math.random() * 1.1, sector: 0, sect: [], splits: new Float32Array(SPLITS + 1), delta: null, last: null, times: [], off: 0, wrong: 0, place: n + 1, of: n + 1, rec: [], recT: 0, result: null, idx: 0 };
     const spot = (k) => { const s = -(4 + 8 * k) - 2.5, q = plan().spot(T, s, (k % 2 < .5 ? 1 : -1) * T.half * .42); q.s = s; return q; }, p = spot(n); car.setPose(p.x, p.z, p.h); session.s = p.s; session.prog = p.s; session.idx = p.i;
-    if (n) { const kind0 = classOf(FLEET[type]), all = garage().filter((c) => c.kind !== 'other' && c.kind !== 'kart'), same = all.filter((c) => c.kind === kind0 || c.kind === T.kind), pick = same.length ? same : all, coats = ['#c23b28', '#e2a52a', '#1f5f8a', '#e8e2d4', '#2f6b4f', '#5a3a6a'];
+    if (n) { const kind0 = classOf(FLEET[type]), all = garage().filter((c) => c.kind !== 'other' && c.kind !== 'kart'), same = all.filter((c) => c.kind === kind0 || c.kind === T.kind), pick = same.length ? same : all, coats = COATS;
       for (let k = 0; k < n; k++) { const c = pick[Math.floor(hash(k + 1, T.L) * pick.length) % pick.length], q = spot(k), h = life.spawnCar({ type: c.id, x: q.x, z: q.z, h: q.h }); if (!h) continue; const o = h.car || h; o.color = coats[k]; o.moving = false; o.path = null; o.v = 0; o.lift = q.y;
-        rivals.push({ h, c: o, name: NAMES[k], s: q.s, prog: q.s, d: (k % 2 < .5 ? 1 : -1) * T.half * .42, v: 0, w: 0, yaw: 0, spin: 0, skill: .915 - k * .014, bias: (hash(k, 4) - .5) * 1.2, V: pace(T, { ...statsOf(c.id).pace, ...level(statsOf(c.id).pace, me.pace) }), P: statsOf(c.id).pace, done: 0, react: .12 + hash(k, 9) * .3, idx: q.i, pass: 0, acc: 0, late: 0 }); traffic.push(o); } session.of = rivals.length + 1; session.place = session.of; }
+        rivals.push(rival(k, h, o, q.s, q.s, (k % 2 < .5 ? 1 : -1) * T.half * .42, q.i, T, c.id, me)); traffic.push(o); } session.of = rivals.length + 1; session.place = session.of; }
     showGhost(); lights(0); return p;
   }
   // rivals in another class of car are brought near your own, so it is a race and not a parade
   const level = (a, b) => ({ grip: a.grip * .35 + b.grip * .65, brake: a.brake * .35 + b.brake * .65, power: a.power * .35 + b.power * .65, pull: a.pull * .35 + b.pull * .65, top: a.top * .35 + b.top * .65 });
   const NAMES = ['Okonkwo', 'Varga', 'Lindqvist', 'Tamura', 'Baptista', 'Rourke'];
-  function stop() { for (const r of rivals) r.h.remove(); rivals.length = traffic.length = 0; if (session) { lights(-1); plan().shut.T = null; } session = null; ghost && (ghost.mesh.visible = false); }
+  function stop() { clearLanes(); for (const r of rivals) r.h.remove(); rivals.length = traffic.length = 0; if (session) { lights(-1); plan().shut.T = null; } session = null; ghost && (ghost.mesh.visible = false); }
 
   const RED = [6, .12, .06], GREEN = [.2, 5, .8], OFF = [.03, .03, .032];
   function lights(k) { const T = session?.T, m = T && built()?.lights[T.id]; if (!m) return; const a = m.geometry.attributes.color; if (m.userData.k === k) return; m.userData.k = k; if (!m.userData.f) { m.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(a.count * 3), 3)); m.userData.f = true; } const A = m.geometry.attributes.color; for (let i = 0; i < A.count; i++) { const pair = Math.floor(i / 8), c = k === 9 ? GREEN : pair < k ? RED : OFF; A.setXYZ(i, c[0], c[1], c[2]); } A.needsUpdate = true; }
@@ -71,7 +92,7 @@ export function createRacing({ plan, built, car, life, say, audio, scene, S, mob
   let onSave = () => {};
 
   function update(dt, x, z, inCar) {
-    if (S.on && inCar) { if (session) stop(); straight(dt); return false; } if (!session) { run.live = false; return false; }
+    if (S.on && inCar) { if (session) stop(); straight(dt); if (lanes.length) { placeLanes(dt); gone = 0; } return false; } if (lanes.length && (gone += dt) > 3) clearLanes(); if (!session) { run.live = false; return false; }
     const s = session, T = s.T, P = plan(); if (!inCar || Math.abs(x - 7000) > 1400 || Math.abs(z - 2400) > 1400) { stop(); return false; }
     if (s.phase === 'lights') {
       if ((s.wait -= dt) > 0) return true; if (s.lit < 5) { s.lit++; s.wait = .85; lights(s.lit); audio.click?.(); if (s.lit === 5) s.wait = s.hold + .85; return true; }
@@ -80,8 +101,10 @@ export function createRacing({ plan, built, car, life, say, audio, scene, S, mob
     s.goT += dt; if (s.goT > 3 && s.goT - dt <= 3) lights(0);
     P.along(T, st.x, st.z, s.idx, 14, Q); if (Math.abs(Q.d) > 45) P.along(T, st.x, st.z, Q.i, T.n >> 1, Q); s.idx = Q.i;
     let ds = Q.s - s.s; ds -= Math.round(ds / T.L) * T.L; const was = s.prog; s.prog += ds; s.s = Q.s; s.t += dt; if (s.phase === 'run') s.total += dt; const forward = Math.sin(st.h) * T.S[Q.i] + Math.cos(st.h) * T.C[Q.i]; s.wrong = forward < -.3 && st.speed > 3 ? s.wrong + dt : 0; s.off = Math.abs(Q.d) > T.half + 1.6 ? s.off + dt : 0; s.d = Q.d;
+    if (s.kind === 'open') { s.away = Math.abs(Q.d) > 60 ? s.away + dt : 0; if (s.away > 6) { stop(); say('You left the track. The rivals went home.'); return false; } }
     const base = (s.lap - 1) * T.L, cross = (at) => was < at && s.prog >= at ? s.t - dt * (s.prog - at) / Math.max(1e-6, ds) : -1;
-    if (s.phase === 'run') {
+    if (s.warm) { const t = cross(0); if (t >= 0) { s.warm = false; s.t -= t; s.rec = []; s.recT = 0; } }
+    else if (s.phase === 'run') {
       while (s.recT <= s.t && s.rec.length < 12000) { s.rec.push(Math.round((st.x - 7000) * 20), Math.round((st.z - 2400) * 20), Math.round(Math.atan2(Math.sin(st.h), Math.cos(st.h)) * 5000)); s.recT += RATE; }
       const k = Math.floor((s.prog - base) / T.L * SPLITS); if (k > 0 && k <= SPLITS && !s.splits[k]) { const t = cross(base + k * T.L / SPLITS); s.splits[k] = t > 0 ? t : s.t; if (ghost?.splits?.[k]) s.delta = s.splits[k] - ghost.splits[k]; }
       if (s.sector < 2) { const t = cross(base + T.L * (s.sector + 1) / 3); if (t > 0) { s.sect.push(t); s.sector++; } }
@@ -114,7 +137,7 @@ export function createRacing({ plan, built, car, life, say, audio, scene, S, mob
   }
   /** back on the road where you left it */
   function rescue() { const s = session; if (!s || s.phase === 'lights') return null; const q = plan().spot(s.T, s.s, 0); car.setPose(q.x, q.z, q.h); return q; }
-  const api = { start, stop, update, pilot, rescue, run, save, statsOf, rivals, get ghost() { return ghost; }, get session() { return session; }, get active() { return !!session; }, get held() { return session?.phase === 'lights'; }, get traffic() { return traffic.length ? traffic : null; }, get auto() { return auto; }, set auto(v) { auto = !!v; }, set onSave(f) { onSave = f; },
+  const api = { start, stop, company, lanes, /** another car under you while rivals lap: the lap starts afresh */ changed() { if (session?.kind === 'open') { session.type = car.type; V = pace(session.T, statsOf(car.type).pace); session.warm = true; session.prog = session.s - session.T.L; session.lap = 1; session.sect = []; session.sector = 0; session.splits.fill(0); session.delta = null; } }, get open() { return session?.kind === 'open'; }, get busy() { return !!session && session.kind !== 'open'; }, get withCompany() { return lanes.length > 0 || session?.kind === 'open'; }, get beside() { return lanes.length ? beside : null; }, update, pilot, rescue, run, save, statsOf, rivals, get ghost() { return ghost; }, get session() { return session; }, get active() { return !!session; }, get held() { return session?.phase === 'lights'; }, get traffic() { return traffic.length ? traffic : null; }, get auto() { return auto; }, set auto(v) { auto = !!v; }, set onSave(f) { onSave = f; },
     restore(o) { if (o && typeof o === 'object') { Object.assign(save.cars, o.cars); Object.assign(save.laps, o.laps); save.last = o.last || ''; save.car = o.car; } }, onResult: null, clearGhost(id) { try { localStorage.removeItem(key(id)); } catch { /* same */ } } };
   return api;
 }

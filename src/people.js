@@ -84,8 +84,10 @@ export async function loadPeople(base = './assets/people/', { mobile = false } =
     for (const k of Object.keys(info)) stride[k] = info[k].stride * p.scale * 100 * fit;
     models[id] = { scene: g.scene, clips, info, stride, meta: p, maps };
   }));
-  return { models, meta };
+  return (loaded.people = { models, meta });
 }
+/** the people of this page once they are loaded, for parts of the world that dress their own (src/doubles.js) */
+export const loaded = { people: null };
 
 /* ---------- what people are made of ----------
    One shader patch on the standard material, in three parts (body, head, hair). It changes how direct light lands:
@@ -259,7 +261,7 @@ function makeLook(tones, { top = null, legs = null, hair = WHITE, tan = 1, camo 
   return { uniforms, near: null, far: null };
 }
 function suit(maps, tones, colours) {
-  const look = makeLook(tones, colours), make = (simple) => Object.fromEntries(Object.entries(maps).filter((e) => e[1]).map(([part, m]) => [part, partMaterial(part, m, tones, look, simple)]));
+  const look = makeLook(tones, colours), make = (simple) => Object.fromEntries(Object.entries(maps).filter((e) => e[1]).map(([part, m]) => { const mat = partMaterial(part, m, tones, look, simple); mat.userData.dye = look.uniforms; return [part, mat]; }));
   const near = make(false); Object.defineProperty(near, 'look', { value: look }); look.near = near; look.far = make(true);
   return near;
 }
