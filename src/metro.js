@@ -8,7 +8,7 @@ import { ruinPatch, ruinDepth, ruinTwin } from './ruinshader.js';
 import { store, flatten, squeeze, open as unpack, build as buildGeo } from './pack.js';
 import { CITIES, driveSide } from './cities.js';
 import { createLandmarks } from './landmarks.js';
-import { WALL, WALL_PARS, STYLE, GROUND as G0, wordSheet } from './facade.js';
+import { WALL as WALL0, WALL_PARS, STYLE, GROUND as G0, wordSheet } from './facade.js';
 import { createMasonry, look } from './masonry.js';
 import { frontsOf, classOf } from './fronts.js';
 import { boxes, addBox, packBoxes, openBoxes } from './boxes.js';
@@ -17,9 +17,12 @@ import { harbour } from './harbour.js';
 import { createCloseup, MOST } from './closeup.js';
 import { createSteam } from './steam.js';
 import { createStreetSigns, cornersOf } from './streetsigns.js';
+import { createWide } from './wide.js';
 export const SITES = CITIES;
 // bridges: from, to, width, height at each end, rise in the middle
 const DECKS = [[450, 577, 450, 1032, 16, 1.4, 0, 10], [-1218, 2252, -693, 2612, 18, 0, 0, 9], [1293, 1713, 1695, 1713, 18, 0, 0, 9], [1104, 1674.6, 1164, 1686, 14, 0, 0, .6]].map(([x0, z0, x1, z1, w, y0, y1, rise]) => ({ x0, z0, x1, z1, w, y0, y1, rise, L: Math.hypot(x1 - x0, z1 - z0) }));
+// a wall seen exactly from the front gave the power of a number just below nothing: black specks at eye height, far off
+const WALL = WALL0.replace('pow(1.-max(dot(V,N0),0.),4.5)', 'pow(clamp(1.-dot(V,N0),0.,1.),4.5)');
 const CELL = 24, CHUNK = 260, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 // building a city gives way to the game: full() says when this step has had its few milliseconds and it is time to rest
 let since = 0; const rest = () => new Promise((ok) => setTimeout(() => { since = performance.now(); ok(); }, 0)), full = () => performance.now() - since > 4, pause = async () => { if (full()) await rest(); };
@@ -31,7 +34,7 @@ const NOISE = `float h1(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.
   vec3 scan(vec2 p, float l){ return texture(uD,vec3(p,l)).rgb/max(textureLod(uD,vec3(.5,.5,l),9.).rgb,.02); }`;
 
 const LAND = `
-  { vec2 p=vWp.xz; vec4 g=(texture2D(uG,vUvG)*255.-128.)/6.; if(g.a<0.) discard; float rd=g.r+(vn(p*1.3)-.5)*.06, px=max(length(fwidth(p)),.001), nearK=1.-smoothstep(.04,.35,px), big=fbm(p*.045), mid=fbm(p*.31), ro=.92; vec3 c, nt=vec3(0.,0.,1.); vec2 q=mat2(.8,.6,-.6,.8)*p;
+  { vec2 p=vWp.xz-uOff; vec4 g=(texture2D(uG,vUvG)*255.-128.)/6.; if(g.a<0.) discard; float rd=g.r+(vn(p*1.3)-.5)*.06, px=max(length(fwidth(p)),.001), nearK=1.-smoothstep(.04,.35,px), big=fbm(p*.045), mid=fbm(p*.31), ro=.92; vec3 c, nt=vec3(0.,0.,1.); vec2 q=mat2(.8,.6,-.6,.8)*p;
     if(rd<0.){ vec3 a=mix(scan(p/3.2,0.),scan(q/5.1,1.),smoothstep(.45,.62,mid)); c=vec3(.082,.080,.079)*mix(vec3(1.),a,nearK*.85+.15)*(.74+.5*big);
       float wheel=smoothstep(.8,.2,abs(fract((-rd)/3.3)-.5)*2.); c*=1.-.10*wheel; float pat=step(.74,vn(floor(p*.17)+.5+floor(q*.09)*3.)); c*=1.-.22*pat*(1.-smoothstep(.3,1.5,px));
       float cr=abs(vn(p*.55+vn(p*1.7)*1.3)-.5), cr2=abs(vn(q*.21+9.+vn(q*.9))-.5); c*=1.-.55*smoothstep(.012,.0,cr)*nearK*step(.42,big); c*=1.-.60*smoothstep(.010,.004,cr2)*nearK;       // cracks and tar lines
@@ -45,14 +48,15 @@ const LAND = `
 
 export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   const group = new THREE.Group(); group.name = 'metro'; group.matrixAutoUpdate = false; scene.add(group);
-  const cities = {}, shared = { uNight: { value: 0 }, uT: { value: wordSheet() }, uD: { value: maps.wall[0] }, uN: { value: maps.wall[1] }, uLa: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uLb: { value: Array.from({ length: MOST }, () => new THREE.Vector2()) }, uLn: { value: 0 }, uLc: { value: new THREE.Vector3() } }, sharedG = { uNight: shared.uNight, uD: { value: maps.ground[0] }, uN: { value: maps.ground[1] } };
-  const LIFT = `if(uLn>0&&abs(normal.y)<.5&&distance(transformed.xz,uLc.xy)<uLc.z){ vec2 nL=normalize(normal.xz), tL=vec2(-nL.y,nL.x), qL=transformed.xz+tL*(aF.x<.01?.06:aF.x>aF.z-.01?-.06:0.); for(int i=0;i<uLn;i++){ vec4 a=uLa[i]; vec2 d=qL-a.xy; if(dot(nL,a.zw)>.999&&abs(dot(d,a.zw))<.05&&abs(dot(d,tL))<uLb[i].x+.02){ float y=max(transformed.y,uLb[i].y); liftL=y-transformed.y; transformed.y=y; break; } } }`;      // the sheet of a wall that stands there in full (closeup.js) begins above it
+  // the built middles are the object's own; the squares of the wide city you are out in (wide.js) stand behind them: for..in sees both, Object.keys only the first
+  const cities = Object.create({}), own = () => Object.keys(cities), shared = { uNight: { value: 0 }, uT: { value: wordSheet() }, uD: { value: maps.wall[0] }, uN: { value: maps.wall[1] }, uLa: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uLb: { value: Array.from({ length: MOST }, () => new THREE.Vector2()) }, uLn: { value: 0 }, uLc: { value: new THREE.Vector3() } }, sharedG = { uOff: { value: new THREE.Vector2() }, uNight: shared.uNight, uD: { value: maps.ground[0] }, uN: { value: maps.ground[1] } };
+  const LIFT = `if(uLn>0&&abs(normal.y)<.5&&distance(transformed.xz+modelMatrix[3].xz,uLc.xy)<uLc.z){ vec2 nL=normalize(normal.xz), tL=vec2(-nL.y,nL.x), qL=transformed.xz+modelMatrix[3].xz+tL*(aF.x<.01?.06:aF.x>aF.z-.01?-.06:0.); for(int i=0;i<uLn;i++){ vec4 a=uLa[i]; vec2 d=qL-a.xy; if(dot(nL,a.zw)>.999&&abs(dot(d,a.zw))<.05&&abs(dot(d,tL))<uLb[i].x+.02){ float y=max(transformed.y,uLb[i].y); liftL=y-transformed.y; transformed.y=y; break; } } }`;      // the sheet of a wall that stands there in full (closeup.js) begins above it
   function surface(kind, code, uniforms, ruin = false, near = false) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: kind === 'wall', roughness: 1, metalness: 0 });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp, vWn; ${kind === 'wall' ? 'attribute vec4 aF, aS; varying vec4 vF; flat varying vec4 vS;' + (near ? 'attribute vec4 aN; flat varying vec2 vN; varying float vD;' : `uniform vec4 uLa[${MOST}]; uniform vec2 uLb[${MOST}]; uniform int uLn; uniform vec3 uLc;`) : 'varying vec2 vUvG;'}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'wall' ? 'float liftL=0.;' + (near ? 'vN=aN.xy; vD=aN.z/64.;' : LIFT) : ''}/*ru-v*/vWp=(modelMatrix*vec4(transformed,1.)).xyz; vWn=mat3(modelMatrix)*normal; ${kind === 'wall' ? 'vF=aF; vF.y+=liftL; vS=aS;' : 'vUvG=uv;'}`); if (near) s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\nworldPosition.xyz+=normal*max(0.,vD+.01);\n#endif\n#include <shadowmap_vertex>');      // what lies back in the wall is lit as the face of the wall is; the shader knows the shade of its own opening
-      s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 vWp, vWn; ${kind === 'wall' ? 'varying vec4 vF; flat varying vec4 vS;' + (near ? (near > 1 ? '\n#define PANE' : '') + '\n#define NEAR\nflat varying vec2 vN; varying float vD;' : '') : 'varying vec2 vUvG; uniform sampler2D uG;'}\n${NOISE}\n${kind === 'wall' ? WALL_PARS : ''}float aoK=1.;\nvoid main() {`)
+      s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 vWp, vWn; ${kind === 'wall' ? 'varying vec4 vF; flat varying vec4 vS;' + (near ? (near > 1 ? '\n#define PANE' : '') + '\n#define NEAR\nflat varying vec2 vN; varying float vD;' : '') : 'varying vec2 vUvG; uniform sampler2D uG; uniform vec2 uOff;'}\n${NOISE}\n${kind === 'wall' ? WALL_PARS : ''}float aoK=1.;\nvoid main() {`)
         .replace('#include <normal_fragment_maps>', code).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${kind === 'wall' ? 'reflectedLight.directDiffuse*=sunK; reflectedLight.directSpecular*=sunK;' : ''}reflectedLight.indirectDiffuse*=aoK; reflectedLight.indirectSpecular*=aoK;`);
       if (ruin) ruinPatch(s, { mobile, id: 'floor(color.a*255.+.5)', full: { '/*ru-0*/': 'ruCut(vWp);\n', '/*ru-1*/': 'ruF=vec3(vS.z,vRq.y-v+gh,vRq.y-v); ruM=layer>5.5&&layer<7.5?1.:0.; ruG=Rg; ruP=Rp; ruE=Re; ', '/*ru-3*/': 'ruin(vRq,-V,N0,px,c,nn,ro,me,em,aoK,.28); ' } });
     };
@@ -319,24 +323,24 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   bridges();
 
   /* --------------------------------------------------------------- what the rest of the game asks */
-  const list = () => Object.values(cities), siteAt = (x, z) => { if (z < 700) return null; for (const id in cities) { const C = cities[id]; if (x > C.x0 && x < C.x1 && z > C.z0 && z < C.z1) return C; } return null; };
+  const list = () => Object.values(cities), siteAt = (x, z) => { if (z < 700) return null; if (z > 11000) return wide.siteAt(x, z); for (const id of own()) { const C = cities[id]; if (x > C.x0 && x < C.x1 && z > C.z0 && z < C.z1) return C; } return null; };
   function deckAt(x, z, pad = 0) { for (const d of DECKS) { const dx = (d.x1 - d.x0) / d.L, dz = (d.z1 - d.z0) / d.L, t = ((x - d.x0) * dx + (z - d.z0) * dz) / d.L, o = (x - d.x0) * dz - (z - d.z0) * dx; if (t >= 0 && t <= 1 && Math.abs(o) <= d.w / 2 + pad) return { d, t, o, nx: dz, nz: -dx, y: d.y0 + (d.y1 - d.y0) * t + d.rise * (1 - Math.cos(t * Math.PI * 2)) / 2 }; } return null; }
   const hit = { x: 0, z: 0, hit: false, nx: 0, nz: 0 };
   /** wrap the first city's answers so every module sees one continuous world */
   let world = null;
   function join2(city) {
-    world = city;
+    world = city; const W = wide.ask;
     const was = { heightAt: city.heightAt, resolveCircle: city.resolveCircle, surfaceAt: city.surfaceAt, isWater: city.isWater, districtAt: city.districtAt, lowAt: city.lowAt, roofAt: city.roofAt, waveAt: city.waveAt };
-    const height = (x, z) => { const y = level(x, z); return api.heap ? Math.max(y, api.heap(x, z)) : y; }, level = (x, z) => { if (z < 570) return was.heightAt(x, z); const k = deckAt(x, z); if (k) return k.y; const C = siteAt(x, z); if (C) return sea(C, x, z) > 0 || C.port?.on(x, z) ? 0 : -9; const O = z > 700 && plainAt(x, z); return O ? (sea(O, x, z) > 0 ? 0 : -9) : was.heightAt(x, z); };
+    const height = (x, z) => { const y = level(x, z); return api.heap ? Math.max(y, api.heap(x, z)) : y; }, level = (x, z) => { if (z < 570) return was.heightAt(x, z); const q = W.who(x, z); if (q === 1) return wide.height(W.X, W.Z); if (q) return level(W.X, W.Z); const k = deckAt(x, z); if (k) return k.y; const C = siteAt(x, z); if (C) return sea(C, x, z) > 0 || C.port?.on(x, z) ? 0 : -9; const O = z > 700 && plainAt(x, z); return O ? (sea(O, x, z) > 0 ? 0 : -9) : was.heightAt(x, z); };
     Object.assign(city, {
       /** inside a building at this height? the nearest way out: { x, z, d: metres to it, up: metres to the roof }, or null when nothing is around you */
       wayOut(x, z, y) { const solid = (a, b) => { const r = city.roofAt(a, b); return r > 2.5 && y < r - 1.8; }; if (!solid(x, z)) return null; const up = city.roofAt(x, z) - y; for (let r = 1; r < 140; r += r < 12 ? 1 : 3) for (let i = 0; i < 16; i++) { const a = i * .3927, s = Math.sin(a), c = Math.cos(a); if (!solid(x + s * r, z + c * r) && !solid(x + s * (r + .8), z + c * (r + .8))) return { x: x + s * (r + .6), z: z + c * (r + .6), d: r + .6, up }; } return { x, z, d: 1e9, up }; },
       heightAt: height, isWater: (x, z) => (z < 570 ? was.isWater(x, z) : height(x, z) < -.6),
-      surfaceAt(x, z) { if (z < 570) return was.surfaceAt(x, z); if (deckAt(x, z)) return 'asphalt'; const C = siteAt(x, z) || (z > 700 && plainAt(x, z)); if (!C) return was.surfaceAt(x, z); if (sea(C, x, z) <= 0) return C.port?.on(x, z) ? 'stone' : 'water'; return road(C, x, z) < 0 ? 'asphalt' : read(C, x, z, 1) < 0 ? 'grass' : read(C, x, z, 2) < 0 ? 'sand' : 'stone'; },
-      districtAt(x, z) { const C = siteAt(x, z) || (z > 700 && plainAt(x, z)); return C ? C.name : deckAt(x, z) ? 'Gulf Bridge' : was.districtAt(x, z); }, lowAt: (x, z) => (siteAt(x, z) ? 0 : was.lowAt(x, z)),
-      roofAt(x, z) { const C = siteAt(x, z); if (!C) { const y = was.roofAt(x, z); return api.lid ? Math.min(y, api.lid(x, z)) : y; } const l = nearB(C, x, z); let y = 0; if (l) for (const b of l) if ((b.top ?? b.h) > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && within(b.P, x, z)) y = b.top ?? b.h; return y > 0 && api.lid ? Math.min(y, api.lid(x, z)) : y; },
-      resolveCircle(x, z, r) {
-        if (z < 570) return was.resolveCircle(x, z, r); const k = deckAt(x, z, 1.2);
+      surfaceAt(x, z) { if (z < 570) return was.surfaceAt(x, z); const q = W.who(x, z); if (q === 1) return wide.surface(W.X, W.Z); if (q) return city.surfaceAt(W.X, W.Z); if (deckAt(x, z)) return 'asphalt'; const C = siteAt(x, z) || (z > 700 && plainAt(x, z)); if (!C) return was.surfaceAt(x, z); if (sea(C, x, z) <= 0) return C.port?.on(x, z) ? 'stone' : 'water'; return road(C, x, z) < 0 ? 'asphalt' : read(C, x, z, 1) < 0 ? 'grass' : read(C, x, z, 2) < 0 ? 'sand' : 'stone'; },
+      districtAt(x, z) { const q = W.who(x, z); if (q === 1) return wide.district(W.X, W.Z); if (q) return city.districtAt(W.X, W.Z); const C = siteAt(x, z) || (z > 700 && plainAt(x, z)); return C ? C.name : deckAt(x, z) ? 'Gulf Bridge' : was.districtAt(x, z); }, lowAt: (x, z) => (W.who(x, z) || siteAt(x, z) ? 0 : was.lowAt(x, z)),
+      roofAt(x, z) { const q = W.who(x, z); if (q === 1) return wide.roof(W.X, W.Z); if (q) return city.roofAt(W.X, W.Z); const C = siteAt(x, z); if (!C) { const y = was.roofAt(x, z); return api.lid ? Math.min(y, api.lid(x, z)) : y; } const l = nearB(C, x, z); let y = 0; if (l) for (const b of l) if ((b.top ?? b.h) > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && within(b.P, x, z)) y = b.top ?? b.h; return y > 0 && api.lid ? Math.min(y, api.lid(x, z)) : y; },
+      resolveCircle: function solid(x, z, r) {
+        if (z < 570) return was.resolveCircle(x, z, r); const q = W.who(x, z); if (q === 1) { const dx = W.X - x, dz = W.Z - z, h = wide.resolve(W.X, W.Z, r); hit.x = h.x - dx; hit.z = h.z - dz; hit.hit = h.hit; hit.nx = h.nx; hit.nz = h.nz; return hit; } if (q) { const dx = W.X - x, dz = W.Z - z; solid(W.X, W.Z, r); hit.x -= dx; hit.z -= dz; return hit; } const k = deckAt(x, z, 1.2);
         if (k && k.t > .012 && k.t < .988) { const lim = k.d.w / 2 - .4 - r; hit.hit = Math.abs(k.o) > lim; const s = Math.sign(k.o); hit.nx = -s * k.nx; hit.nz = -s * k.nz; const m = hit.hit ? Math.abs(k.o) - lim : 0; hit.x = x + hit.nx * m; hit.z = z + hit.nz * m; if (!hit.hit) hit.nx = hit.nz = 0; return hit; }
         const C = siteAt(x, z); if (!C) return was.resolveCircle(x, z, r); hit.x = x; hit.z = z; hit.hit = false; hit.nx = hit.nz = 0;
         for (let pass = 0; pass < 2; pass++) { let any = false; const seen = new Set(); for (const [ox, oz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const l = nearB(C, hit.x + ox, hit.z + oz); if (l) for (const b of l) seen.add(b); }
@@ -344,7 +348,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
             const inn = within(P, hit.x, hit.z); if (!inn && bd >= r) continue; let nx = ex, nz = ez; if (!inn && bd > 1e-4) { nx = (hit.x - qx) / bd; nz = (hit.z - qz) / bd; } hit.x = qx + nx * (r + .001); hit.z = qz + nz * (r + .001); hit.nx = nx; hit.nz = nz; hit.hit = any = true; }
           if (!any) break; }
         const M = C.port?.near(hit.x, hit.z); if (M) for (const m of M) { const dx = hit.x - m.x, dz = hit.z - m.z, d = Math.hypot(dx, dz); if (d < m.r + r && d > .01 && !C.port.on(x, z)) { hit.nx = dx / d; hit.nz = dz / d; hit.x = m.x + hit.nx * (m.r + r); hit.z = m.z + hit.nz * (m.r + r); hit.hit = true; } }      // boats at their moorings
-        return hit; },
+        wide.straddles(x, z, r, hit); return hit; },
     });
   }
   /** a spot in the middle of a real street, facing along it */
@@ -368,7 +372,7 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   /** one of everything a city brings that Port Calder has not, to be drawn once behind the loading screen; take it away again after (the ground's material stays: with it would go its shader) */
   function samples() {
     const S = new THREE.Group(), t = new THREE.DataTexture(new Uint8Array([200, 200, 200, 200]), 1, 1); t.needsUpdate = true; const put = (m, cast) => { m.castShadow = cast; m.receiveShadow = true; S.add(m); return m; }, one = (geo, mat, cast) => { const m = put(new THREE.InstancedMesh(geo, mat, 1), cast); m.setMatrixAt(0, new THREE.Matrix4()); };
-    const land = put(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), surface('ground', LAND, { ...sharedG, uG: { value: t } })), false); for (const kit of [leaf, palm]) for (const [geo, mat] of kit || []) one(geo, clearLens(mat), true); const post = lamp(); one(post, poleMat, true); one(bulbGeo, bulbMat, false); signs.ready(); const near = close.samples(); S.add(...near.L);
+    const land = put(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), surface('ground', LAND, { ...sharedG, uG: { value: t } })), false); for (const kit of [leaf, palm]) for (const [geo, mat] of kit || []) one(geo, clearLens(mat), true); const post = lamp(); one(post, poleMat, true); one(bulbGeo, bulbMat, false); signs.ready(); const near = close.samples(); S.add(...near.L, new THREE.Mesh(near.L[0].geometry, wide.farMat));
     group.add(S); return () => { group.remove(S); near.free(); S.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); land.geometry.dispose(); t.dispose(); post.dispose(); };
   }
   /* the land of every city at an eighth of the detail, there from the first moment: seen, and solid, so nobody can arrive before the ground does */
@@ -382,23 +386,28 @@ export function createMetro({ scene, mobile, maps, leaf = null, palm = null }) {
   let tick = 0;
   /* blocks open as you come near and close behind you, one or two at a time */
   let opening = 0; const away = (p, x, z) => Math.hypot(p.q.c[0] - x, p.q.c[2] - z) - p.q.r;
-  function show(C, p) { if (p.mesh || p.busy) return p.busy; opening++; return p.busy = (p.q.box ? openBoxes : unpack)(p.q).then((g) => { const m = p.mesh = finish(g, p.mat, p.cast); m.name = 'metro ' + p.k; m.updateMatrixWorld(true); C.group.add(m); if (p.shell) p.shell.visible = false; api.onShow(m); }).catch((e) => console.error('metro part', e)).finally(() => { opening--; p.busy = false; }); }
+  function show(C, p) { if (p.mesh || p.busy) return p.busy; opening++; return p.busy = (p.q.box ? openBoxes : unpack)(p.q).then((g) => { const m = p.mesh = finish(g, p.mat, p.cast); m.name = 'metro ' + p.k; C.group.add(m); m.updateMatrixWorld(true); if (p.shell) p.shell.visible = false; api.onShow(m); }).catch((e) => console.error('metro part', e)).finally(() => { opening--; p.busy = false; }); }
   function hide(C, p) { C.group.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh = null; if (p.shell) p.shell.visible = true; }
   /** everything near a spot, now: for arriving somewhere at once */
   const settle = (x, z) => Promise.all(list().flatMap((C) => C.parts.filter((p) => !p.mesh && away(p, x, z) < p.reach).map((p) => show(C, p))));
-  function stream(cam) {
-    const high = Math.max(0, cam.y - 120); let best = null, bd = 1e9, bc = null;
-    for (const id in cities) { const C = cities[id]; for (const p of C.parts) { const d = away(p, cam.x, cam.z) + (p.k === 'near' ? high * 2 : high * .5); if (p.mesh) { if (d > p.reach + 90) hide(C, p); else p.mesh.visible = d < p.reach + (p.k === 'wall' ? 90 : 0); } else if (!p.busy && d < p.reach + 40 && d - (p.k === 'wall' ? 60 : 0) < bd) { bd = d - (p.k === 'wall' ? 60 : 0); best = p; bc = C; } } }
+  function stream(eye) {
+    const high = Math.max(0, eye.y - 120); let best = null, bd = 1e9, bc = null;
+    for (const id of own()) { const C = cities[id], cam = wide.away && id === wide.id ? wide.gulf(eye) : eye; for (const p of C.parts) { const d = away(p, cam.x, cam.z) + (p.k === 'near' ? high * 2 : high * .5); if (p.mesh) { if (d > p.reach + 90) hide(C, p); else p.mesh.visible = d < p.reach + (p.k === 'wall' ? 90 : 0); } else if (!p.busy && d < p.reach + 40 && d - (p.k === 'wall' ? 60 : 0) < bd) { bd = d - (p.k === 'wall' ? 60 : 0); best = p; bc = C; } } }
     if (best && opening < 2) show(bc, best);
   }
-  function update(cam) {
-    if (tick % 4 === 1) stream(cam); if (tick % 4 === 3) close.update(cities, cam, performance.now()); if (tick % 12 === 5) signs.update(cities, cam.x, cam.z, cam.y); if (tick % 24 === 7) steam.choose(cities, cam.x, cam.z); steam.update(cam, performance.now() / 1000); if (tick++ % 12) return; const y = cam.y;
-    for (const id in under) { const O = under[id]; O.land.visible = !O.covered && Math.hypot(Math.max(O.x0 - cam.x, 0, cam.x - O.x1), Math.max(O.z0 - cam.z, 0, cam.z - O.z1)) < scene.fog.far + 120; }
-    for (const id in cities) { const C = cities[id], dx = Math.max(C.x0 - cam.x, 0, cam.x - C.x1), dz = Math.max(C.z0 - cam.z, 0, cam.z - C.z1), d = Math.hypot(dx, dz); C.group.visible = d < scene.fog.far + 120; if (!C.group.visible) continue; for (const o of C.group.children) { const R = o.userData.reach; if (R) { if (o.userData.at) { o.visible = Math.hypot(o.userData.at[0] - cam.x, o.userData.at[1] - cam.z) < R; continue; } const s = o.boundingSphere || o.geometry.boundingSphere; o.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) - s.radius < R && y < R * 1.2; } } }
+  let signed = false; function update(eye) {
+    wide.update(eye); sharedG.uOff.value.set(wide.away ? wide.shift[0] : 0, wide.away ? wide.shift[1] : 0); let cam = eye;
+    if (tick % 4 === 1) stream(cam); if (tick % 4 === 3) close.update(wide.away ? wide.faces : cities, cam, performance.now()); if (signed !== wide.away) { signed = wide.away; signs.forget(); } if (tick % 12 === 5) signs.update(wide.away ? wide.corners() : cities, cam.x, cam.z, cam.y); if (tick % 24 === 7) steam.choose(cities, cam.x, cam.z); steam.update(cam, performance.now() / 1000); if (tick++ % 12) return; const y = cam.y;
+    for (const id in under) { const O = under[id]; cam = wide.away && id === wide.id ? wide.gulf(eye) : eye; O.land.visible = !O.covered && (!wide.on || id === wide.id) && Math.hypot(Math.max(O.x0 - cam.x, 0, cam.x - O.x1), Math.max(O.z0 - cam.z, 0, cam.z - O.z1)) < scene.fog.far + 120; }
+    for (const id of own()) { cam = wide.away && id === wide.id ? wide.gulf(eye) : eye; const C = cities[id], dx = Math.max(C.x0 - cam.x, 0, cam.x - C.x1), dz = Math.max(C.z0 - cam.z, 0, cam.z - C.z1), d = Math.hypot(dx, dz); C.group.visible = d < scene.fog.far + 120 && (!wide.on || id === wide.id); if (!C.group.visible) continue; for (const o of C.group.children) { const R = o.userData.reach; if (R) { if (o.userData.at) { o.visible = Math.hypot(o.userData.at[0] - cam.x, o.userData.at[1] - cam.z) < R; continue; } const s = o.boundingSphere || o.geometry.boundingSphere; o.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) - s.radius < R && y < R * 1.2; } } }
   }
-  const api = { /** 'wait' while there is no room yet for a city that is done, 'drop' when it is not needed after all */ hold: null, heap: null, lid: null, onShow() {}, twins, wallMat, shape, dressOf, cellOf: (x, z) => { const C = siteAt(x, z); return C && nearB(C, x, z); }, get night() { return shared.uNight.value; }, within, onCity() {}, onDrop() {}, setNight(n) { shared.uNight.value = n; bulbMat.emissiveIntensity = .15 + n * 9; }, group, cities, close, route, graph, load, settle, /** the city you are heading for is built, one far behind you is let go. keep: how far away that is */ near(x, z, keep = 1500) {
-    let last = null; for (const id in cities) if (!last || cities[id].born > cities[last].born) last = id;
-    for (const id in cities) if (gapTo(id, x, z) > keep && (id !== last || performance.now() - cities[id].born > 25000)) drop(id);      // just built: you may be on your way there
-    if (z > 420) for (const id in SITES) if (!asked[id] && gapTo(id, x, z) < 900) { load(id); return id; } return null; }, /** a city that belongs within sight of here but is not built or asked for yet */ outlined, wants(x, z, within = 900) { if (z > 420) for (const id in SITES) if (!asked[id] && gapTo(id, x, z) < within) return id; return null; }, drop, samples, ahead, /** how long a city takes to build here, ms */ takes: (id) => HEFT[id] * pace, /** every city not asked for yet within reach of a spot, with its distance */ missing(x, z, within) { const L = []; if (z > 420) for (const id in SITES) if (!asked[id]) { const d = gapTo(id, x, z); if (d < within) L.push([id, d]); } return L; }, loadAll: () => Promise.all(['nyc', 'miami', 'la'].map(load)), join: join2, update, streetNear, streetName, /** every corner with a street sign */ signs: (id) => cities[id]?.corners || [], docks: (id) => cities[id]?.port?.spots || [], siteAt, deckAt, decks: DECKS, set kit(k) { leaf = k.leaf; palm = k.palm; } };
+  const post = lamp(), wide = createWide({ group, mobile, scene, cities, under, pause, siteAt, deckAt, free, build: buildGeo, shared, wallMat, paintMat, quayMat, poleMat, bulbMat, bulbGeo, lampGeo: () => post, styleOf, outlined, load, settle, streetNear: (...a) => streetNear(...a), world: () => world, onShow: (m) => api.onShow(m),
+    ground: (tex) => surface('ground', LAND, { ...sharedG, uG: { value: tex } }), kit: (id) => (CITIES[id].leaf ? leaf : palm)?.map(([g, m]) => [g, clearLens(m)]) });
+  /** the same spot as the gulf knows it, while you are out in the wide part of a city */
+  const gulf = (x, z) => (wide.away ? [x - wide.shift[0], z - wide.shift[1]] : [x, z]);
+  const api = { /** the whole city at true size: find(text), goTo(lat, lon) */ wide, /** 'wait' while there is no room yet for a city that is done, 'drop' when it is not needed after all */ hold: null, heap: null, lid: null, onShow() {}, twins, wallMat, shape, dressOf, cellOf: (x, z) => { const C = siteAt(x, z); return C && nearB(C, x, z); }, get night() { return shared.uNight.value; }, within, onCity() {}, onDrop() {}, setNight(n) { shared.uNight.value = n; bulbMat.emissiveIntensity = .15 + n * 9; }, group, cities, close, route, graph, load, settle, /** the city you are heading for is built, one far behind you is let go. keep: how far away that is */ near(x, z, keep = 1500) {
+    [x, z] = gulf(x, z); let last = null; for (const id of own()) if (!last || cities[id].born > cities[last].born) last = id;
+    for (const id of own()) if (gapTo(id, x, z) > keep && (id !== last || performance.now() - cities[id].born > 25000)) drop(id);      // just built: you may be on your way there
+    if (z > 420) for (const id in SITES) if (!asked[id] && gapTo(id, x, z) < 900) { load(id); return id; } return null; }, /** a city that belongs within sight of here but is not built or asked for yet */ outlined, wants(x, z, within = 900) { [x, z] = gulf(x, z); if (z > 420) for (const id in SITES) if (!asked[id] && gapTo(id, x, z) < within) return id; return null; }, drop, samples, ahead, /** how long a city takes to build here, ms */ takes: (id) => HEFT[id] * pace, /** every city not asked for yet within reach of a spot, with its distance */ missing(x, z, within) { [x, z] = gulf(x, z); const L = []; if (z > 420) for (const id in SITES) if (!asked[id]) { const d = gapTo(id, x, z); if (d < within) L.push([id, d]); } return L; }, loadAll: () => Promise.all(['nyc', 'miami', 'la'].map(load)), join: join2, update, streetNear, streetName, /** every corner with a street sign */ signs: (id) => cities[id]?.corners || [], docks: (id) => cities[id]?.port?.spots || [], siteAt, deckAt, decks: DECKS, set kit(k) { leaf = k.leaf; palm = k.palm; } };
   return api;
 }
