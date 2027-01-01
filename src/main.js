@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { createWorld, loadWorldTextures } from './world.js';
+import { createWorld, loadWorldTextures, AIR } from './world.js';
 import { createCar } from './car.js';
 import { loadCarModel } from './carmodel.js';
 import { createLife } from './life.js';
@@ -208,7 +208,7 @@ const combat = createCombat(scene, { world: ground, life, player, audio, camera,
 const police = createPolice(scene, { world: city, life, combat, audio, say, people });
 const blast = createBlast({ scene, city, life, combat, police, props, audio, mobile });
 const debris = createDebris({ scene, city, blast, props, life, mobile, renderer, weather: () => weather?.state.rain }), ruin = createRuin({ scene, city, metro, blast, life, debris, audio, props, mobile, renderer, keep: () => [...(crime?.sites || []), jobs.depot, jobs.shop], own: () => [car.state, player.state] });
-for (const [id, F] of Object.entries(FLEET)) combat.sizes[id] = [F.size.x, F.size.y, F.size.z]; blast.ruin = ruin; combat.onWall = (x, y, z, nx, ny, nz, gun) => ruin.hit({ x, y, z, dir: { x: -nx, y: -ny, z: -nz }, kind: 'bullet', power: gun });
+for (const [id, F] of Object.entries(FLEET)) combat.sizes[id] = [F.size.x, F.size.y, F.size.z]; blast.ruin = ruin; combat.onWall = (x, y, z, nx, ny, nz, gun) => wallSound(x, y, z) || ruin.hit({ x, y, z, dir: { x: -nx, y: -ny, z: -nz }, kind: 'bullet', power: gun });
 let carDead = false, ownPaint = null;
 combat.onCarHit = (c, n) => blast.shotCar(c, n);
 combat.onBoom = (x, z, mate) => blast.explode(x, z, { mate });
@@ -775,6 +775,8 @@ photo = createPhoto({ canvas, camera, game, player, city, places: () => places, 
 pad.onBack = () => photo.open(); addEventListener('keydown', (e) => { if (e.code === 'KeyI' && !e.repeat) photo.open(); });
 if (weather) weather.onSonic = () => { fx.shake = 1; audio.explosion?.(30); };
 const hideInCube = [car.smoke, ...(mobile ? life.walkers.map((k) => k.w.object3D) : [])];
+/** a shot strikes a wall: heard from where it happens, in what it is made of. Returns nothing, so the wall still breaks */
+function wallSound(x, y, z) { const p = player.state, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), now = performance.now(); if (d > 70 || now - (wallSound.t || 0) < 45) return; wallSound.t = now; audio.hit(city.isWater(x, z) ? 'water' : 'stone', d, -(dx * Math.cos(game.yaw) - dz * Math.sin(game.yaw)) / (d + 1)); }
 const snd = { mode: 'foot', firstPerson: false, speed: 0, throttle: 0, slide: 0, shoreDistance: 60 };
 function hurt(k) { k *= race.soft; if (car.type === 'tank') k *= .25; damage = Math.min(100, damage + k * k * 34); if (damage >= 100 && !carDead && !blast.burning.some((b) => b.own)) { blast.ignite(null, car); say('The engine is on fire. Get out.', 'bad'); } jobs.damage(k); missions.damage(k); }
 let coming = null, last = performance.now(), hudT = 0, frames = 0, span = 0, worst = 0;
@@ -842,6 +844,7 @@ function frame(now) {
   snd.type = flying ? flying.type : car.type; snd.kind = flying ? (flying.S.jet ? 'jet' : flying.S.kind) : ''; snd.rpm = flying ? (flying.S.kind === 'boat' ? 1100 + Math.abs(input.throttle) * 2600 + Math.abs(sx.speed) * 90 : 1200 + flying.spool * 4200) : 0; snd.mode = flying ? 'car' : car.type === 'bicycle' ? 'foot' : game.mode; snd.firstPerson = game.view === 'first'; snd.speed = Math.abs(sx.speed); snd.throttle = inCar ? input.throttle : flying ? (flying.S.kind === 'boat' ? input.throttle : flying.spool) : 0;
   if (suit.flying) { snd.mode = 'car'; snd.type = 'jet'; snd.rpm = 1400 + suit.thrust * 4000; snd.throttle = suit.thrust; snd.speed = suit.speed; }
   snd.slide = inCar ? Math.min(1, car.state.slide || 0) : 0; snd.shoreDistance = Math.max(0, 215 - sx.z);
+  { const f = flying ? flying.state : player.state, air = f.x > AIR.x0 && f.x < AIR.x1 && f.z > AIR.z0 && f.z < AIR.z1; snd.x = f.x; snd.y = f.y || 0; snd.z = f.z; snd.yaw = game.yaw; snd.hour = weather?.hour ?? 14; snd.inside = !!places.inside; snd.cars = life.cars; snd.craft = craft.list; snd.own = flying; snd.place = air ? 'airport' : city.isWater(f.x, f.z) && snd.shoreDistance > 80 && !metro.siteAt(f.x, f.z) ? 'sea' : ''; }
   audio.update(dt, snd);
   const riding = game.mode === 'car' && game.started; if (riding !== aboard) { aboard = riding; document.body.toggleAttribute('data-riding', riding); document.body.toggleAttribute('data-police', riding && car.type === 'police'); if (riding) radio.play(station); else radio.stop(); }
   if (aboard) radio.update(dt);
