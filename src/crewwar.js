@@ -57,8 +57,14 @@ export function createCrewWar(g, me, list, { hostile, up, mobile = false }) {
   /* ---------- their own wheels, rotor and hull */
   const ride = { kind: '', phase: 'off', k: null, c: null, x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, vz: 0, v: 0, t: 0, away: 0, lost: 0, gift: false }, own = {}; let need = 0, paint = null;
   const nodeNear = (near, far, behind) => { let b = null, bs = 1e9; for (const p of city.nodes || []) { const dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz); if (d < near || d > far) continue; const front = Math.cos(wrap(Math.atan2(dx, dz) - g.view())); const s = d + (front > .3 ? 60 : 0) + (behind && dx * me.vx + dz * me.vz > 0 ? 40 : 0) + R(0, 12); if (s < bs) { bs = s; b = p; } } return b; };
+  // so nobody takes it for the police: the word on both sides and a green light
+  function badge(c) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = '#6fe0b0'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#0d2b2a'; x.font = '800 46px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('CREW', 128, 34);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#ffffff', emissiveIntensity: .35, roughness: .5 }); for (const s of [1, -1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .48), m); q.rotation.y = s * Math.PI / 2; q.position.set(s * 1.12, 1.05, .1); c.object3D.add(q); }
+    const l = new THREE.Mesh(new THREE.SphereGeometry(.15, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 7, 2.6) })); l.position.set(0, .5, -1); c.object3D.add(l);
+  }
   function machine(type) {
-    let c = own[type]; if (c) return c; c = own[type] = craft.add(type, 0, -4000, 0); craft.list.splice(craft.list.indexOf(c), 1); c.object3D.traverse((q) => { if (q.isMesh && q.name === 'paint') { if (!paint) { paint = q.material.clone(); paint.color.set('#6fb0b4'); } q.material = paint; } }); for (const k of c.cones) k.visible = false; for (const [r] of c.spin) if (r.userData.disc) r.userData.disc.visible = true; c.object3D.visible = false; return c;
+    let c = own[type]; if (c) return c; c = own[type] = craft.add(type, 0, -4000, 0); craft.list.splice(craft.list.indexOf(c), 1); c.object3D.traverse((q) => { if (q.isMesh && q.name === 'paint') { if (!paint) { paint = q.material.clone(); paint.color.set('#6fb0b4'); } q.material = paint; } }); if (type === 'heli') badge(c); for (const k of c.cones) k.visible = false; for (const [r] of c.spin) if (r.userData.disc) r.userData.disc.visible = true; c.object3D.visible = false; return c;
   }
   function start(kind, gift = false) {
     if (ride.kind === kind && ride.phase !== 'away') return true; if (ride.kind) stop(true);

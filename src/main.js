@@ -746,11 +746,17 @@ function syncHud(force) {
 }
 
 // ---------- loop ----------
+// The size comes from the canvas on the page itself: while an iPhone turns, innerWidth still tells the old shape for a moment,
+// and a picture drawn to that shape is stretched. Checked every frame too, so it can never stay wrong.
+const shape = { w: 0, h: 0 };
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const q = renderer.domElement, w = q.clientWidth || innerWidth, h = q.clientHeight || innerHeight; shape.w = w; shape.h = h;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+new ResizeObserver(() => { const q = renderer.domElement; if (q.clientWidth !== shape.w || q.clientHeight !== shape.h) resize(); }).observe(renderer.domElement);
+for (const t of [screen.orientation, window.visualViewport]) t?.addEventListener?.(t === screen.orientation ? 'change' : 'resize', resize);
+addEventListener('orientationchange', () => { for (const ms of [0, 60, 200, 450, 900, 1600]) setTimeout(() => { scrollTo(0, 0); resize(); }, ms); });
 // three.js would revisit every object for each picture it draws (view, shadows, reflections). The city never moves, so once
 // per frame only what is visible and can move is brought up to date.
 scene.updateMatrixWorld(true); scene.matrixWorldAutoUpdate = false;

@@ -11,7 +11,9 @@ import { buildPetrel, nameOf, jobOf } from './suitkit.js';
 import { FLEET } from './fleet.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, R = (a, b) => a + Math.random() * (b - a), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const CRUISE = 30, PUSH = 70, GAIN = 1.7, TOP = 1389, SOUND = 330,      // m/s and m/s2. Full power adds PUSH plus GAIN times the speed you have, so it is gentle between houses and at 5000 km/h after two seconds
+const CRUISE = 30, TOP = 1389, SOUND = 330,      // m/s
+  /** what full power adds at speed V (m/s2): 100 km/h after a second, through the sound barrier after six and a half, then a surge that fades towards 5000 km/h, reached after about twenty */
+  push = (V) => { const k = smooth(300, 420, V); return mix(25 + .215 * V, .215 * (1448 - V), k); },
   T = { on: 3, quick: .85, off: 1.5, missiles: 6, missileCool: 6, beam: 3, beamWind: .75, beamCool: 8, heavy: .5, scan: 90, grab: 5.5,
   flare: 7, flareCool: 16, mate: 30, mateCool: 40, hull: 20, hullCool: 35, rescue: 6, rescueCool: 60 };
 const COST = { blast: 1.2, heavy: 9, missile: 2.5, beam: 9, shield: 3, slam: 6, boom: 4, flare: 5, mate: 12, hull: 10 };
@@ -375,12 +377,12 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
     const p = P, cp = Math.cos(pitch), boost = I.sprint; f.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp); r.set(-Math.cos(yaw), 0, Math.sin(yaw));
     want.set(0, 0, 0).addScaledVector(f, I.moveZ).addScaledVector(r, I.moveX); want.y += I.up; const n = want.length(); if (n > 1) want.divideScalar(n);
     const V = v.length(), go = boost && n > .1; thrust += ((go ? 1 : .32 + Math.min(1, n) * .28) - thrust) * (1 - Math.exp(-6 * dt));
-    if (go && !boosting) { sound.boost(); v.addScaledVector(want, 12); t.copy(want).normalize(); ring(p.x, p.y + .9, p.z, 3.2, .4, t.clone()); } boosting = go;
+    if (go && !boosting) { sound.boost(); v.addScaledVector(want, 2.5); t.copy(want).normalize(); ring(p.x, p.y + .9, p.z, 3.2, .4, t.clone()); } boosting = go;
     // straight down with power: the slam
     alt = p.y - floor(p.x, p.y, p.z).y; const plunge = I.up < 0 && Math.hypot(I.moveX, I.moveZ) < .5 && !deep && !fl.wet && !held; if (plunge && !dive && (alt > 9 || boost)) dive = true; if (!plunge && v.y > -12) dive = false;
     if (dive && plunge) { v.x *= Math.exp(-2.5 * dt); v.z *= Math.exp(-2.5 * dt); v.y = Math.max(v.y - 95 * dt, -125); if (v.y < -70 && !diveBoom) { diveBoom = true; ring(p.x, p.y + 2, p.z, 9, .45, null, [1.6, 1.8, 2]); ring(p.x, p.y + 1, p.z, 5, .35); tone('sine', 70, 30, .5, .5); onBump(.4); } }
-    else if (go) { t.copy(want).normalize(); const along = Math.max(v.dot(t), 0); v.lerp(t.multiplyScalar(Math.max(along, V * .985)), 1 - Math.exp(-2.6 * dt)); v.addScaledVector(want.normalize(), (PUSH + (deep ? 0 : Math.min(V, TOP) * GAIN)) * dt * (held ? .5 : 1) * (1 - storm.k * .55)); { const s = v.length(); if (s > TOP) v.multiplyScalar(TOP / s); } if (storm.k > .5 && V > 95) v.multiplyScalar(Math.exp(-dt * 1.5)); } else { want.multiplyScalar(Math.max(CRUISE * (1 - storm.k * .35), n > .1 ? V * .9 : 0)); { const e = 1 - .8 * clamp(nigh.x, 0, 1); want.x *= e; want.z *= e; }      // coming in to land: shed speed until the legs can run with it
-     v.lerp(want, 1 - Math.exp(-((n > .1 ? 2.4 : 1.7) + smooth(60, 400, V) * (want.dot(v) < 0 ? 3.4 : 1.6)) * dt)); }      // letting go brakes harder the faster you are; pulling back hardest of all
+    else if (go) { t.copy(want).normalize(); const along = Math.max(v.dot(t), 0); v.lerp(t.multiplyScalar(Math.max(along, V * .985)), 1 - Math.exp(-2.6 * dt)); { const n2 = Math.ceil(dt * 90), h2 = dt / n2, part = (held ? .5 : 1) * (1 - storm.k * .55); let gain = 0; for (let i = 0; i < n2; i++) gain += push(deep ? 0 : Math.min(V + gain, TOP)) * (deep ? 2 : 1) * part * h2; v.addScaledVector(want.normalize(), gain); } { const s = v.length(); if (s > TOP) v.multiplyScalar(TOP / s); } if (storm.k > .5 && V > 95) v.multiplyScalar(Math.exp(-dt * 1.5)); } else { want.multiplyScalar(CRUISE * (1 - storm.k * .35)); { const e = 1 - .8 * clamp(nigh.x, 0, 1); want.x *= e; want.z *= e; }      // coming in to land: shed speed until the legs can run with it
+     v.lerp(want, 1 - Math.exp(-((n > .1 ? (V > CRUISE + 4 && want.dot(v) > 0 ? 1.5 : 2.4) : 1.7) + smooth(60, 400, V) * (want.dot(v) < 0 ? 3.4 : n > .1 ? .5 : 1.6)) * dt)); }      // letting go of the power brings you back to cruising speed in about two seconds, letting go of everything stops you, pulling back soonest of all
     if (!dive && !boost && I.up < 0 && alt < 12 && !fl.wet) v.y = Math.max(v.y, -2.7 - alt * 1.7);      // easing down on to its feet
     if (jump.push > 0) { const h = Math.min(dt, jump.push); jump.push -= dt; v.y += (jump.vy - 2.6) / .24 * h; }      // the legs straighten and the jets take over: no sudden start
     if (deep) v.multiplyScalar(Math.exp(-dt * Math.max(0, V - 8) * .035)); brake = clamp(spring(br, n < .1 && V > 9 && !deep ? 1 : 0, 9, dt), 0, 1);
@@ -392,7 +394,7 @@ export function createSuit({ scene, player, city, craft, combat, blast, life, mo
     const steps = Math.max(1, Math.ceil(V * dt / 1.4)), h = dt / steps;
     for (let i = 0; i < steps; i++) {
       const x = p.x + v.x * h, z = p.z + v.z * h; let y = p.y + v.y * h; const roof = city.roofAt(x, z);
-      if (roof > 2.5 && y < roof - 1.8 && y > -1) { const a = city.roofAt(x, p.z), b = city.roofAt(p.x, z), hard = V > 24; if (hard) { onBump(Math.min(1, V / 120)); spark(p.x, y + 1, p.z, 14, 6, AMBER); smoke(p.x, y + 1, p.z, 6, 3, 1, .45); } if (!(a > 2.5 && y < a - 1.8)) { v.z *= -.15; p.x = x; } else if (!(b > 2.5 && y < b - 1.8)) { v.x *= -.15; p.z = z; } else { v.x *= -.2; v.z *= -.2; } p.y = y; continue; }
+      if (roof > 2.5 && y < roof - 1.8 && (y > -1 || groundY(x, z) > y + .3)) { const a = city.roofAt(x, p.z), b = city.roofAt(p.x, z), hard = V > 24; if (hard) { onBump(Math.min(1, V / 120)); spark(p.x, y + 1, p.z, 14, 6, AMBER); smoke(p.x, y + 1, p.z, 6, 3, 1, .45); } if (!(a > 2.5 && y < a - 1.8)) { v.z *= -.15; p.x = x; } else if (!(b > 2.5 && y < b - 1.8)) { v.x *= -.15; p.z = z; } else { v.x *= -.2; v.z *= -.2; } { const g = floor(p.x, y, p.z); p.y = g.wet ? y : Math.max(y, g.y + .02); } continue; }
       p.x = x; p.z = z; const g = floor(x, y, z); if (y < 2.4 && !g.wet) { const q = city.resolveCircle(x, z, .5); if (q.hit) { p.x = q.x; p.z = q.z; const d = v.x * q.nx + v.z * q.nz; if (d < 0) { v.x -= q.nx * d * 1.1; v.z -= q.nz * d * 1.1; } } }
       const was2 = deep; deep = g.wet && y < g.sea - (deep ? .15 : .7); if (deep !== was2) { if (deep) { water.enter(x, z, V, V > .1 ? Math.abs(v.y) / V : 1); tell('Under water. Seals good.', 20); } else water.leave(x, z, V, v.x, v.z); if (V > 25) onBump(clamp(V / 160, .1, .7)); }
       if (y <= g.y + .02 && v.y <= .5) {

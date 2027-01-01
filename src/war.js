@@ -38,7 +38,8 @@ export function createWar({ scene, city, craft, combat, police, blast, life, aud
     return hit ? { t: best, thing: hit } : null;
   }
   function hurt(q, n, dir = null) {
-    if (!q || q.down) return false; if (q.air) { police.air.hurt(n); return police.air.state !== 'hunt'; }
+    if (!q || q.down) return false; if (n >= 60 && (q.air || q.c?.type === 'heli' || q.c?.type === 'fighter')) n *= 3;      // a missile or a blast that reaches an aircraft ends it; bullets have to work for it
+    if (q.air) { police.air.hurt(n); return police.air.state !== 'hunt'; }
     q.hp -= n; if (q.c && !q.foe && n > 5) police.crime?.('shot', me.x, me.z); if (q.hp > 0) return false; kill(q, dir); return true;
   }
   function kill(q, dir) {
@@ -133,6 +134,7 @@ export function createWar({ scene, city, craft, combat, police, blast, life, aud
     if (life?.spawnCar && life.tanks !== false && !me.wet && tanks.length < (mobile ? T.tanksPhone : T.tanks) && tankT <= 0 && me.y < 30) { tankT = 9; let best = null, n = 0; for (const p of city.nodes || life.nodes || []) { const d = Math.hypot(p.x - me.x, p.z - me.z); if (d > 75 && d < 160 && Math.random() * ++n < 1) best = p; } const k = best && war.tankType && life.spawnCar({ type: war.tankType, x: best.x, z: best.z, h: Math.atan2(me.x - best.x, me.z - best.z) }); if (k) { combat.extraCars.push(k); tanks.push({ k, fire: 4, lookT: 0, can: false }); once('tank', 'Tanks on the street. Rockets hurt them, bullets do not.'); } }
     if (me.wet && boatT <= 0 && count('patrol') < (mobile ? 1 : T.boats)) { boatT = 6; for (let i = 0; i < 16; i++) { const [x, z] = afar(R(90, 140)); if (city.isWater(x, z) && city.heightAt(x, z) < -1.4 && !city.resolveCircle(x, z, 5).hit) { enlist('patrol', x, -.5, z, Math.atan2(me.x - x, me.z - z)); once('boat', 'Navy patrol boats behind you.'); boatT = T.boatAgain * .4; break; } } }
   }
+  const copter = { lookT: 0, can: false, see: 0, fire: 1.5, rounds: 0 };
   const war = {
     trigger: false, get lock() { return lock; }, mine, all, units, tanks, tankType: 'tank', ray, hurt, refresh, list: () => all, get sees() { return sees; },
     begin() { hot = 0; gunT = T.first; jetT = T.jetFirst; tankT = T.tankFirst; boatT = T.boatFirst; told = {}; },
@@ -141,7 +143,9 @@ export function createWar({ scene, city, craft, combat, police, blast, life, aud
       if (!(dt > 0)) return; dt = Math.min(dt, .1); clock += dt; const jump = Math.hypot(ctx.x - me.x, ctx.z - me.z) > 20; if (!jump) { const k = Math.min(1, dt * 6); me.vx += ((ctx.x - me.x) / dt - me.vx) * k; me.vz += ((ctx.z - me.z) / dt - me.vz) * k; } else me.vx = me.vz = 0;
       me.x = ctx.x; me.z = ctx.z; me.y = ctx.y ?? 0; me.mode = ctx.mode; me.inside = !!ctx.inside; me.wet = city.isWater(me.x, me.z) && me.y < 4; const L = ctx.dead ? 0 : police.level; if (L >= 5 && level < 5) war.begin(); level = L;
       if (level >= 5) { for (const q of units) q.leave = false; muster(dt); } else for (const q of units) q.leave = true;
-      for (const q of [...units]) if (!q.down) (q.c.type === 'heli' ? gunship : q.c.type === 'fighter' ? jet : patrol)(q, dt); for (const t of [...tanks]) tank(t, dt); for (const q of [...falling]) fall(q, dt); sees = units.some((q) => !q.down && !q.leave && q.see > .3) || tanks.some((t) => t.can);
+      for (const q of [...units]) if (!q.down) (q.c.type === 'heli' ? gunship : q.c.type === 'fighter' ? jet : patrol)(q, dt); for (const t of [...tanks]) tank(t, dt); for (const q of [...falling]) fall(q, dt);
+      { const A = police.air; if (A?.state === 'hunt' && level >= 4) { const q = copter, far = Math.hypot(me.x - A.x, me.z - A.z); q.lookT -= dt; if (q.lookT <= 0) { q.lookT = .2; q.can = far < T.see && clear(A.x, A.y + .5, A.z, me.x, me.y + 1.4, me.z); } q.see = q.can ? Math.min(1.5, q.see + dt) : Math.max(0, q.see - dt * 2); if (!ctx.dead) gun(q, dt, A.x + Math.cos(A.h || 0) * 1.3, A.y + 1, A.z - Math.sin(A.h || 0) * 1.3, far); } }      // a marksman in the door of the police helicopter
+      sees = units.some((q) => !q.down && !q.leave && q.see > .3) || tanks.some((t) => t.can);
       for (let i = shells.length - 1; i >= 0; i--) { const p = shells[i]; p.t += dt; const k = Math.min(1, p.t / p.fly); p.x = lerp(p.x0, p.tx, k); p.z = lerp(p.z0, p.tz, k); p.y = lerp(p.y0, p.ty, k * k); if ((p.due -= dt) <= 0) { p.due = .03; blast.puff(p.x, p.y, p.z, { life: .5, vy: .2, s0: .25, s1: .8, heat: Math.random() < .3 ? 1.2 : 0 }); } if (k >= 1) { shells.splice(i, 1); busy = true; blast.explode(p.tx, p.tz, { y: p.ty, mate: true }); busy = false; } }
       refresh(); const c = craft.active, armed = c && !c.S.remote && !me.inside && !ctx.dead; if (armed) mounted(dt, c); else { lock = null; war.trigger = false; } flyMine(dt); showLock(armed);
     },

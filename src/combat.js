@@ -18,7 +18,7 @@ export const WEAPONS = {
 const LOADED = Object.keys(WEAPONS).filter((k) => !WEAPONS[k].melee), rounds = () => Object.fromEntries(LOADED.map((k) => [k, 0]));
 const T = {
   regenWait: 4, regenRate: 5, regenTo: 50,
-  comboWindow: 0.9, lockRange: 35, lockCone: 1.05,
+  comboWindow: 0.9, lockRange: 35, lockCone: 1.05, runAim: 0.28,      // runAim: how long the gun stays up after a shot on the run (s)
   maxEnemies: 10, maxOfficers: 6, maxCrew: 3, maxArmy: 8, bodyTime: 7,
   personR: 0.32, personH: 1.8, carHit: 0.4,
   // incoming fire: never more than one hit per gap, so a crowd of shooters stays survivable
@@ -321,15 +321,16 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
   }
   function turnPlayer(h) {
     if (ctx.mode === 'car' || !player?.state) return;
+    if (player.face) return player.face(h);      // within a few frames, not in one
     player.state.h = h; if (player.object3D) player.object3D.rotation.y = h;
   }
   const blindSpread = 0.075;
   function shoot(w) {
     const kind = state.weapon;
-    mags[kind]--; state.mag = mags[kind]; cool = w.rate; aimT = 1.2;
+    mags[kind]--; state.mag = mags[kind]; cool = w.rate; aimT = player?.state?.run ? T.runAim : 1.2;
     const y = playerY();
     const heading = api.target ? Math.atan2(api.target.x - ctx.x, api.target.z - ctx.z) : ctx.yaw;
-    const blind = api.blind; if (!blind) turnPlayer(heading);
+    const blind = api.blind; if (!blind && !(player?.state?.speed > 0.4)) turnPlayer(heading);      // on the move the chest turns to the shot and the legs go on where they were going
     M.set(ctx.x + Math.sin(heading) * 0.55, y + 1.42, ctx.z + Math.cos(heading) * 0.55); player?.muzzle?.(M);
     // where the player means to hit
     if (api.target) E.set(api.target.x, api.target.y, api.target.z);
@@ -548,7 +549,9 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
 
     flyBombs(dt);
     aimT -= dt;
-    if (!w.melee) { const on = able && (held || aimT > 0 || !!api.target); player?.aim?.(on && !api.blind && !api.wait, ctx.pitch); if (on && aimT > 0 && !api.blind && !api.wait) turnPlayer(api.target ? Math.atan2(api.target.x - ctx.x, api.target.z - ctx.z) : ctx.yaw); }
+    const run = !!player?.state?.run; if (run && !held) aimT = Math.min(aimT, T.runAim);
+    // somebody in the sights raises the gun only while you are not running: a target near you must never hold you at a walk
+    if (!w.melee) player?.aim?.(able && !api.blind && !api.wait && (held || aimT > 0 || (!!api.target && !run)), ctx.pitch, api.target ? Math.atan2(api.target.x - ctx.x, api.target.z - ctx.z) : null);
     else player?.aim?.(false, 0);
 
     for (let i = enemies.length - 1; i >= 0; i--) { const e = enemies[i]; if (e.actor.gen !== e.gen || !e.actor.active) enemies.splice(i, 1); else if (e.actor.alive && !ctx.inside) enemyMind(e.actor, dt); }

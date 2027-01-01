@@ -252,15 +252,16 @@ export function createRider(player) {
     }
   }
   return { saddles: SADDLES, get on() { return !!car; },
-    mount(c) { if (car === c) return; if (car) this.dismount(); car = c; before = player.poser; player.poser = pose; player.grip([1, 1]); c.rider = player.object3D; },
+    mount(c) { if (car === c) return; if (car) this.dismount(); car = c; player.poser = pose; player.grip([1, 1]); c.rider = player.object3D; },
     /** every frame, for whoever is flying or sailing c (null: nobody). seen: from outside */
     craft(c, dt, seen) {
       const S = c && SADDLES[c.type]; if (!S) { if (car?.flown) this.dismount(); return; }
       if (car?.flown !== c) this.mount({ flown: c, object3D: c.object3D, sprung: c.object3D, state: c.state, stance: { stand: 0, lean: 0, lift: 0, crank: 0 }, kit: { id: c.type, bike: S, fork: { position: new THREE.Vector3(), localToWorld: (v) => c.object3D.localToWorld(v) } } });
       player.setVisible(seen); this.update(dt);
     },
-    dismount() { if (!car) return; car.rider = null; car = null; player.poser = before; player.grip(null); player.object3D.rotation.set(0, spot.h, 0); },
+    dismount() { if (!car) return; car.rider = null; car = null; if (player.poser === pose) player.poser = null; player.grip(null); player.object3D.rotation.set(0, spot.h, 0); },
     update(dt) {
+      if (player.poser !== pose) player.poser = pose;      // a suit or hero that finishes coming off clears it: then you would stand on the saddle
       const S = car.kit.bike; car.object3D.updateMatrixWorld(true); V.fromArray(S.hip); car.sprung.localToWorld(V); spot.x = V.x; spot.z = V.z; spot.y = V.y - 1; spot.h = car.state.h; spot.speed = 0;
       const f = car.flown ? E.setFromQuaternion(car.sprung.quaternion, 'YXZ') : car.sprung.rotation; player.float(dt, f.x, f.z); } };
 }
