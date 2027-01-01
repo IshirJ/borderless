@@ -195,7 +195,7 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
       if (a.w.ragdoll) a.w.ragdoll(dx * 3.5, 2, dz * 3.5); else a.w.object3D.rotation.x = -1.5;
       a.w.die?.();
       if (a.kind === 'enemy') dropCash(a.x + dx * 0.8, a.z + dz * 0.8, a.cash);
-      if (a.kind === 'police' || a.kind === 'army') api.onCrime('copkill', a.x, a.z); else if (!mine) api.onCrime('kill', a.x, a.z);
+      if (a.kind === 'police' || a.kind === 'army') api.onCrime('copkill', a.x, a.z); else if (!mine) api.onCrime(a.kind === 'enemy' ? 'foe' : 'kill', a.x, a.z);      // gang members who came for you: two stars at most
       return true;
     }
     if (heavy) a.w.ragdoll?.(dx * 3, 1.5, dz * 3); else { a.w.flinch?.(dx, dz); a.hurtT = 0.55; a.limp = a.hp < a.maxHp * 0.6; if (random() < 0.22) a.w.ragdoll?.(dx * 2.2, 0.8, dz * 2.2); }

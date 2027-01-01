@@ -2,7 +2,7 @@
 const T = {
   maxCars: 4, maxOfficers: 6,
   cars: [0, 1, 3, 4, 4, 4], speed: [0, 14, 20, 28, 29, 27], escape: [0, 12, 18, 25, 30, 36], grace: 18,
-  heat: { assault: 10, shot: 6, kill: 30, copkill: 60, explosion: 30 }, floor: { copkill: 60, kill: 30, explosion: 30 }, levelAt: [0, 1, 30, 60, 150, 300], keepUp: .5,
+  heat: { assault: 10, shot: 6, foe: 15, kill: 30, copkill: 60, explosion: 30, collapse: 90 }, floor: { copkill: 60, kill: 30, explosion: 30, collapse: 130 }, levelAt: [0, 1, 30, 60, 130, 220],
   witness: 30, officerSight: 45, carSight: 55,
   firstCar: 5, nextCar: 4, spawnMin: 75, spawnMax: 150, drop: 190,
   arrestReach: 2.3, arrestCarReach: 3.4, arrestSpeed: 1.6, arrestTime: 2.5,
@@ -27,7 +27,7 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
   const liveCars = () => { let n = 0; for (const s of slots) if (s.on) n++; return n; };
 
   function witnessed(kind, x, z) {
-    if (kind === 'copkill') return true;                 // the officer saw it happen
+    if (kind === 'copkill' || kind === 'collapse') return true;                 // the officer saw it happen; a falling building the whole town hears
     if (level > 0 && seen) return true;
     for (const o of officers) { const a = o.actor; if (a && a.alive && !a.w.down && dist(a.x, a.z, x, z) < T.officerSight && combat.sight(a.x, a.z, x, z)) return true; }
     for (const s of slots) if (s.on && dist(cx(s.car), cz(s.car), x, z) < T.carSight && combat.sight(cx(s.car), cz(s.car), x, z)) return true;
@@ -39,7 +39,7 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
     return false;
   }
   const levelOf = (h) => { let n = 0; while (n < 5 && h >= T.levelAt[n + 1]) n++; return n; };
-  const NEWS = ['', 'Someone called the police. A car is on its way.', 'They are shooting now, and they have shotguns.', 'Roadblocks, vests and submachine guns.', 'Rifles, and a helicopter. Get out of the light.', 'Armoured vans and heavy units. They want you stopped.'];
+  const NEWS = ['', 'Someone called the police. A car is on its way.', 'They are shooting now, and they have shotguns.', 'Roadblocks, vests and submachine guns.', 'Rifles, and a helicopter. Get out of the light.', 'The army is on its way: soldiers, tanks, gunships and jets.'];
   function raise(to) {
     const next = levelOf(to); heat = to;
     if (next > level) { level = next; carT = Math.min(carT, T.firstCar); blockT = 3; rearm(); say(NEWS[next], 'bad'); }
@@ -49,9 +49,9 @@ export function createPolice(scene, { world, life = null, combat, audio = null, 
     let h = Math.max(heat + T.heat[kind], T.floor[kind] ?? 0);
     // hurting or shooting near an officer is violence
     if (kind === 'assault' || kind === 'shot') for (const o of officers) { const a = o.actor; if (a && a.alive && dist(a.x, a.z, x, z) < 30) { h = Math.max(h, T.levelAt[2]); break; } }
-    // other crimes alone never bring the roadblocks; once those are up, keeping up the fight still makes it worse
+    // fists and shots alone never bring the roadblocks. Killing, bombs and falling buildings do, and in the end the army
     if (kind !== 'copkill') chase = Math.max(0, chase - 20);
-    if (kind !== 'copkill') h = heat >= T.levelAt[3] ? heat + T.heat[kind] * T.keepUp : Math.min(h, Math.max(heat, T.levelAt[3] - 1));
+    if (kind === 'assault' || kind === 'shot' || kind === 'foe') h = heat >= T.levelAt[3] ? heat + T.heat[kind] * .5 : Math.min(h, Math.max(heat, T.levelAt[3] - 1));
     last.x = x; last.z = z; unseen = -T.grace;
     if (level === 0) carT = T.firstCar;
     raise(h);

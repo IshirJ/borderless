@@ -58,11 +58,14 @@ import { createCrime } from './crime.js';
 import { createMoves } from './moves.js';
 import { createArsenal } from './arsenal.js';
 import { createHeights } from './heights.js';
+import { createControls } from './controls.js';
 import { createHold } from './hold.js';
 import { createLoadout } from './loadout.js';
 import { patchGI, loadGI, bakeGI } from './gi.js';
 
 const mobile = matchMedia('(pointer: coarse)').matches;
+// a laptop's graphics chip fills five times a phone's pixels: what is far away is drawn a little sooner in its light form. ?best in the link gives the longest distances
+const best = new URLSearchParams(location.search).has('best');
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -72,10 +75,10 @@ const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: params.has('nofx'), depth: params.has('nofx'), powerPreference: 'high-performance' });
 // quality: resolution scales with measured frame time, the HUD stays at native resolution
 const lite = mobile && boot.falls > 0 || params.has('lite');      // the phone closed the page last time: start lighter
-const native = devicePixelRatio || 1, maxRatio = Math.min(native, lite ? 1.1 : mobile ? 1.5 : 2), minRatio = Math.min(native, 1);
-let pixelRatio = Math.min(maxRatio, lite ? 1 : mobile ? 1.3 : 1.3);
+const native = devicePixelRatio || 1, maxRatio = Math.min(native, lite ? 1.1 : 1.5), minRatio = Math.min(native, mobile ? 1 : .8);
+let pixelRatio = Math.min(maxRatio, lite ? 1 : mobile ? 1.3 : 1.15);
 const sharp = native > 1 && !params.has('nofx');      // the canvas keeps one size (a computer: the screen's own, a phone: the most it ever draws) and look.js fills it: giving a canvas a new size stops the picture for 40 ms
-renderer.setPixelRatio(sharp ? Math.min(native, mobile ? maxRatio : 2) : pixelRatio);
+renderer.setPixelRatio(sharp ? Math.min(native, mobile ? maxRatio : best ? 2 : 1.5) : pixelRatio);
 renderer.debug.checkShaderErrors = params.has('auto');      // asking for shader logs stalls the first sight of anything new; only the tests need it
 // colour grade inside the tone mapper, so it costs no extra full-screen pass: cool shadows, warm highlights, gentle contrast
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
@@ -129,8 +132,8 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 const sun = new SunLight('#ffd6ab', 6.8);
 sun.position.copy(sunDir);
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
-sun.shadow.camera.far = mobile ? 80 : 170;
+sun.shadow.mapSize.setScalar(mobile ? 1024 : best ? 2048 : 1536);
+sun.shadow.camera.far = mobile ? 80 : best ? 170 : 130;
 sun.shadow.normalBias = 0.05; sun.shadow.radius = mobile ? 1.4 : 2.5; smallShadow(renderer, sun); const turnShadow = shareShadow(sun), slices = createSlices(), quiet = quietBones(), horizon = createHorizon(), viewList = createViewList(renderer, horizon), still = [], towns = [];
 scene.add(sun);
 const hemi = new THREE.HemisphereLight('#a9c7ea', '#a07a52', 0.35);
@@ -151,7 +154,7 @@ const city = createWorld(scene, { mobile, tex }); city.sea.setSky(skyMap, SKY_TU
 const metro = createMetro({ scene, mobile, maps: city.maps, ...city.kits }); metro.join(city);
 const race = createRaceIsland({ scene, maps: city.maps, kits: city.kits, mobile }); race.join(city);      // the race island, further out
 let fine = false;      // tests: draw every triangle whatever the distance
-const cullWorld = chunkWorld(city.group, { cell: mobile ? 150 : 120, propRange: mobile ? 220 : 480 });
+const cullWorld = chunkWorld(city.group, { cell: mobile ? 150 : 120, propRange: mobile ? 220 : best ? 480 : 340 });
 const cullView = () => cullWorld(camera.position, fine ? 0 : 1.7 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height);
 const nature = params.has('bake') ? null : createNature({ scene, city, mobile });
 const car = createCar(carModel);
@@ -352,10 +355,11 @@ function fightHud(dt) {
   $('gun').classList.toggle('on', s.weapon !== 'fists' && (game.mode === 'foot' || s.weapon === 'smg')); put('gunName', s.weapon === 'fists' ? '' : W.name); put('gunMag', W.melee ? '' : String(s.mag)); put('gunAmmo', W.melee ? '' : String(s.ammo[s.weapon])); put('fire', suit?.on ? 'Fire' : W.melee ? 'Hit' : W.thrown ? 'Throw' : 'Fire');
   const L = police.level, w = $('wanted'); w.classList.toggle('on', L > 0); w.classList.toggle('hidden-from', police.searching > 0);
   for (let i = 0; i < 5; i++) w.children[i].classList.toggle('lit', i < L);
-  put('wantedText', police.arrest > .05 ? 'Move, or be arrested' : police.searching > 0 ? 'Out of sight' : ''); tidy.update();
+  put('wantedText', police.arrest > .05 ? 'Move, or be arrested' : police.searching > 0 ? 'Out of sight' : ''); tidy.update(); controls?.update();
 }
 function surfaceAt(x, z) { return city.surfaceAt(x, z); }
 const tidy = createTidy({ game, combat, police, player });
+let controls = null;      // the key bar on a computer; made once the suit and the heroes exist
 function buzz(ms) { pad?.shake(ms, Math.min(1, ms / 60)); try { navigator.vibrate?.(ms); } catch (e) { /* unsupported on iPhone */ } }
 // any view or mode change glides from the current camera instead of cutting
 function glide() { fx.from.copy(camera.position); fx.fromQ.copy(camera.quaternion); fx.blend = 0; camInit = false; }
@@ -371,7 +375,7 @@ addEventListener('keydown', (e) => {
     if (phone) return;
     const n = +e.key; if (n > 0) $('rows').querySelectorAll('button')[n - 1]?.click(); return;
   }
-  keys.add(e.code); if (suit.on && suit.key(e.code)) return;      // the suit has its own weapons
+  if (game.started && controls?.key(e.code)) return; keys.add(e.code); if (suit.on && suit.key(e.code)) return;      // the suit has its own weapons
   if (heroes.on && heroes.key(e.code)) return; if (game.started && e.code === 'KeyJ') return void heroes.openWheel(); if (heroes.wheelOpen && e.code === 'Escape') return void heroes.openWheel(false);
   if (game.started && moves.key(e.code)) return;
   if (e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter') act();
@@ -436,7 +440,6 @@ $('start').addEventListener('click', () => {
   const resumed = game.paused; game.paused = false;
   game.started = true; document.body.classList.add('playing');
   audio.start(); audio.resume(); audio.click(); glide(); if (!resumed) game.yaw = player.state.h;
-  setTimeout(() => $('keys').classList.add('gone'), 14000);
   if (!mobile) canvas.requestPointerLock?.()?.catch?.(() => {});
 });
 function tune() { if (game.mode !== 'car') return; station = (station + 1) % radio.stations.length; radio.play(station); say('Radio: ' + (radio.name || 'Off')); }
@@ -530,6 +533,7 @@ Object.assign(shared, { blast, suit, mobile, craft, game, flying: () => suit.fly
 crew = shared.crew = createCrew(shared, jobs); army = createArmy(shared); const war = createWar({ scene, city, craft, combat, police, blast, life, audio, camera, say, mobile, ruin: () => ruin, cannon: () => tank }); shared.war = war; police.eyes = () => war.sees; if (police.air) police.air.onWreck = (x, y, z) => { blast.explode(x, z, { y: y + .5 }); ruin.hit({ x, y: y + 1, z, kind: 'blast', power: 2 }); }; suit.force.targets = war; combat.onCrime = (k, x, z) => { army.noise(k, x, z); return police.crime(k, x, z); };
 heroes = createHeroes({ scene, player, makeBody: () => createPlayer(people), city, combat, life, blast, suit, debris: () => debris, mobile, say, onBump: (k) => { fx.shake = Math.max(fx.shake, k); }, prepare: compileNow, look: () => facing(), cash: (n) => combat.onCash?.(n), busy: () => game.mode !== 'foot' || !!places.inside,
   onFoot: () => { if (game.mode !== 'foot' || places.inside) { say('On foot, out in the open.', 'bad'); return false; } if (suit.on) suitUp(); player.setVisible(game.view === 'third'); } });
+controls = createControls({ game, suit, heroes, craft, mobile });
 moves = createMoves({ scene, player, city, life, combat, audio, say, game, car, camera, mobile, suit, street, buzz, places: () => places, aim: (on) => { aimState.held = on; }, danger: () => police.level > 0 || moves.fightNear(), dust: (x, y, z) => craft.puff(x, y, z, .35, .7) });
 const arsenal = createArsenal({ scene, combat, blast, player, life, city, ground, audio, mobile, camera, game, car, aimState, moves, suit, craft, say, places: () => places });
 shared.arsenal = arsenal;
@@ -780,6 +784,7 @@ function wallSound(x, y, z) { const p = player.state, dx = x - p.x, dz = z - p.z
 const snd = { mode: 'foot', firstPerson: false, speed: 0, throttle: 0, slide: 0, shoreDistance: 60 };
 function hurt(k) { k *= race.soft; if (car.type === 'tank') k *= .25; damage = Math.min(100, damage + k * k * 34); if (damage >= 100 && !carDead && !blast.burning.some((b) => b.own)) { blast.ignite(null, car); say('The engine is on fire. Get out.', 'bad'); } jobs.damage(k); missions.damage(k); }
 let coming = null, last = performance.now(), hudT = 0, frames = 0, span = 0, worst = 0;
+let saving = false;      // the computer draws at 30 to save power: said once
 const pace = createPace({ min: minRatio, max: maxRatio, start: pixelRatio, apply: (v) => { pixelRatio = v; if (sharp) fxLook.scale = v; else { renderer.setPixelRatio(v); resize(); } } });
 const meter = params.has('fps') && document.body.appendChild(Object.assign(document.createElement('output'), { id: 'fps' }));   // add ?fps to the link to read the real frame rate on any device
 if (meter) meter.style.cssText = 'position:fixed;top:env(safe-area-inset-top,0);left:50%;translate:-50% 0;z-index:99;padding:4px 10px;font:600 13px ui-monospace,monospace;color:#f3ece0;background:rgba(20,23,27,.8);border-radius:0 0 12px 12px;pointer-events:none';
@@ -885,6 +890,7 @@ function frame(now) {
   if (gi) gi.intensity = outside ? weather?.state.gi ?? 1 : 0; heights.after(camera.position); draw(dt); if (photo.on) photo.after();
   const own = ownMs = performance.now() - began; slices.after(began, coming ? Math.min(20, (coming.fast ? 15 : 6) + (now - coming.at) / 400) : suit.flying ? 5 : 2);      // a city has a deadline: the longer it has been coming, the more of each frame it gets
   if (pace.tick(raw, own)) fxLook.state.rays = false;      // last resort
+  if (!mobile && !saving && pace.beat > .03 && game.started) { saving = true; say('Low Power Mode is halving your frame rate. Plug in, or turn it off in Battery settings.', 'bad'); }
   if (meter) { frames++; span += raw; worst = Math.max(worst, raw); if (span > 1) { meter.textContent = `${Math.round(frames / span)} fps · worst ${Math.round(worst * 1000)} ms · ${Math.round(renderer.info.render.triangles / 1000)}k tris · scale ${pixelRatio.toFixed(2)}`; worst = frames = span = 0; } }
 }
 renderer.setAnimationLoop(frame);
@@ -957,7 +963,7 @@ function keepCities() {
   const onWay = (C) => { let d = 1e9; for (let s = 0; s <= (sp > 60 ? 14 : 0); s++) d = Math.min(d, cityGap(C, p.x + v?.x * s || p.x, p.z + v?.z * s || p.z)); return d; }, left = (C) => sp > 300 && [C.x0, C.x1].every((x) => [C.z0, C.z1].every((z) => (x - p.x) * v.x + (z - p.z) * v.z < -40 * sp)), trim = (n) =>      // left: all of it is behind you, and at this speed it is out of reach in a blink
      { const far = (id) => (left(all[id]) ? 1e8 : onWay(all[id])), L = held().sort((a, b) => far(b) - far(a)); while (L.length > n && far(L[0]) > 300 && metro.drop(L[0])) L.shift(); return L.length <= n; };
   metro.hold = () => held().length >= most && !trim(most - 1) && (sp > 300 ? 'wait' : 'drop');      // you stopped: what was being prepared is not needed
-  trim(most); if (sp < 60) { if (!coming && (held().length < most || !metro.wants(p.x, p.z) || trim(most - 1))) metro.near(p.x, p.z, mobile ? 1500 : 5200); return; }
+  trim(most); if (sp < 60) { if (!coming && (held().length < most || !metro.wants(p.x, p.z) || trim(most - 1))) metro.near(p.x, p.z, mobile ? 1500 : best ? 5200 : 2600); return; }
   if (coming && sp <= 300) return; const due = new Map(); for (let s = 0; s <= 14; s += Math.max(.25, 500 / sp)) for (const [id, gap] of metro.missing(p.x + v.x * s, p.z + v.z * s, sp > 300 ? 300 : 900)) { let d = due.get(id); if (!d) due.set(id, d = { id, s, over: 99 }); if (!gap && d.over > 90) d.over = s; }      // at speed only what you really fly over
   // in the order you reach them, unless one you only pass beside would make the one you fly over late
   let [next, ...others] = due.values(); if (!next) return; const main = others.sort((a, b) => a.over - b.over)[0]; if (next.over > 90 && main?.over < 90 && metro.takes(next.id) + metro.takes(main.id) > main.over * 1000 - 500) next = main;

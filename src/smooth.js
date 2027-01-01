@@ -47,7 +47,7 @@ export function createPace({ min, max, start, apply }) {
       quick = raw < .0215 ? quick + 1 : 0; if (beat > .03 && quick > 30) beat = 1 / 60;
       if (raw > beat * 1.29) { calm = 0; late += own < 12 || own < raw * 650 ? 1 : .15; }      // Safari counts part of the drawing as our time, so long lateness always counts in the end
       else { calm += raw; late = Math.max(0, late - .2); }
-      if (late >= 6 && rest <= 0) { late = 0; rest = .6;
+      if (late >= 5 && rest <= 0) { late = 0; rest = .6;
         if (k <= min + .01) { if (raw < .036 && beat < .03) { beat = 1 / 30; lid = max; set(start); return false; } return true; }      // fewer pixels did not help and it runs at an even 30: the device is saving power. Give the sharpness back and keep to that beat
         if (raised < 10) { lid = k - .05; lidT = 90; } set(k - .15); }
       else if (calm > 4 && k < lid - .01) { calm = 0; raised = 0; set(Math.min(lid, k + .05)); }
