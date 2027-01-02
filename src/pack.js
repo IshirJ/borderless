@@ -28,10 +28,28 @@ export function flatten(g) {
   (wide ? new Uint32Array(buf, o, ni) : new Uint16Array(buf, o, ni)).set(g.i.view()); for (const k in g) g[k].length = 0;
   return { raw: new Uint8Array(buf), nv, ni, wide, far, c: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 };
 }
-export async function squeeze(q) { if (can) { q.zip = await pipe(q.raw, new CompressionStream('deflate-raw')); q.raw = null; } return q; }
+// The browser squeezes and opens on the page's own thread, in one go: up to 14 ms while a city is being built. So two helpers do it beside the page,
+// one to squeeze and one to open; the squeezed and opened bytes are handed back without being copied. Where a helper cannot be started, the page does it itself.
+const HELP = `onmessage=async(e)=>{const{k,d,zip}=e.data;try{const out=await new Response(new Blob([d]).stream().pipeThrough(new(zip?CompressionStream:DecompressionStream)('deflate-raw'))).arrayBuffer();postMessage({k,out},[out])}catch(x){postMessage({k,bad:String(x)})}}`;
+function helper(zip) {
+  let w = null, dead = typeof Worker !== 'function', calls = 0; const waits = new Map();
+  const fail = () => { dead = true; for (const p of waits.values()) p.no(new Error('packing helper')); waits.clear(); w?.terminate(); w = null; };
+  /** -> the bytes, or null if the page has to do it */
+  return (d) => {
+    if (dead) return Promise.resolve(null);
+    if (!w) { try { w = new Worker(URL.createObjectURL(new Blob([HELP], { type: 'text/javascript' }))); } catch { dead = true; return Promise.resolve(null); } w.onerror = fail; w.onmessage = ({ data }) => { const p = waits.get(data.k); waits.delete(data.k); if (data.bad) p?.no(new Error(data.bad)); else p?.ok(new Uint8Array(data.out)); }; }
+    const k = ++calls; return new Promise((ok, no) => { waits.set(k, { ok, no }); w.postMessage({ k, d, zip }); }).catch((e) => { console.warn('pack', e.message); return null; });
+  };
+}
+const squeezer = helper(true), opener = helper(false);
+export async function squeeze(q) { if (can) { q.zip = await squeezer(q.raw) || await pipe(q.raw, new CompressionStream('deflate-raw')); q.raw = null; } return q; }
 
 /** { ... } -> geometry; the squeezed block stays for next time */
-export async function open(q) { return build(q, q.raw || await pipe(q.zip, new DecompressionStream('deflate-raw'))); }
+export async function open(q) {
+  if (q.raw) return build(q, q.raw);
+  const job = opener.works ? opener.ask(q.zip) : null; if (job) { try { return build(q, await job); } catch (e) { console.warn('pack', e.message); } }
+  return build(q, await pipe(q.zip, new DecompressionStream('deflate-raw')));
+}
 export function build(q, raw = q.raw) {
   const b = raw.buffer, g = new THREE.BufferGeometry(), { nv, ni } = q; let o = 0; const at = (T, n, size, norm) => { const a = new THREE.BufferAttribute(new T(b, o, nv * n), size, norm); o += nv * n * T.BYTES_PER_ELEMENT; return a; };
   g.setAttribute('position', at(Float32Array, 3, 3)); g.setAttribute('normal', at(Int8Array, 4, 4, true)); g.setAttribute('color', at(Uint8Array, 4, 4, true)); if (q.far) { g.setAttribute('aF', at(Float32Array, 4, 4)); const h = new Uint16Array(b, o, nv * 4); o += nv * 8; g.setAttribute('aS', new THREE.BufferAttribute(typeof Float16Array === 'function' ? new Float16Array(h.buffer, h.byteOffset, h.length) : Float32Array.from(h, THREE.DataUtils.fromHalfFloat), 4)); }

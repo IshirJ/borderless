@@ -926,6 +926,7 @@ const MUSCLE = [[9, 13], [10, 14], [3, 7], [4, 8], [1, 11], [1, 12], [0, 2], [3,
 const INERT = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'L_Clavicle', 'R_Clavicle', 'L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm', 'L_Hand', 'R_Hand'].map((n) => 'Bip01_' + n);
 
 /* ---------- animated body shared by player and pedestrians ---------- */
+const bounds = new WeakMap();      // measuring moves every corner of the skin by its bones: once for each shape, every later body of it is the same
 function createBody(model, object3D, outfit, who = {}) {
   const root = cloneSkinned(model.scene);
   const tilt = new THREE.Group(); tilt.add(root); tilt.rotation.order = 'YXZ';
@@ -935,7 +936,7 @@ function createBody(model, object3D, outfit, who = {}) {
   root.traverse((o) => {
     if (o.isBone || o.name.startsWith('Bip01')) { bones[o.name] = o; o.userData = { slot: list.length }; list.push(o); }
     // limbs leave the bind-pose bounds while moving: give culling some slack
-    if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.4; }
+    if (o.isSkinnedMesh) { let s = bounds.get(o.geometry); if (!s) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.4; bounds.set(o.geometry, o.boundingSphere.clone()); } else o.boundingSphere = s.clone(); }
   });
   const B = (n) => bones['Bip01_' + n];
   const hipBone = bones.Bip01;

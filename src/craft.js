@@ -7,6 +7,8 @@ import { smallNormals } from './optimize.js';
 import { AIR, AIR_BLOCKS } from './world.js';
 import { airModels } from './airmodels.js';
 import { MORE, MORE_HOMES, moreModels } from './airmore.js';
+import { createAirports, AIRCRAFT, airlinerModel } from './airport/airports.js';
+import { createPorts, BOATS, boatModels } from './ports/ports.js';
 
 const G = 9.81, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const V3 = THREE.Vector3;
@@ -55,6 +57,8 @@ const SPEC = {
   bizjet: { kind: 'plane', name: 'Calder private jet', v: 62, top: 135, push: 7, roll: 1.3, pitch: .6, span: 7, nose: 6.9, eye: [.3, 2.35, 4.7], cam: [21, 5.2], jet: true },
   fighter: { kind: 'plane', name: 'Kestrel fighter jet', v: 72, top: 210, push: 17, roll: 3.2, pitch: 1.15, span: 5, nose: 8, eye: [0, 2.68, 2.5], cam: [19, 4.6], jet: true, army: true },
   ...MORE,
+  ...AIRCRAFT,
+  ...BOATS,
   heli: { kind: 'heli', name: 'Harbour helicopter', nose: 2.7, span: 1.2, eye: [.4, 1.95, 1.0], cam: [14, 4] },
 };
 const Y = AIR.y, HOMES = [
@@ -68,10 +72,11 @@ export function createCraft({ scene, city, mobile }) {
     glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .06, metalness: .5 }), blur: new THREE.MeshBasicMaterial({ color: '#20242a', transparent: true, opacity: .16, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     burn: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2.6, .9), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }),
   };
-  buildField(scene, mats); mats.cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }); const MODELS = { ...airModels(mobile), ...moreModels(kit, mats) };
+  buildField(scene, mats); mats.cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: THREE.DoubleSide }); const MODELS = { ...airModels(mobile), ...moreModels(kit, mats), airliner: airlinerModel(mats), ...boatModels(mats) };
+  let made = 0, airports = null, ports = null;
   const f = new V3(), l = new V3(), u = new V3(), t = new V3(), t2 = new V3(), dq = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), mouse = { x: 0, y: 0 };
   const list = [], add = (type, x, z, h) => {
-    const i = list.length;
+    const i = made++;
     const S = SPEC[type], M = MODELS[type](), object3D = new THREE.Group(), cones = []; object3D.add(M.body);
     for (const [o] of M.spin || []) object3D.add(o.parent || o);
     for (const [bx, by, bz, r, up = 0] of M.burn || []) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, 1, 14, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -.5), mats.burn); c.position.set(bx, by, bz); c.rotation.x = up; c.visible = false; object3D.add(c); cones.push(c); }
@@ -150,7 +155,8 @@ export function createCraft({ scene, city, mobile }) {
       s.y = ny; c.v.y = Math.max(0, c.v.y);
       const h = Math.atan2(f.x, f.z) - ri * clamp(fw / 6, -1, 1) * lerp(.75, .12, clamp(fw / stall, 0, 1)) * dt, th = Math.max(0, Math.asin(clamp(f.y, -1, 1))) * (pi > .05 ? 1 : Math.exp(-2 * dt));
       c.q.setFromEuler(E.set(-Math.min(th, .24), h, 0)); axes(c); c.w.y = c.w.z = 0; if (pi <= .05) c.w.x = 0;
-      let a = c.v.dot(f); const slow = (I.throttle < 0 && c.thr < .05 ? 7 : .25) * dt; a = Math.abs(a) < slow ? 0 : a - Math.sign(a) * slow; if (I.throttle < 0 && c.thr === 0 && a < .5) a = Math.max(-3, a - 2 * dt - slow); const vy = c.v.y; c.v.set(f.x * a, 0, f.z * a); c.v.y = vy;
+      let a = S.heavy ? (c.v.x * f.x + c.v.z * f.z) / (f.x * f.x + f.z * f.z) : c.v.dot(f);      // a heavy jet keeps its speed as it raises its nose
+      const slow = (I.throttle < 0 && c.thr < .05 ? 7 : .25) * dt; a = Math.abs(a) < slow ? 0 : a - Math.sign(a) * slow; if (I.throttle < 0 && c.thr === 0 && a < .5) a = Math.max(-3, a - 2 * dt - slow); const vy = c.v.y; c.v.set(f.x * a, 0, f.z * a); c.v.y = vy;
       const q = city.resolveCircle(s.x + f.x * S.nose * .6, s.z + f.z * S.nose * .6, 1.2); if (q.hit) { if (a > 14) { crash(c, false); return; } s.x -= f.x * a * dt * 2; s.z -= f.z * a * dt * 2; c.v.multiplyScalar(-.2); }
     } else if (s.y > ny + .5) c.air = true;
     if (s.y < 160) for (const [a, b] of [[S.nose, 0], [0, S.span], [0, -S.span], [-S.nose * .7, 0]]) if (inside(s.x + f.x * a + l.x * b, s.y + 1 + f.y * a + l.y * b, s.z + f.z * a + l.z * b)) { crash(c, false); return; }
@@ -206,9 +212,10 @@ export function createCraft({ scene, city, mobile }) {
 
   const calm = { throttle: 0, steer: 0, pitch: 0, fwd: 0, up: 0 };
   const api = {
-    list, add, mouse, spec: SPEC, puff, park, onCrash() {}, onBump() {}, onSlam() {},
+    list, add, mouse, spec: SPEC, puff, park, get airports() { return airports; }, get ports() { return ports; },
+    remove(c) { if (c === active) return; const i = list.indexOf(c); if (i < 0) return; list.splice(i, 1); scene.remove(c.object3D); c.object3D.traverse((o) => o.geometry?.dispose()); }, onCrash() {}, onBump() {}, onSlam() {},
     get active() { return active; },
-    near(x, y, z) { let best = null, bd = 1e9; for (const c of list) { if (c.gone > 0) continue; const d = Math.hypot(c.state.x - x, c.state.z - z), r = c.S.kind === 'boat' ? 4.4 + c.S.L * .35 : 4.5 + (c.S.nose || 0) * .4; if (d < r && d < bd && Math.abs(c.state.y - y) < 4) { bd = d; best = c; } } return best; },
+    near(x, y, z) { let best = null, bd = 1e9; for (const c of list) { if (c.gone > 0) continue; const d = Math.hypot(c.state.x - x, c.state.z - z), r = c.S.reach || (c.S.kind === 'boat' ? 4.4 + c.S.L * .35 : 4.5 + (c.S.nose || 0) * .4); if (d < r && d < bd && Math.abs(c.state.y - y) < 4) { bd = d; best = c; } } return best; },
     board(c) { active = c; mouse.x = mouse.y = 0; crumbs.length = 0; }, leave() { const c = active; active = null; if (c && c.S.kind !== 'boat') c.thr = 0; return c; },
     update(dt, I, cam) {
       time += dt; mouse.x *= Math.exp(-4 * dt); mouse.y *= Math.exp(-4 * dt);
@@ -223,6 +230,7 @@ export function createCraft({ scene, city, mobile }) {
         for (const b of c.cones) { b.visible = c.spool > .6; b.scale.set(1, 1, (c.spool - .5) * (c.S.army ? 7 : 2.4) * (.85 + Math.random() * .3)); }
         place(c);
       }
+      airports.update(dt, cam); ports.update(dt, cam);
       drawSpray(dt);
     },
     // chase camera that leans into turns, or the pilot's own eyes
@@ -236,6 +244,8 @@ export function createCraft({ scene, city, mobile }) {
       return 62 + clamp(v / 110, 0, 1) * 16;
     },
   };
+  airports = createAirports({ scene, city, craft: api, mobile });
+  ports = createPorts({ scene, city, craft: api, mobile });
   return api;
 }
 

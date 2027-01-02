@@ -50,11 +50,11 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   function bez(a, t) {
     const u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
     O.x = k0 * a[0] + k1 * a[2] + k2 * a[4] + k3 * a[6]; O.z = k0 * a[1] + k1 * a[3] + k2 * a[5] + k3 * a[7];
-    const dx = u * u * (a[2] - a[0]) + 2 * u * t * (a[4] - a[2]) + t * t * (a[6] - a[4]), dz = u * u * (a[3] - a[1]) + 2 * u * t * (a[5] - a[3]) + t * t * (a[7] - a[5]), l = Math.hypot(dx, dz) || 1;
+    const dx = u * u * (a[2] - a[0]) + 2 * u * t * (a[4] - a[2]) + t * t * (a[6] - a[4]), dz = u * u * (a[3] - a[1]) + 2 * u * t * (a[5] - a[3]) + t * t * (a[7] - a[5]), l = Math.sqrt(dx * dx + dz * dz) || 1;
     O.dx = dx / l; O.dz = dz / l; return O;
   }
   function line(a, x0, z0, x1, z1) { a[0] = x0; a[1] = z0; a[2] = x0 + (x1 - x0) / 3; a[3] = z0 + (z1 - z0) / 3; a[4] = x0 + (x1 - x0) * 2 / 3; a[5] = z0 + (z1 - z0) * 2 / 3; a[6] = x1; a[7] = z1; return Math.hypot(x1 - x0, z1 - z0); }
-  function length(a) { let L = 0, px = a[0], pz = a[1]; for (let i = 1; i <= 12; i++) { bez(a, i / 12); L += Math.hypot(O.x - px, O.z - pz); px = O.x; pz = O.z; } return L; }
+  function length(a) { let L = 0, px = a[0], pz = a[1]; for (let i = 1; i <= 12; i++) { bez(a, i / 12); L += Math.sqrt((O.x - px) ** 2 + (O.z - pz) ** 2); px = O.x; pz = O.z; } return L; }
   // a point d metres along the car's own way ahead
   function pathAt(c, d) {
     if (c.lane) return M.pathAt(c, d);
@@ -242,10 +242,12 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   let driving = false;
   const near = [];
   // distance from a point to a car's centre line
-  function toCar(o, x, z) {
-    const s = Math.sin(o.h), k = Math.cos(o.h), reach = Math.max(0, o.len / 2 - o.wid / 2), dx = x - o.x, dz = z - o.z, t = Math.max(-reach, Math.min(reach, dx * s + dz * k));
-    return Math.hypot(dx - s * t, dz - k * t);
+  // squared, for the many questions a second that only compare: Math.hypot leaves a new number behind every time
+  function toCar2(o, x, z) {
+    const s = Math.sin(o.h), k = Math.cos(o.h), reach = Math.max(0, o.len / 2 - o.wid / 2), dx = x - o.x, dz = z - o.z, t = Math.max(-reach, Math.min(reach, dx * s + dz * k)), a = dx - s * t, b = dz - k * t;
+    return a * a + b * b;
   }
+  const toCar = (o, x, z) => Math.sqrt(toCar2(o, x, z));
   // metres of clear road in front of the bumper (99 = all clear)
   function clear(c, reach) {
     near.length = 0; clear.what = null; const R = (reach + 8) ** 2;
@@ -256,7 +258,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
     if (!near.length && !onFoot && !people_) return 99;
     for (let d = c.len / 2; d < reach; d += 1.1) {
       const P = pathAt(c, d);
-      for (let i = 0; i < near.length; i++) { const o = near[i]; if (toCar(o, P.x, P.z) < (o.wid + c.wid) / 2 + .1) { clear.what = o; return d - c.len / 2 - o.wid / 2; } }
+      for (let i = 0; i < near.length; i++) { const o = near[i]; const r = (o.wid + c.wid) / 2 + .1; if (toCar2(o, P.x, P.z) < r * r) { clear.what = o; return d - c.len / 2 - o.wid / 2; } }
       if (onFoot && (me.x - P.x) ** 2 + (me.z - P.z) ** 2 < (c.wid / 2 + .5) ** 2) return d - c.len / 2 - .4;
       if (people_) for (let i = 0; i < walkers.length; i++) { const k = walkers[i]; if ((k.x - P.x) ** 2 + (k.z - P.z) ** 2 < (c.wid / 2 + .4) ** 2) return d - c.len / 2 - .4; }
     }
@@ -341,7 +343,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   }
   function onPath(c, s) {
     const P = c.path; let i = 1; while (i < P.length - 1 && P[i].d < s) i++;
-    const a = P[i - 1], b = P[i], l = b.d - a.d, t = l > 1e-6 ? Math.max(0, (s - a.d) / l) : 1, dl = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const a = P[i - 1], b = P[i], l = b.d - a.d, t = l > 1e-6 ? Math.max(0, (s - a.d) / l) : 1, dl = Math.sqrt((b.x - a.x) ** 2 + (b.z - a.z) ** 2) || 1;
     O.x = a.x + (b.x - a.x) * t; O.z = a.z + (b.z - a.z) * t; O.dx = (b.x - a.x) / dl; O.dz = (b.z - a.z) / dl; return O;
   }
   function follow(c, dt) {

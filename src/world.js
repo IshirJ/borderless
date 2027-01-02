@@ -205,11 +205,15 @@ vec3 mirrored(vec3 V, vec3 nW, vec3 N, vec3 T, float seed, float tall){
   vec3 R=reflect(V,nW); float rn=max(dot(R,N),.02), s=24./rn; vec3 h=vWp+R*s; float al=dot(h,T);
   float cell=al/15.; vec4 q=rh(vec2(floor(cell),seed+floor(dot(vWp,N)/40.))); float top=mix(9.,20.,q.x)+tall*q.y*30.;
   vec3 sky=getIBLRadiance(normalize(-(viewMatrix*vec4(V,0.)).xyz), normalize((viewMatrix*vec4(nW,0.)).xyz), .06);
-  float lit=step(.12,dot(-N,SUN)); vec3 wall=mix(vec3(.62,.58,.52),q.z<.5?vec3(.66,.52,.42):vec3(.5,.56,.55),.6)*mix(vec3(.30,.33,.38),vec3(1.55,1.12,.74),lit*smoothstep(3.,9.,h.y));
+  float lit=step(.12,dot(-N,SUN)); vec3 wall=mix(vec3(.62,.58,.52),q.z<.5?vec3(.66,.52,.42):vec3(.5,.56,.55),.6)*mix(vec3(.30,.33,.38),mix(vec3(1.55,1.12,.74),vec3(1.5,1.4,1.24),smoothstep(.3,.7,SUN.y)),lit*smoothstep(3.,9.,h.y));      // the light over there is the hour's light
   vec2 g=vec2(fract(al/3.3),fract(h.y/3.5)); float fw=clamp(s*.0016,.02,.6);
   wall*=1.-.62*bx(g.x,.3,.7,fw)*bx(g.y,.25,.78,fw); wall=mix(wall,vec3(.13,.12,.11),smoothstep(4.6,3.6,h.y)*.6);
   vec3 low=vec3(.12,.12,.13)*mix(1.,2.4,lit);
   vec3 c=mix(low,wall,smoothstep(-.6,.2,h.y)); float edge=max(.25,s*.004);
+
+#ifdef USE_FOG
+  c*=clamp(dot(fogColor,vec3(.33)),.05,1.1);      // and by night the street in the glass is as dark as the street
+#endif
   c=mix(c,sky,smoothstep(top-edge,top+edge,h.y)); return mix(c,sky,smoothstep(90.,320.,s)*.8); }
 /* a plain room behind the pane: sober colours, dim by day, a few with a lamp on */
 vec3 roomAt(vec2 p, vec3 dl, vec2 wh, vec4 a, vec4 b, float lit, float far, bool shop){

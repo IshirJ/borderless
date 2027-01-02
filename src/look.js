@@ -18,20 +18,25 @@ const LOOK = {
   levels: { phone: 4, desktop: 6 },
   bloom: 0.055,
   rays: { taps: { phone: 14, desktop: 28 }, gain: 0.03, reach: 0.85, radius: 0.8, tint: [1.0, 0.78, 0.5] },
-  eye: { key: 0.235, low: 0.8, high: 1.75, speed: 1.6 },
+  eye: { key: 0.235, low: 0.8, high: 2.1, speed: 1.6 },
 };
 
+/** Where the sun (at night the moon) stands, for every shader: one array behind the uniform ltSun, so the hour can move it without compiling anything again.
+    Every shader with three's <common> declares it; a hand-written one without declares `uniform vec3 ltSun;` and hands SUN over as its value. */
+export const SUN = new Float32Array([0, 1, 0]);
+
 /** Haze: thin bluish air away from the sun, glowing gold toward it. One function for the fog on everything and for the sky's edge. */
-export function airGLSL(sunDir, tint = 'vec3(1.)', glow = '1.') {
-  const v = (a) => `vec3(${a.map((n) => n.toFixed(4)).join(',')})`;
-  return `vec3 airColor(vec3 d){ float s=max(dot(d,${v(sunDir.toArray())}),0.); float s3=s*s*s*min(${glow},1.);
+export function airGLSL(tint = 'vec3(1.)', glow = '1.') {
+  return `vec3 airColor(vec3 d){ float s=max(dot(d,ltSun),0.); float s3=s*s*s*min(${glow},1.);
     return (mix(vec3(.47,.55,.64), vec3(1.12,.80,.52), s3)+vec3(1.5,.86,.40)*pow(s,22.)*${glow})*${tint}; }`;
 }
 /** call before any material is compiled */
 export function patchFog(chunks, sunDir) {
+  sunDir.toArray(SUN); chunks.common += '\nuniform vec3 ltSun;\n';
+  for (const s of [...Object.values(THREE.ShaderLib), { uniforms: THREE.UniformsLib.fog }]) s.uniforms.ltSun = { value: SUN };      // a Float32Array is handed on, not copied, when three.js clones uniforms
   chunks.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogP;\n#endif';
   chunks.fog_vertex = '#ifdef USE_FOG\nvFogP = mvPosition.xyz;\n#endif';
-  chunks.fog_pars_fragment = `#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFogP; uniform float fogNear; uniform float fogFar;\n${airGLSL(sunDir, 'fogColor', '(mod(floor(fogNear),1000.)*.01)')}\n#endif`;
+  chunks.fog_pars_fragment = `#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFogP; uniform float fogNear; uniform float fogFar;\n${airGLSL('fogColor', '(mod(floor(fogNear),1000.)*.01)')}\n#endif`;
   // haze lies low: a ray is charged for the air it really passes through, so that from a height the city keeps its colour and shadow for kilometres and turns blue only far off.
   // fogFar is how far the city is drawn (shorter in rain and mist); the last stretch always melts into the air, so that the end never shows
   chunks.fog_fragment = `#ifdef USE_FOG
@@ -42,10 +47,36 @@ export function patchFog(chunks, sunDir) {
     #endif`;
 }
 
+/** the city's walls, glass and leaves were written with the sun nailed to one place (world.js): as each is compiled, that place is swapped for the moving one */
+export function followSun(root) {
+  const seen = new Set();
+  root.traverse((o) => { for (const m of [].concat(o.material || [])) {
+    if (seen.has(m) || !Object.hasOwn(m, 'onBeforeCompile')) continue; seen.add(m);
+    const was = m.onBeforeCompile, key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey : () => was.toString();
+    m.customProgramCacheKey = function () { return key.call(this) + '|sun'; };
+    m.onBeforeCompile = function (s, r) { was.call(this, s, r); s.fragmentShader = s.fragmentShader.replace(/const vec3 SUN=normalize\(vec3\([^)]*\)\);/, '#define SUN ltSun').replace('vec4(-0.62,0.26,0.72,0.)', 'vec4(ltSun,0.)'); };
+  } });
+}
+
+/** two photographed skies' light, mixed into one by the hour. Each was filtered once (cube maps with the same rough levels), so the mix is a plain copy,
+    face by face and level by level, redrawn only when the hour has moved on */
+export function skyLight(renderer, a, b) {
+  const out = new THREE.WebGLCubeRenderTarget(a.width, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, depthBuffer: false });
+  out.texture.mipmaps = a.texture.mipmaps.map((m) => ({ ...m })); out.texture.isPMREMTexture = true;
+  const k = { value: 0 }, lod = { value: 0 }, camera = new THREE.CubeCamera(1, 10, out), box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), new THREE.ShaderMaterial({ uniforms: { a: { value: a.texture }, b: { value: b.texture }, k, lod }, side: THREE.BackSide, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+    vertexShader: THREE.ShaderChunk.cube_vert, fragmentShader: 'varying vec3 vWorldDirection; uniform samplerCube a,b; uniform float k,lod; void main(){ gl_FragColor=mix(textureLod(a,vWorldDirection,lod),textureLod(b,vWorldDirection,lod),k); }' })); let last = -1;
+  return { texture: out.texture, set(v) {
+    if (v === last || (Math.abs(v - last) < .03 && v > 0 && v < 1)) return; last = k.value = v;
+    const was = renderer.getRenderTarget();
+    for (let i = 0; i < out.texture.mipmaps.length; i++) { lod.value = camera.activeMipmapLevel = i; out.viewport.set(0, 0, out.width >> i, out.width >> i); camera.update(renderer, box); }
+    out.viewport.set(0, 0, out.width, out.width); renderer.setRenderTarget(was);
+  } };
+}
+
 export function createLook(renderer, scene, camera, { mobile = false, sun = null } = {}) {
   const off = new URLSearchParams(globalThis.location?.search || '').has('nofx'), kind = mobile ? 'phone' : 'desktop';
   const state = { rays: !off, bloom: !off, ao: !off, inside: false, sunAmount: 0, rush: 0, glow: 1, focus: new THREE.Vector3(), focusR: 0, blur: !off, dof: 0, heat: 0 };
-  const sunDir = (sun ? sun.position.clone() : new THREE.Vector3(-0.62, 0.26, 0.72)).normalize();
+  const sunDir = sun ? sun.position : new THREE.Vector3(-0.62, 0.26, 0.72).normalize();      // the caller's own vector: it moves with the hour
 
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -171,7 +202,7 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
       c*=texture2D(expo,vec2(.5)).r*gain;
       c=AgXToneMapping(c);
       float l=dot(c,vec3(.2126,.7152,.0722));
-      c=pow(max(c,0.),vec3(1.34))*1.16; c=mix(vec3(l),c,1.04);      // the punchy look: AgX on its own is deliberately flat
+      c=pow(max(c,0.),vec3(1.22))*1.1; c=mix(vec3(l),c,1.04);      // the punchy look: AgX on its own is deliberately flat
       c*=mix(vec3(.95,1.,1.07),vec3(1.02,1.,.97),smoothstep(.02,.5,l)); c=clamp(c,0.,1.);
       c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));
       if(grade>.5){ float m=dot(c,vec3(.299,.587,.114));      // photo mode's filters

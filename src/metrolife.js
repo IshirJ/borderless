@@ -106,10 +106,14 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     }
     const N = [], ids = new Map(), node = (x, z) => { const k = Math.round(x * 2) + ',' + Math.round(z * 2); let i = ids.get(k); if (i === undefined) { ids.set(k, i = N.length); N.push({ x, z, ends: [], roads: new Set(), K: null }); } return i; };
     const inn = (p) => p[0] > C.x0 + 3 && p[0] < C.x1 - 3 && p[1] > C.z0 + 3 && p[1] < C.z1 - 3, runs = [];
+    // out in the wide city a street goes on in the next square: it is followed to this square's edge, and that end is a way out, not a dead end
+    const edgeAt = (a, b) => { let t = 1; for (const [k, lo, hi] of [[0, C.x0 + 3.5, C.x1 - 3.5], [1, C.z0 + 3.5, C.z1 - 3.5]]) { if (b[k] > hi) t = Math.min(t, (hi - a[k]) / (b[k] - a[k])); else if (b[k] < lo) t = Math.min(t, (lo - a[k]) / (b[k] - a[k])); } t = Math.max(0, t); const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, i = node(x, z); N[i].cut = true; return [x, z, i]; };
     for (const r of roads) { let run = []; const flush = () => { if (run.length > 1) runs.push({ r, P: run }); run = []; };
-      for (let i = 0; i < r.P.length; i++) { const p = r.P[i]; if (!inn(p)) { flush(); continue; } if (run.length && Math.hypot(run[run.length - 1][0] - p[0], run[run.length - 1][1] - p[1]) < .3) continue; run.push([p[0], p[1], node(p[0], p[1])]);
+      for (let i = 0; i < r.P.length; i++) { const p = r.P[i]; if (!inn(p)) { if (C.wide && i && inn(r.P[i - 1])) run.push(edgeAt(r.P[i - 1], p)); flush(); continue; } if (C.wide && i && !inn(r.P[i - 1])) run.push(edgeAt(p, r.P[i - 1])); if (run.length && Math.hypot(run[run.length - 1][0] - p[0], run[run.length - 1][1] - p[1]) < .3) continue; run.push([p[0], p[1], node(p[0], p[1])]);
         const cut = cuts.get(ck(r, p[0], p[1])); if (cut && i + 1 < r.P.length) for (const [, x, z] of cut.sort((a, b) => a[0] - b[0])) run.push([x, z, node(x, z)]); } flush(); }
     for (const { r, P } of runs) P.forEach((p, i) => { const n = N[p[2]]; n.deg = (n.deg || 0) + (i > 0) + (i < P.length - 1); n.roads.add(r); });
+    // the built middle is a hole in its square: a street that stops at its rim goes on in there
+    if (C.hole) { const [a, b, c, d] = C.hole; for (const n of N) if (n.deg === 1 && n.x > a - 5 && n.x < c + 5 && n.z > b - 5 && n.z < d + 5 && (n.x < a + 5 || n.x > c - 5 || n.z < b + 5 || n.z > d - 5)) n.cut = true; }
     const edges = [];
     for (const { r, P } of runs) { let s = 0; for (let i = 1; i < P.length; i++) { const n = N[P[i][2]]; if (i < P.length - 1 && n.deg === 2 && n.roads.size === 1) continue; const Q = P.slice(s, i + 1); s = i; let L = 0; for (let k = 1; k < Q.length; k++) L += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); if (L < .5 || Q[0][2] === Q[Q.length - 1][2]) continue;
       const e = { id: edges.length, P: Q, L, w: r.w, one: r.one, kind: r.kind, name: r.name, a: Q[0][2], b: Q[Q.length - 1][2], ta: .5, tb: .5, inner: false, lanes: [], slots: null, walk: null, C }; edges.push(e); N[e.a].ends.push([e, 0]); N[e.b].ends.push([e, 1]); } }
@@ -131,14 +135,14 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     const lanes = [];
     for (const e of edges) { if (e.inner) continue; const back = [...e.P].reverse();
       for (const [off, P, s0, s1, K, dir] of [[e.f, e.P, e.ta, e.tb, e.kb, 1], [e.r, back, e.tb, e.ta, e.ka, -1]]) { const set = [];
-        off.forEach((o, i) => { const p = polyline(shifted(P, o, s0, s1)); let bad = 0, n = 0; for (let s = 0; s <= p.L; s += 9) { at(p, s, O); n++; if (!asphalt(O.x, O.z) || city.resolveCircle(O.x, O.z, 1).hit) bad++; } if (bad > n * .08) return; const l = { id: lanes.length, e, dir, i, n: off.length, off: o, p, L: p.L, K, moves: [], arm: K.arms.find((a) => a.e === e && a.q === (dir > 0 ? 1 : 0)), speed: e.speed, set, scc: -1 }; lanes.push(l); set.push(l); e.lanes.push(l); }); }
+        off.forEach((o, i) => { const p = polyline(shifted(P, o, s0, s1)); let bad = 0, n = 0; for (let s = 0; s <= p.L; s += 9) { at(p, s, O); n++; if (!asphalt(O.x, O.z) || city.resolveCircle(O.x, O.z, 1).hit) bad++; } if (bad > n * .08) return; const l = { id: lanes.length, exit: !!N[dir > 0 ? e.b : e.a].cut, e, dir, i, n: off.length, off: o, p, L: p.L, K, moves: [], arm: K.arms.find((a) => a.e === e && a.q === (dir > 0 ? 1 : 0)), speed: e.speed, set, scc: -1 }; lanes.push(l); set.push(l); e.lanes.push(l); }); }
       await breathe(); }
     const bend = (A, B, turn) => { const pa = A.p, pb = B.p, n = pa.n - 1, x0 = pa.X[n], z0 = pa.Z[n], x3 = pb.X[0], z3 = pb.Z[0], ch = Math.hypot(x3 - x0, z3 - z0), k = ch / (3 * Math.cos(Math.min(Math.abs(turn), 2.9) / 4) ** 2), P = [], m = ch < 3 ? 2 : 12;
       const x1 = x0 + pa.U[n] * k, z1 = z0 + pa.V[n] * k, x2 = x3 - pb.U[0] * k, z2 = z3 - pb.V[0] * k; for (let i = 0; i <= m; i++) { const t = i / m, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; P.push([a * x0 + b * x1 + c * x2 + d * x3, a * z0 + b * z1 + c * z2 + d * z3]); } return polyline(P); };
     let mid = 0; const hand = driveSide(C.id);
     const move = (A, B, turn) => { const p = bend(A, B, turn); let bad = 0; for (let i = 1; i < p.n - 1; i++) if (!asphalt(p.X[i], p.Z[i]) || city.resolveCircle(p.X[i], p.Z[i], .9).hit) bad++; if (bad > 1) return null; const a = Math.abs(turn); return { id: mid++, from: A, to: B, p, L: Math.max(.01, p.L), turn, v: a < .25 ? 30 : a < .7 ? 8.5 : Math.min(8, Math.max(3.6, Math.sqrt(2.6 * p.L / a))), K: A.K, clash: new Map(), odds: a < .5 ? 4 : a > 2.5 ? .02 : turn * hand < 0 ? 1.3 : 1 }; };
     for (const A of lanes) { const n = A.p.n - 1, h = Math.atan2(A.p.U[n], A.p.V[n]);
-      for (const loose of [false, true]) { for (const arm of A.K.arms) { const out = arm.q ? -1 : 1, set = arm.e.lanes.filter((l) => l.dir === out); if (!set.length) continue; if (arm.e === A.e && !(loose && A.K.arms.length === 1)) continue;
+      for (const loose of [false, true]) { for (const arm of A.K.arms) { const out = arm.q ? -1 : 1, set = arm.e.lanes.filter((l) => l.dir === out); if (!set.length) continue; if (arm.e === A.e && !(loose && A.K.arms.length === 1 && !A.exit)) continue;
           const B0 = set[0], turn = wrap(Math.atan2(B0.p.U[0], B0.p.V[0]) - h); if (Math.abs(turn) > 2.6 && !loose) continue;
           const near = turn * hand; if (!loose && near < -.5 && A.i < A.n - 1) continue; if (!loose && near > .5 && A.i > 0) continue;      // the short turn from the kerb lane, the wide one from the lane by the middle
           const B = near < -.5 ? set[set.length - 1] : near > .5 ? set[0] : set[Math.max(0, set.length - (A.n - A.i))], m = move(A, B, turn); if (m) A.moves.push(m); } if (A.moves.length) break; }
@@ -148,7 +152,9 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
       for (const root of lanes) { if (num[root.id] >= 0) continue; const st = [[root, 0]]; num[root.id] = low[root.id] = idx++; S.push(root); on[root.id] = 1;
         while (st.length) { const top = st[st.length - 1], v = top[0]; if (top[1] < v.moves.length) { const w = v.moves[top[1]++].to; if (num[w.id] < 0) { num[w.id] = low[w.id] = idx++; S.push(w); on[w.id] = 1; st.push([w, 0]); } else if (on[w.id]) low[v.id] = Math.min(low[v.id], num[w.id]); }
           else { st.pop(); if (st.length) { const u = st[st.length - 1][0]; low[u.id] = Math.min(low[u.id], low[v.id]); } if (low[v.id] === num[v.id]) { let k = 0, w; do { w = S.pop(); on[w.id] = 0; w.scc = comp; k++; } while (w !== v); size[comp++] = k; } } } }
-      for (const l of lanes) { l.live = size[l.scc] >= 14; l.moves = l.moves.filter((m) => m.to.scc === l.scc); } }
+      // a square is only part of the town: there a lane is also good if it leads to a way out, or on to one that is good
+      if (!C.wide) for (const l of lanes) { l.live = size[l.scc] >= 14; l.moves = l.moves.filter((m) => m.to.scc === l.scc); }
+      else { for (const l of lanes) l.live = l.exit || size[l.scc] >= 14; for (let more = true; more;) { more = false; for (const l of lanes) if (!l.live && l.moves.some((m) => m.to.live)) l.live = more = true; } for (const l of lanes) l.moves = l.moves.filter((m) => m.to.live); } }
     // one at a time where paths meet: at every junction, and where a street loses a lane
     for (const K of junctions) { K.turns = K.gate; if (K.gate) continue; const M = lanes.filter((l) => l.K === K).flatMap((l) => l.moves); K.turns = M.some((a, i) => M.some((b, j) => j > i && a.from !== b.from && (a.to === b.to || clash(a, b)))); }
     const net = { C, id: C.id, edges, junctions, lanes, near: new Map(), starts: new Map(), spots: [], links: [], places: [], gone: new Set() };
@@ -213,8 +219,14 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     for (const w of walkers) if ((w.x - bx) ** 2 + (w.z - bz) ** 2 < 3) return false;
     c.s -= step; c.back -= step; c.v = 0; c.stuck += dt; put(c, dt); return c.back > 0;
   }
+  // off the edge of the square: straight on, and once nobody sees it (or 60 m on) it turns up somewhere else
+  function driveOut(c, dt) {
+    const l = c.lane, gap = clear(c, Math.min(52, c.len / 2 + 5 + c.v * c.v / 6.5)); let want = l.speed * c.want / 11; if (gap < 99) want = Math.min(want, Math.sqrt(2 * 3.2 * Math.max(0, gap - 1.6))); if (c.hit > 0) want = 0;
+    steerSpeed(c, want, dt); c.s += Math.min(c.v * dt, gap < 99 ? Math.max(0, gap - .4) : 1e9); if (c.was && c.s > c.len / 2 + 1) { leave(c.was, c); c.was = null; } put(c, dt); c.stuck = c.v < .3 ? c.stuck + dt : 0;
+    if (c.s > l.L && (c.s > l.L + 60 || !inView(c.x, c.z)) && !respawn(c, lastX, lastZ)) { release(c); c.lost = true; c.x = c.z = 1e5; }
+  }
   function drive(c, dt) {
-    if (!c.move) { choose(c); if (!c.move) { c.v = 0; c.stuck = 99; return; } }
+    if (!c.move) { choose(c); if (!c.move) { if (c.lane.exit) driveOut(c, dt); else { c.v = 0; c.stuck = 99; } return; } }
     const la = c.lane, m = c.move, K = m.K, panic = c.panic > 0; let want = la.speed * c.want / 11 * (panic ? 1.6 : 1) * (c.flat ? .5 : 1), hard = 1e9; c.red = false;
     if (c.turning) want = Math.min(want, m.v, m.to.speed);
     else { const rem = la.L - c.s; want = Math.min(want, Math.sqrt(m.v * m.v + 2 * T.comfort * Math.max(0, rem)));

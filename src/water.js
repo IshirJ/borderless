@@ -31,7 +31,7 @@ function rippleTexture(random, N = 512) {
 
 export function createWater({ waves, mobile = false, random = Math.random, time }) {
   const f = (v) => v.toFixed(5), tex = rippleTexture(random, mobile ? 256 : 512);
-  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, tRip: { value: tex }, tSky: { value: null }, uAir: { value: new THREE.Color(1, 1, 1) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: 1 }, uCloud: { value: 0 }, uNight: { value: 0 }, uTurn: { value: 0 }, tScene: { value: null }, tDepth: { value: null }, uOn: { value: 0 }, uNF: { value: new THREE.Vector2(.1, 1000) }, uProj: { value: new THREE.Matrix4() } };
+  const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, tRip: { value: tex }, tSky: { value: null }, tSky2: { value: null }, uTurn2: { value: 0 }, uDay: { value: 0 }, uAir: { value: new THREE.Color(1, 1, 1) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uGlow: { value: 1 }, uCloud: { value: 0 }, uNight: { value: 0 }, uTurn: { value: 0 }, tScene: { value: null }, tDepth: { value: null }, uOn: { value: 0 }, uNF: { value: new THREE.Vector2(.1, 1000) }, uProj: { value: new THREE.Matrix4() } };
   const material = new THREE.ShaderMaterial({ uniforms, fog: true, transparent: true, defines: { STEPS: mobile ? 9 : 13, GROW: mobile ? '1.95' : '1.62' } });
   material.name = 'water'; material.normalMap = null;
   const SHORE = 'float shoreD(vec2 p){ return p.y-215.-3.2*sin(p.x*.021)-1.8*sin(p.x*.053+1.3); }';
@@ -46,20 +46,20 @@ export function createWater({ waves, mobile = false, random = Math.random, time 
       #include <fog_vertex>
     }`;
   /** call once, before the first frame: what the sea mirrors when nothing is in the way */
-  function setSky(map, turn, sunDir, sun = [30, 20.5, 11.5]) {
-    uniforms.tSky.value = map; uniforms.uTurn.value = turn; const L = sunDir.clone().normalize().toArray().map(f).join(',');
+  function setSky(map, turn, day, turn2, sun = [30, 20.5, 11.5]) {
+    uniforms.tSky.value = map; uniforms.uTurn.value = turn; uniforms.tSky2.value = day; uniforms.uTurn2.value = turn2;
     material.fragmentShader = `varying vec3 vW; varying vec2 vG; varying float vAmp, vCrest;
-    uniform float uTime, uTurn, uOn; uniform vec2 uNF; uniform mat4 uProj; uniform sampler2D tRip, tSky, tScene, tDepth;
+    uniform float uTime, uTurn, uTurn2, uDay, uOn; uniform vec2 uNF; uniform mat4 uProj; uniform sampler2D tRip, tSky, tSky2, tScene, tDepth;
     #include <common>
     ${SHORE}
     #ifdef USE_FOG
     #include <fog_pars_fragment>
     #else
-    ${airGLSL(sunDir)}
+    ${airGLSL()}
     #endif
     uniform vec3 uAir, uSunC; uniform float uGlow, uCloud, uNight;
-    const vec3 L=vec3(${L});
-    vec3 skyAt(vec3 n){ float a=(atan(n.z,n.x)-uTurn)/6.2831853+.5, row=(.5-asin(clamp(n.y,-1.,1.))/3.14159265)*2048./1088.; vec3 c=textureLod(tSky,vec2(a,1.-clamp(row,0.,.94)),0.).rgb; c=c/(1.05-c*.86); c=mix(c,vec3(dot(c,vec3(.3,.5,.2))*.55+.22),uCloud)*mix(uAir,vec3(1.),step(.999,uAir.r)*step(.999,uAir.g)); return mix(airColor(n),c,smoothstep(-.005,.11,n.y)); }
+    #define L ltSun
+    vec3 skyAt(vec3 n){ float a=(atan(n.z,n.x))/6.2831853+.5, row=1.-clamp((.5-asin(clamp(n.y,-1.,1.))/3.14159265)*2048./1088.,0.,.94); vec3 c=mix(textureLod(tSky,vec2(a-uTurn/6.2831853,row),0.).rgb,textureLod(tSky2,vec2(a-uTurn2/6.2831853,row),0.).rgb,uDay); c=c/(1.05-c*.86); c=mix(c,vec3(dot(c,vec3(.3,.5,.2))*.55+.22),uCloud)*mix(uAir,vec3(1.),step(.999,uAir.r)*step(.999,uAir.g)); return mix(airColor(n),c,smoothstep(-.005,.11,n.y)); }
     float lin(vec2 u){ float d=textureLod(tDepth,u,0.).r; return d>.99999?9000.:uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)); }
     vec2 rip(vec2 p){ return texture2D(tRip,p).xy*2.-1.; }
     void main(){
@@ -131,5 +131,5 @@ export function createWater({ waves, mobile = false, random = Math.random, time 
       uniforms.uOn.value = 1; uniforms.tScene.value = rt.texture; uniforms.tDepth.value = rt.depthTexture; uniforms.uNF.value.set(camera.near, camera.far); uniforms.uProj.value.copy(camera.projectionMatrix);
     };
   }
-  return { material, texture: tex, setSky, setLight, attach };
+  return { material, texture: tex, setSky, setTurn(t, t2, day) { uniforms.uTurn.value = t; uniforms.uTurn2.value = t2; uniforms.uDay.value = day; }, setLight, attach };
 }

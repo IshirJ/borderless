@@ -116,9 +116,9 @@ export function createRuin({ scene, city, metro, blast, life, debris, audio = nu
       damage(w.g, K.hurt * power * f * dt, w, kind, r, power * f * dt); } return gr || first;
   }
   const HOLE = { blast: .6, missile: .66, punch: .2, slam: .5, car: .52, crack: 0, lightning: 0 }, told = [], spot = { x: 0, y: 0, z: 0, nx: 0, nz: 0 };
-  const fhOf = (g) => g.fh ||= Math.max(2.8, metro.dressOf(g.parts[0]).st[2] || 3.6), storey = (g, y) => Math.max(0, Math.floor(y / fhOf(g)));
+  const fhOf = (g) => g.fh ||= Math.max(2.8, metro.dressOf(g.parts[0]).st[2] || 3.6), storey = (g, y, b = g.parts[0]) => { const st = metro.dressOf(b).st, lo = b.lo || 0, gh = !b.st || lo > 1 || b.h - lo <= 9 ? 0 : 4.6, fh = gh ? st[2] : fhOf(g); return Math.max(0, gh ? (y < gh ? 0 : 1 + Math.floor((y - gh) / fh)) : Math.floor(y / fh)); };      // the same floors as are drawn: a tall house has a ground floor of 4.6 m, its own height above
   /** a wall is open here: whoever shows the rooms behind it wants to know. spot is used again for the next one: copy what you keep */
-  function open(g, w, r) { if (!(r > 0)) return; spot.x = w.x; spot.y = w.y; spot.z = w.z; spot.nx = w.nx; spot.nz = w.nz; for (const f of told) f(g.id, spot, r, storey(g, w.y)); }
+  function open(g, w, r) { if (!(r > 0)) return; spot.x = w.x; spot.y = w.y; spot.z = w.z; spot.nx = w.nx; spot.nz = w.nz; for (const f of told) f(g.id, spot, r, storey(g, w.y, w.b)); }
   // a body thrown at a wall goes in here and comes out on the far side
   const far0 = { g: null, b: null, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0 };
   function through(w, dir, r, K, k) { const P = w.b.P, l = Math.hypot(dir.x, dir.z), dx = dir.x / l, dz = dir.z / l; let bt = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const ex = P[i].x - P[j].x, ez = P[i].y - P[j].y, D = dx * ez - dz * ex; if (Math.abs(D) < 1e-6) continue; const qx = P[j].x - w.x, qz = P[j].y - w.z, t = (qx * ez - qz * ex) / D, u = (qx * dz - qz * dx) / D; if (u < 0 || u > 1 || t < 2 || t > 60 || t <= bt) continue; bt = t; const L = Math.hypot(ex, ez), s = ez * dx - ex * dz < 0 ? -1 : 1; far0.nx = s * ez / L; far0.nz = -s * ex / L; }

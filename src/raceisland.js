@@ -20,6 +20,7 @@ import { createFireworks } from './fireworks.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), X0 = STRAIGHT.x0, ZS = STRAIGHT.z, ASSIST = [45, 85];
 
 export function createRaceIsland({ scene, maps, kits, mobile }) {
+  try { const q = document.createElement('canvas').getContext('2d'); for (const w of [700, 800]) { q.font = w + ' 40px "Avenir Next Condensed","Arial Narrow",system-ui,sans-serif'; q.measureText('HALCYON'); } } catch { /* no page: nothing to draw on */ }      // the signs' letters are looked up now, behind the loading screen, not while you play
   let plan = null, built = null, busy = null, g = null, car = null, racing = null, menu = null, city = null, asked = false, nightWas = -1;
   const night = { value: 0 }, turnOf = { t: 0 }, breath = () => { const now = performance.now(); if (now - turnOf.t < (going ? 24 : 2.5)) return Promise.resolve(); return new Promise((r) => { const go = () => { if (!r) return; turnOf.t = performance.now(); r(); r = null; }; if (going || !globalThis.requestAnimationFrame) setTimeout(go, 0); else { requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); } }); },      // while you play it gets one short turn a frame; when you asked to go there it may hurry
     slabs = [];

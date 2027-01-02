@@ -38,7 +38,7 @@ import { createHeroes } from './heroes.js';
 import { createCityPlay } from './cityplay.js';
 import { createRaceIsland } from './raceisland.js';
 import { createWeather, patchWet, HOURS, SKIES } from './weather.js';
-import { createLook, patchFog, airOf, airGLSL } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, quietBones, createViewList, createHorizon } from './smooth.js';
+import { createLook, patchFog, airOf, airGLSL, followSun, skyLight, SUN } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, quietBones, createViewList, createHorizon } from './smooth.js';
 import { createNav } from './nav.js';
 import { createGamepad } from './gamepad.js';
 import { createSaveFile } from './savefile.js';
@@ -96,7 +96,7 @@ renderer.toneMappingExposure = +(params.get('ex') || 1);
 renderer.shadowMap.enabled = true;
 cheaperShadows(THREE.ShaderChunk, 5);
 
-const sunDir = new THREE.Vector3(-0.62, 0.26, 0.72).normalize();
+const sunDir = new THREE.Vector3(-0.62, 0.26, 0.72).normalize();      // golden hour; weather.js moves it with the clock
 patchFog(THREE.ShaderChunk, sunDir); if (!params.has('bake')) patchWet(THREE.ShaderChunk); patchGI(THREE.ShaderChunk, !params.has('bake'));
 const scene = new THREE.Scene();
 const FOG = new THREE.Color('#d3cdbb');
@@ -105,25 +105,26 @@ scene.fog = new THREE.Fog('#ffffff', 100,      // colour and near carry the weat
 const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 6000);
 
 // ---------- sky + sun: one photographed sky lights the city, fills the reflections and is what you see ----------
-const SKY_TURN = Math.atan2(sunDir.z, sunDir.x) - (0.6377 - 0.5) * Math.PI * 2;   // turn the photo so its sun sits on ours
-let loaded = 0; const total = 6;
+const turnFor = (a, u = 0.6377) => a - (u - 0.5) * Math.PI * 2, SKY_TURN = turnFor(Math.atan2(sunDir.z, sunDir.x));   // turn the photo so its sun sits on ours
+let loaded = 0; const total = 8;
 const tick = (p) => p.then((v) => { $('startLabel').textContent = `Loading ${Math.round(++loaded / total * 90)}%`; return v; });
 await startPics(renderer, mobile); const skyPhoto = () => new THREE.TextureLoader().loadAsync('./assets/sky/sky.jpg');
-const [skyMap, hdr, tex, carModel, people, gi] = await Promise.all([
-  tick(hasPics() ? pic('sky', { srgb: true, aniso: 1 }).catch(skyPhoto) : skyPhoto()), tick(viaBytes(new HDRLoader(), './assets/sky/sky.hdr')),
+const [skyMap, dayMap, dayHdr, hdr, tex, carModel, people, gi] = await Promise.all([
+  tick(hasPics() ? pic('sky', { srgb: true, aniso: 1 }).catch(skyPhoto) : skyPhoto()), tick(new THREE.TextureLoader().loadAsync('./assets/sky/day.jpg')), tick(viaBytes(new HDRLoader(), './assets/sky/day.hdr')), tick(viaBytes(new HDRLoader(), './assets/sky/sky.hdr')),
   tick(loadWorldTextures('./assets/tex/')), tick(loadCarModel('./assets/', { mobile })), tick(loadPeople('./assets/people/', { mobile })), tick(params.has('bake') || params.has('nogi') ? Promise.resolve(null) : loadGI('./assets/light/city.bin'))]);
 if (gi) scene.add(gi);
-skyMap.colorSpace = THREE.SRGBColorSpace; skyMap.generateMipmaps = false; skyMap.minFilter = THREE.LinearFilter; skyMap.wrapS = THREE.RepeatWrapping;
+for (const t of [skyMap, dayMap]) { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; }
+const DAY_U = 0.5952;      // where the sun stands in the day photograph (the golden one: 0.6377)
 const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { disc: { value: 1 }, map: { value: skyMap }, turn: { value: SKY_TURN }, haze: { value: FOG }, air: { value: new THREE.Color(1, 1, 1) }, glow: { value: 1 }, cloud: { value: 0 }, night: { value: 0 }, time: { value: 0 } },
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { disc: { value: 1 }, map: { value: skyMap }, turn: { value: SKY_TURN }, map2: { value: dayMap }, turn2: { value: turnFor(Math.atan2(sunDir.z, sunDir.x), DAY_U) }, dayK: { value: 0 }, haze: { value: FOG }, air: { value: new THREE.Color(1, 1, 1) }, ltSun: { value: SUN }, glow: { value: 1 }, cloud: { value: 0 }, night: { value: 0 }, time: { value: 0 } },
   vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `varying vec3 d;uniform sampler2D map;uniform float turn,disc;uniform vec3 haze,air;uniform float glow,cloud,night,time;${airGLSL(sunDir, 'air', 'glow')}
+  fragmentShader: `varying vec3 d;uniform sampler2D map,map2;uniform float turn,turn2,dayK,disc;uniform vec3 haze,air,ltSun;uniform float glow,cloud,night,time;${airGLSL('air', 'glow')}
     float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-    void main(){vec3 n=normalize(d);float a=(atan(n.z,n.x)-turn)/6.2831853+.5;float row=(.5-asin(clamp(n.y,-1.,1.))/3.14159265)*2048./1088.;
-    vec3 c=texture2D(map,vec2(a,1.-clamp(row,0.,.94))).rgb;
+    void main(){vec3 n=normalize(d);float a=atan(n.z,n.x)/6.2831853+.5;float row=(.5-asin(clamp(n.y,-1.,1.))/3.14159265)*2048./1088.;
+    vec2 q=vec2(a,1.-clamp(row,0.,.94));vec3 c=mix(texture2D(map,q-vec2(turn/6.2831853,0.)).rgb,texture2D(map2,q-vec2(turn2/6.2831853,0.)).rgb,dayK);
     c=c/(1.05-c*.86);      // the photo's highlights get their real strength back
-    float s=max(dot(n,vec3(${sunDir.toArray().map((x) => x.toFixed(5)).join(',')})),0.); c=mix(c,vec3(dot(c,vec3(.3,.5,.2))*.55+.22),cloud);
-    float day=1.-night; c+=disc*vec3(1.,.72,.42)*(pow(s,2600.)*55.+pow(s,90.)*.8)*day*day*(1.-cloud*.97); c*=air*mix(1.,.42,night);
+    float s=max(dot(n,ltSun),0.); c=mix(c,vec3(dot(c,vec3(.3,.5,.2))*.55+.22),cloud);
+    float day=1.-night; c+=disc*mix(vec3(1.,.72,.42),vec3(1.,.93,.84),dayK)*(pow(s,2600.)*55.+pow(s,90.)*.8)*day*day*(1.-cloud*.97); c*=air*mix(1.,.42,night);
     if(night>.02){ vec3 g=n*210., i=floor(g), f=fract(g)-.5; float r=h3(i), st=step(.9955,r)*smoothstep(.34,.0,length(f-(vec3(h3(i+3.),h3(i+7.),h3(i+11.))-.5)*.5))*(.55+.45*sin(time*(2.+r*900.)+r*40.)); float band=exp(-pow(dot(n,normalize(vec3(.5,.35,-.8)))*3.2,2.))*(.5+.5*h3(floor(n*900.))); c+=night*(1.-cloud)*smoothstep(.02,.3,n.y)*(st*vec3(.85,.92,1.)*.9+band*vec3(.012,.014,.022)); float mo=smoothstep(.99945,.99965,s); c=mix(c,vec3(.95,.97,1.)*1.5*(.75+.25*h3(floor(n*260.))),mo*night*(1.-cloud*.9)); c+=vec3(.05,.07,.11)*pow(s,60.)*night*(1.-cloud*.6); }
     c=mix(airColor(n),c,smoothstep(-.005,.11,n.y));gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
@@ -137,23 +138,40 @@ sun.shadow.mapSize.setScalar(mobile ? 1024 : best ? 2048 : 1536);
 sun.shadow.camera.far = mobile ? 80 : best ? 170 : 130;
 sun.shadow.normalBias = 0.05; sun.shadow.radius = mobile ? 1.4 : 2.5; smallShadow(renderer, sun); const turnShadow = shareShadow(sun), slices = createSlices(), quiet = quietBones(), horizon = createHorizon(), viewList = createViewList(renderer, horizon), still = [], towns = [];
 scene.add(sun);
-const hemi = new THREE.HemisphereLight('#a9c7ea', '#a07a52', 0.35);
+const hemi = new THREE.HemisphereLight('#a9c7ea', '#a07a52', 0);      // rooms only: out of doors all fill is sky light
 scene.add(hemi);
-{ // the sun light already does the sun's job: cap it in the photo so it is not counted twice
-  const a = hdr.image.data, half = hdr.type === THREE.HalfFloatType, cap = half ? THREE.DataUtils.toHalfFloat(14) : 14;
+// the sun light already does the sun's job: cap it in each photo so it is not counted twice. shift: columns to roll a photo, so that both have the sun in the same place
+function skyTarget(pm, t, ground, shift = 0) {
+  const a = t.image.data, W = t.image.width, half = t.type === THREE.HalfFloatType, cap = half ? THREE.DataUtils.toHalfFloat(14) : 14;
   for (let i = 0; i < a.length; i++) if (i % 4 < 3 && a[i] > cap) a[i] = cap;
-  hdr.mapping = THREE.EquirectangularReflectionMapping; hdr.needsUpdate = true;
-  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(hdr).texture; pm.dispose(); hdr.dispose();
-  scene.environmentRotation.y = params.has('er') ? +params.get('er') : -SKY_TURN; scene.environmentIntensity = +(params.get('ei') || 1.0);
+  { // below the horizon the photos show more sky. Put the ground there: warm light from sunlit paving, so walls and overhangs get colour from below
+    const H = t.image.height, of = half ? THREE.DataUtils.fromHalfFloat : Number, to = half ? THREE.DataUtils.toHalfFloat : Number;
+    for (let y = H >> 1; y < H; y++) { const k = Math.min(1, ((y + .5) / H - .5) * 180 / 9); for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) { const i = (y * W + x) * 4 + c; a[i] = to(of(a[i]) * (1 - k) + ground[c] * k); } }
+  }
+  if (shift) for (let y = 0, row = new a.constructor(W * 4); y < t.image.height; y++) { const o = y * W * 4; row.set(a.subarray(o, o + W * 4)); a.set(row.subarray(0, (W - shift) * 4), o + shift * 4); a.set(row.subarray((W - shift) * 4), o); }
+  t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true;
+  const out = pm.fromEquirectangular(t); t.dispose(); return out;
 }
+const pmrem = new THREE.PMREMGenerator(renderer), envSky = skyLight(renderer, skyTarget(pmrem, hdr, [.15, .115, .085]), skyTarget(pmrem, dayHdr, [.40, .35, .28], Math.round((0.6377 - DAY_U) * dayHdr.image.width))); pmrem.dispose();
+envSky.set(0); scene.environment = envSky.texture;
+scene.environmentRotation.y = params.has('er') ? +params.get('er') : -SKY_TURN; scene.environmentIntensity = +(params.get('ei') || 1.0);
 
 // ---------- world, car, player ----------
 // let the start screen paint before the city build blocks the page
 await new Promise((ok) => setTimeout(ok, 60));
-const city = createWorld(scene, { mobile, tex }); city.sea.setSky(skyMap, SKY_TURN, sunDir);
+const city = createWorld(scene, { mobile, tex }); city.sea.setSky(skyMap, SKY_TURN, dayMap, sky.material.uniforms.turn2.value);
 // New York, Miami and Los Angeles, across the gulf: joined before anything else asks the city where the ground is
 const metro = createMetro({ scene, mobile, maps: city.maps, ...city.kits }); metro.join(city);
 const race = createRaceIsland({ scene, maps: city.maps, kits: city.kits, mobile }); race.join(city);      // the race island, further out
+followSun(city.group); followSun(metro.group);
+/** the sun to a new place: its height and bearing in degrees, and how much of the day's sky there is. Haze, sea, contact shadows and shaders read sunDir and SUN; the sky photo turns with it */
+function aimSun(high, round, day) {
+  const U = sky.material.uniforms; U.dayK.value = day; envSky.set(day);
+  const e = high * Math.PI / 180, a = round * Math.PI / 180, x = Math.cos(e) * Math.cos(a), y = Math.sin(e), z = Math.cos(e) * Math.sin(a);
+  if (x * sunDir.x + y * sunDir.y + z * sunDir.z > .9999995) { city.sea.setTurn(U.turn.value, U.turn2.value, day); return; }      // under a twentieth of a degree: not worth new shadow edges
+  sunDir.set(x, y, z).toArray(SUN); sun.position.copy(sunDir); sun.updateMatrixWorld();
+  const turn = turnFor(a); U.turn.value = turn; U.turn2.value = turnFor(a, DAY_U); city.sea.setTurn(turn, U.turn2.value, day); if (!params.has('er')) scene.environmentRotation.y = -turn;
+}
 let fine = false;      // tests: draw every triangle whatever the distance
 const cullWorld = chunkWorld(city.group, { cell: mobile ? 150 : 120, propRange: mobile ? 220 : best ? 480 : 340 });
 const cullView = () => cullWorld(camera.position, fine ? 0 : 1.7 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height);
@@ -773,7 +791,7 @@ const sea = city.group.children.filter((o) => o.name === 'water');
 function moveWorld() { for (const o of scene.children) if (o !== city.group && o !== metro.group && o.visible && !o.userData.rest) o.updateMatrixWorld(); for (const o of sea) o.updateMatrixWorld(); }
 const fxLook = createLook(renderer, scene, camera, { mobile, sun: { position: sunDir } }); if (sharp) fxLook.scale = pixelRatio;
 
-const weather = params.has('bake') ? null : createWeather({ scene, camera, sun, hemi, gi, sky, look: fxLook, city, metro, life, audio, mobile }), wind = { y: 0, z: 0 };
+const weather = params.has('bake') ? null : createWeather({ scene, camera, sun, hemi, gi, sky, look: fxLook, city, metro, life, audio, mobile, aim: aimSun }), wind = { y: 0, z: 0 };
 race.wire({ craft, board, rider, car, player, life, jobs, say, audio, camera, mended, hop, canTravel, goHome, weather, look: fxLook, place: shared.place, prepare: compileNow, leaveAll() { places.eject(); places.close(); if (game.mode === 'craft') craft.leave(); suit.land(); heroes.clear(); rider.dismount(); } });
 metro.wide.wire({ game, car, player, camera, camPos, life, craft, weather, hop, leaveAll() { places.eject(); places.close(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; } suit.land(); heroes.clear(); rider.dismount(); } });
 const bystanders = weather && createBystanders({ scene, life, city, street, hold: grab, chatter, suit, weather, player, blast, combat, police, camera, craft, tasks, mobile, hurt: () => damage });
@@ -789,7 +807,7 @@ let coming = null, last = performance.now(), hudT = 0, frames = 0, span = 0, wor
 let saving = false;      // the computer draws at 30 to save power: said once
 const pace = createPace({ min: minRatio, max: maxRatio, start: pixelRatio, apply: (v) => { pixelRatio = v; if (sharp) fxLook.scale = v; else { renderer.setPixelRatio(v); resize(); } } });
 const meter = params.has('fps') && document.body.appendChild(Object.assign(document.createElement('output'), { id: 'fps' }));   // add ?fps to the link to read the real frame rate on any device
-if (meter) meter.style.cssText = 'position:fixed;top:env(safe-area-inset-top,0);left:50%;translate:-50% 0;z-index:99;padding:4px 10px;font:600 13px ui-monospace,monospace;color:#f3ece0;background:rgba(20,23,27,.8);border-radius:0 0 12px 12px;pointer-events:none';
+let codeSum = 0, codeMost = 0, lateN = 0, lateOwn = 0; if (meter) meter.style.cssText = 'white-space:pre;text-align:center;position:fixed;top:env(safe-area-inset-top,0);left:50%;translate:-50% 0;z-index:99;padding:4px 10px;font:600 13px ui-monospace,monospace;color:#f3ece0;background:rgba(20,23,27,.8);border-radius:0 0 12px 12px;pointer-events:none';
 // your own car is fifty parts up close; from a distance it is drawn as one, like every other car. Same model, same paint and dents
 const ownCar = { x: 0, z: 0, h: 0, lift: 0, pose: new THREE.Quaternion(), type: '', color: '#fff', wid: 2, len: 4.6, tall: 1.4, lod: 1 };
 let moreT = 0;
@@ -801,7 +819,7 @@ function farCar() {
   if (!life.own) { const f = wreckage.facts(), F = FLEET[car.type]; if (!F) return; Object.assign(ownCar, { type: car.type, color: car.color, hurt: f.hurt, dirt: f.dirt, len: F.size.z, wid: F.size.x - .04, tall: F.size.y, lod: 1 }); life.own = ownCar; }
   ownCar.x = p.x; ownCar.z = p.z; ownCar.lift = p.y; ownCar.h = car.state.h; ownCar.pose.copy(o.quaternion);
 }
-let boneT = 0, ownMs = 0, skipped = 0;      // ownMs: our own code in the last frame; when it was a full one the next mirror picture for the car's paint waits
+let boneT = 0, ownMs = 0, ownWas = 0, skipped = 0;      // ownMs: our own code in the last frame; when it was a full one the next mirror picture for the car's paint waits
 function draw(dt) {
   turnShadow(photo.on ? null : camera); if (life.own) car.object3D.visible = false; if ((boneT -= dt) < 0) { boneT = 4; quiet(scene, city.group); }
   still.length = 0; still.push(city.group); for (const o of metro.group.children) if (!o.isMesh && o.visible) still.push(o); camera.updateMatrixWorld(); towns.length = 0; if (camera.position.z < 700) towns.push(city.blds); for (const id in metro.cities) if (metro.cities[id].group.visible) towns.push(metro.cities[id].blds); horizon.look(camera.position, towns); viewList.show(still, camera, sun.shadow.camera.far * 2.2);
@@ -889,13 +907,13 @@ function frame(now) {
     const c = camera.position, vx = (c.x - (wind.x ?? c.x) - race.takeHop()) / (dt || 1), vy = (c.y - wind.y) / (dt || 1), vz = (c.z - wind.z) / (dt || 1), jump = Math.hypot(vx, vy, vz) > (race.fast ? 1e5 : suit.flying ? 1e4 : 900); wind.x = c.x; wind.y = c.y; wind.z = c.z; const v = jump ? 0 : suit.flying ? suit.speed : inCar ? Math.abs(sx.speed) : flying ? flying.v.length() : 0;
     const F = fxLook.state; F.dof = aimState.k * .9; F.focusR = v < 9 || !outside ? 0 : game.view === 'first' ? 1.7 : inCar ? 3.4 : suit.flying ? 1.7 : Math.max(5, (flying?.S.nose || 3) + 3); if (game.view === 'first') F.focus.copy(c); else F.focus.set(sx.x, inCar ? world.heightAt(sx.x, sx.z) + .7 : sx.y + 1, sx.z);
     weather.update(dt, { x: sx.x, y: sx.y || 0, z: sx.z, vx: jump ? 0 : vx, vy: jump ? 0 : vy, vz: jump ? 0 : vz, speed: v, inside: !outside, covered: game.view === 'first' && (inCar || flying), car: inCar ? car.state : null, big: flying ? 2.2 : 1 }); if (inCar || suit.flying) fx.shake = Math.max(fx.shake, weather.state.rush * .16);
-  } if (!outside) { hemi.intensity = 2.1; sun.intensity = 0; scene.environmentIntensity = .55; }      // rooms have their own even light, whatever the hour outside
+  } if (!outside) { hemi.intensity = 2.1; sun.intensity = 0; scene.environmentIntensity = .35 * (weather?.state.envK ?? 1.56); }      // rooms have their own even light, whatever the hour outside
   if (gi) gi.intensity = outside ? weather?.state.gi ?? 1 : 0; heights.after(camera.position); draw(dt); if (photo.on) photo.after();
-  const own = ownMs = performance.now() - began; slices.after(began, coming ? Math.min(20, (coming.fast ? 15 : 6) + (now - coming.at) / 400) : suit.flying ? 5 : 2);      // a city has a deadline: the longer it has been coming, the more of each frame it gets
+  ownWas = ownMs; const own = ownMs = performance.now() - began; slices.after(began, coming ? Math.min(20, (coming.fast ? 15 : 6) + (now - coming.at) / 400) : suit.flying ? 5 : 2);      // a city has a deadline: the longer it has been coming, the more of each frame it gets
   if (pace.tick(raw, own)) fxLook.state.rays = false;      // last resort
   if (!mobile) metro.close.ease = (pace.scale - .85) / .25;      // fewer built walls before the picture gets any softer than it has to
   if (!mobile && !saving && pace.beat > .03 && game.started) { saving = true; say('Low Power Mode is halving your frame rate. Plug in, or turn it off in Battery settings.', 'bad'); }
-  if (meter) { frames++; span += raw; worst = Math.max(worst, raw); if (span > 1) { meter.textContent = `${Math.round(frames / span)} fps · worst ${Math.round(worst * 1000)} ms · ${Math.round(renderer.info.render.triangles / 1000)}k tris · scale ${pixelRatio.toFixed(2)}`; worst = frames = span = 0; } }
+  if (meter) { frames++; span += raw; worst = Math.max(worst, raw); codeSum += ownMs; codeMost = Math.max(codeMost, ownMs); if (raw > .0215) { lateN++; if (ownWas > 14) lateOwn++; } if (span > 1) { meter.textContent = `${Math.round(frames / span)} fps · worst ${Math.round(worst * 1000)} ms · ${Math.round(renderer.info.render.triangles / 1000)}k tris · scale ${pixelRatio.toFixed(2)}\ncode ${(codeSum / frames).toFixed(1)} ms, most ${Math.round(codeMost)} · ${renderer.info.render.calls} draws · late ${Math.round(lateN / frames * 100)}%, by our code ${Math.round(lateOwn / frames * 100)}% · building ${slices.waiting} · ${metro.siteAt(camera.position.x, camera.position.z)?.id || ''}`; worst = frames = span = codeSum = codeMost = lateN = lateOwn = 0; } }
 }
 renderer.setAnimationLoop(frame);
 if (!params.has('bake') && !params.has('nofx') && (!mobile || params.has('jolt'))) createFx(renderer).then((f) => { sparks = f; if (f) fxLook.state.after = (cam) => f.draw(cam); });

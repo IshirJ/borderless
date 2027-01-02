@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 /** wall styles. Below zero: roofs and loose things */
-export const STYLE = { glass: 0, masonry: 1, ribbon: 2, balcony: 3, garage: 4, grid: 5, deco: 6, tropical: 7, eyebrow: 8, georgian: 9, roof: -1, metal: -2, trim: -3, rail: -4, tiles: -5, neon: -6 };
+export const STYLE = { glass: 0, masonry: 1, ribbon: 2, balcony: 3, garage: 4, grid: 5, deco: 6, tropical: 7, eyebrow: 8, georgian: 9, loft: 10, painted: 11, roof: -1, metal: -2, trim: -3, rail: -4, tiles: -5, neon: -6 };
 /** what the ground floor of a piece of wall is. 20: a home above the ground, 30: mixed shops (only for the far shapes), 31: this wall does not touch the ground */
 export const GROUND = { none: 0, home: 1, door: 2, lobby: 3, shutter: 4, grocery: 5, cafe: 6, eat: 7, wear: 8, tech: 9, pharmacy: 10, bakery: 11, hair: 12, bank: 13, bar: 14, shop: 15, gallery: 16, upper: 20, rooms: 24, mixed: 30, aloft: 31 };
 /** the same numbers as in the places files */
@@ -139,7 +139,9 @@ export const WALL = `
     else if(st<6.5){ bw=2.1+h2*.5; W=vec4(.20,.80,.27,.90); rz=.30; dp=.10; B.pw=bw*.36; trim=tone*1.15; frameC=vec3(.10,.09,.08); B.cor=1.2; if(h3>.5){ B.bk=12.; B.bh=.7; } }
     else if(st<7.5){ bw=2.7+h2*.9; W=vec4(.14,.86,.30,.80); rz=.42; dp=.06; B.hoodH=.09; B.hoodW=.16; B.bh=h3>.5?.16:0.; B.pw=h4>.55?.3:0.; mun=vec2(h2>.5?3.:4.,1.); trim=mix(tone,vec3(.60,.58,.53),.55); frameC=h3<.5?vec3(.52,.53,.52):vec3(.10,.17,.16); }
     else if(st<8.5){ bw=2.9+h2*.8; W=vec4(.14,.86,.28,.76); rz=.45; dp=.08; B.hoodH=.14; B.hoodW=9.; mun=vec2(2.,4.); trim=vec3(.68,.66,.61); frameC=h3<.5?vec3(.60):mix(hue(h4)*.25+.1,vec3(.3),.3); B.cor=.5; }
-    else { bw=2.35+h2*.4; W=vec4(.27,.73,.20,.82); rz=.03; dp=.15; B.sill=.07; B.hoodH=layer>6.5?.26:.16; B.hoodW=.02; mun=vec2(3.,4.); trim=layer>5.5?mix(vec3(.55,.52,.45),tone*.75,step(.6,h3)):tone*1.12; frameC=vec3(.66,.65,.61); B.bk=20.; B.cor=.35; }
+    else if(st<9.5){ bw=2.35+h2*.4; W=vec4(.27,.73,.20,.82); rz=.03; dp=.15; B.sill=.07; B.hoodH=layer>6.5?.26:.16; B.hoodW=.02; mun=vec2(3.,4.); trim=layer>5.5?mix(vec3(.55,.52,.45),tone*.75,step(.6,h3)):tone*1.12; frameC=vec3(.66,.65,.61); B.bk=20.; B.cor=.35; }
+    else if(st<10.5){ bw=2.15+h2*.5; W=vec4(.09,.91,.13,.89); rz=.22; dp=.16; B.pw=.24; B.bh=.38; B.cor=.8; mun=vec2(2.,2.); trim=tone*1.08; frameC=h3<.6?vec3(.06,.055,.05):vec3(.09,.13,.11); }      // cast iron: tall wide windows between thin columns
+    else { bw=2.9+h2*.7; W=vec4(.19,.81,.31,.80); rz=.03; dp=.14; B.hoodH=.11; B.hoodW=.30; B.bh=.16; mun=vec2(3.,1.); trim=vec3(.68,.66,.60); frameC=h4<.5?vec3(.13,.07,.035):h4<.8?vec3(.52,.52,.50):vec3(.04,.12,.13); }      // a painted house: a concrete sunshade over every window, the floor slab showing
     float fine=1.-smoothstep(.03,.12,px), rel=1.-smoothstep(.30,.9,px);
     // ---------------------------------------------------- material of the wall, kept apart from its shape
     vec3 tx=scan(vF.xy/sc,layer); if(layer==5.) tx=mix(vec3(1.),tx,.55); vec2 bk=vF.xy/vec2(.225,.075); bk.x+=.5*mod(floor(bk.y),2.); float brick=(layer==6.||layer==7.)&&!curtain?1.:0.; vec3 mat=tone*mix(tx,vec3(1.),smoothstep(.06,.5,px)); vec3 nt=texture(uN,vec3(vF.xy/sc,layer)).xyz*2.-1.;
@@ -211,7 +213,7 @@ export const WALL = `
     else {
       // ================================================== bays and floors
       float n=max(1.,floor(L/bw+.5)), cw=L/n, base=gh, rows=floor((H-gh-.55)/fh+.02); if(ground){ base=0.; rows=1.; fh=gh; W.z=.27; W.w=.74; if(st>2.5&&st<8.5&&st!=6.) { rz=.1; dp=.16; B.bh=0.; B.rail=0.; B.hoodH=.15; B.hoodW=.1; W.x=.25; W.y=.75; } if(curtain){ W.z=.05; W.w=.9; } if(gc<.5) blank=true; if(st==2.){ B.bh=0.; } }
-      B.cw=cw; B.fh=fh; B.base=base; B.top=base+rows*fh; B.H=H; B.L=L; B.W=vec4(W.xy*cw,W.zw*fh); B.w=fw; if(blank||rows<1.){ B.top=-9.; B.sill=0.; B.hoodH=0.; if(st>2.5) { B.bh=0.; B.pw=0.; } } if(ground) B.pw=min(B.pw,.5); if(ground&&st>8.5) { mat=mix(vec3(.62,.60,.54),mat,step(.7,h4)); brick=0.; }
+      B.cw=cw; B.fh=fh; B.base=base; B.top=base+rows*fh; B.H=H; B.L=L; B.W=vec4(W.xy*cw,W.zw*fh); B.w=fw; if(blank||rows<1.){ B.top=-9.; B.sill=0.; B.hoodH=0.; if(st>2.5) { B.bh=0.; B.pw=0.; } } if(ground) B.pw=min(B.pw,.5); if(ground&&st>8.5&&st<9.5) { mat=mix(vec3(.62,.60,.54),mat,step(.7,h4)); brick=0.; }
       rz*=rel; dp*=rel;
       #ifdef NEAR
       vec2 p0=vF.xy, p1=p0, p2=p0; float a0=lay<2.5?1.:0., a1=a0, o1=lay>3.5?1.:0., o2=lay>4.5?1.:0., fProud=a0, fSide=0., fWall=lay>2.5&&lay<3.5?1.:0., fRev=lay>3.5&&lay<4.5?1.:0., fGl=lay>4.5?1.:0., s1=1., s2=1.; rel=1.;

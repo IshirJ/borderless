@@ -3,12 +3,24 @@
 //   fogColor = colour of the air, fogNear = whole part: how strongly the sun glows in it (percent), fraction: how wet the ground is.
 import * as THREE from 'three';
 
-// hour, sun colour, sun, sky light, hemisphere, baked bounce, colour of the air, sun glow in the air, exposure
+// hour, sun colour, sun, light from the sky on flat ground, colour of the air, sun glow in the air, exposure.
+// A grey card at noon is four parts sun to one part sky (five times as bright in the sun as in the shade), under full cloud about one and a half times
 const DAY = [
-  [0, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7], [4.8, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7], [6.3, '#ff9f78', 2.4, .42, .18, .45, [.60, .50, .60], .6, 1.25],
-  [8.2, '#ffe2c0', 6.4, .98, .35, 1, [1, 1.01, 1.03], .7, 1], [12.5, '#fff3e0', 7.6, 1.08, .4, 1.05, [.92, 1.05, 1.18], .25, .94], [16, '#ffe9cc', 7.2, 1.04, .37, 1.02, [.96, 1.02, 1.08], .6, .97], [17.4, '#ffd6ab', 6.8, 1, .35, 1, [1, 1, 1], 1, 1],
-  [18.6, '#ffb070', 5, .72, .28, .75, [.86, .74, .74], 1, 1.1], [19.5, '#ff7d52', 1.7, .30, .14, .32, [.42, .28, .40], .8, 1.35], [20.6, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7], [24, '#8fb0ff', .52, .075, .09, .05, [.016, .024, .050], 0, 1.7],
-].map((k) => { const c = new THREE.Color(k[1]); return [k[0], c.r, c.g, c.b, ...k.slice(2, 6), ...k[6], k[7], k[8]]; });
+  [0, '#8fb0ff', .44, .048, [.016, .024, .050], 0, 1.7], [4.8, '#8fb0ff', .44, .048, [.016, .024, .050], 0, 1.7], [6.3, '#ff9f78', 2.4, .30, [.60, .50, .60], .6, 1.25],
+  [8.2, '#ffe2c0', 6.4, .85, [1, 1.01, 1.03], .7, .9], [12.5, '#fff3e0', 8, 1.37, [.92, 1.05, 1.18], .25, .78], [16, '#ffe9cc', 7.4, .86, [.96, 1.02, 1.08], .6, .9], [17.4, '#ffd6ab', 6.8, .55, [1, 1, 1], 1, 1.1],
+  [18.6, '#ffb070', 5, .42, [.86, .74, .74], 1, 1.2], [19.5, '#ff7d52', 1.7, .19, [.42, .28, .40], .8, 1.4], [20.6, '#8fb0ff', .44, .048, [.016, .024, .050], 0, 1.7], [24, '#8fb0ff', .44, .048, [.016, .024, .050], 0, 1.7],
+].map((k) => { const c = new THREE.Color(k[1]); return [k[0], c.r, c.g, c.b, k[2], k[3], ...k[4], k[5], k[6]]; });
+// hour, height of the sun above the horizon in degrees. Before 5 and after half past 20 it is the moon
+const HIGH = [[0, 40], [4.8, 40], [5.4, 3], [6.3, 8], [8.2, 26], [12.5, 49], [16, 30], [17.4, 15.3], [18.6, 8], [19.5, 4], [20.05, 4], [20.6, 40], [24, 40]];
+/** degrees: how high it stands and which way (measured from +x towards +z). At golden hour it stands where the city was first lit from; it comes round about five degrees an hour */
+export function sunAt(hour, out = {}) {
+  let i = 1; while (i < HIGH.length - 1 && HIGH[i][0] < hour) i++; const [a, p] = HIGH[i - 1], [b, q] = HIGH[i];
+  out.high = p + (q - p) * Math.min(1, Math.max(0, (hour - a) / (b - a)));
+  const east = 131 - (17.4 - 5.4) * 5.3; out.round = hour > 20.05 || hour < 4.8 ? 142 : hour < 5.4 ? 142 + (east - 142) * (hour - 4.8) / .6 : 131 - (17.4 - hour) * 5.3;
+  return out;
+}
+/** light each photographed sky sheds on flat ground (the golden hour's, the day's), measured from the files with the sun left out */
+export const SKY_LIGHT = [.639, 1.508];
 export const SKIES = { clear: { cloud: 0, rain: 0, mist: 0 }, cloudy: { cloud: .75, rain: 0, mist: .15 }, rain: { cloud: .92, rain: .6, mist: .35 }, storm: { cloud: 1, rain: 1, mist: .5 }, mist: { cloud: .6, rain: 0, mist: 1 } };
 export const HOURS = { auto: ['Moves on', null], golden: ['Golden hour', 17.4], noon: ['Noon', 12.5], dusk: ['Dusk', 19.4], night: ['Night', 23], dawn: ['Dawn', 6.4] };
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -25,8 +37,9 @@ export function patchWet(chunks) {
   ` + chunks.lights_physical_fragment;
 }
 
-export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, metro, life, audio, mobile, store = globalThis.localStorage }) {
-  const S = { cloud: 0, rain: 0, mist: 0, wet: 0, night: 0, flash: 0 }, now = {}, base = { env: scene.environmentIntensity };
+export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, metro, life, audio, mobile, aim, store = globalThis.localStorage }) {
+  const ask0 = new URLSearchParams(globalThis.location?.search || '');
+  const S = { cloud: 0, rain: 0, mist: 0, wet: 0, night: 0, flash: 0, fill: +(ask0.get('nf') ?? .12) }, now = {}, base = { env: +(ask0.get('ei') || 1) }, high = {};
   const read = (k, d) => { try { return store?.getItem(k) || d; } catch { return d; } };
   let pinned = null, hour = 17.4, ask = new URLSearchParams(globalThis.location?.search || ''), timeMode = ask.get('hour') || read('lowtide-hour', 'auto'), skyMode = ask.get('sky') || read('lowtide-sky', 'auto'), kind = 'clear', next = 260, strike = 6, clock = 0, first = true, sound = null; if (!HOURS[timeMode]) timeMode = 'auto'; if (skyMode !== 'auto' && !SKIES[skyMode]) skyMode = 'auto';
 
@@ -78,12 +91,16 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
     clock += dt; if (pinned !== null) hour = pinned; else if (timeMode === 'auto') hour = (hour + dt / 55) % 24; else { const want = HOURS[timeMode][1]; let d = want - hour; if (d > 12) d -= 24; if (d < -12) d += 24; hour = first ? want : (hour + clamp(d, -dt * 1.6, dt * 1.6) + 24) % 24; }
     if (skyMode !== 'auto') kind = skyMode; else if ((next -= dt) <= 0) { next = 150 + Math.random() * 190; const L = kind === 'clear' ? ['cloudy', 'clear', 'rain', 'mist'] : ['clear', 'clear', 'rain', 'storm']; kind = L[Math.floor(Math.random() * L.length)]; }
     const W = SKIES[kind], e = first ? 1 : 1 - Math.exp(-dt * .35); for (const k of ['cloud', 'rain', 'mist']) S[k] += (W[k] - S[k]) * e; S.wet += (clamp(S.rain * 1.5) - S.wet) * (first ? 1 : 1 - Math.exp(-dt * (S.rain > S.wet ? .22 : .035)));
-    let i = 1; while (i < DAY.length - 1 && DAY[i][0] < hour) i++; const A = DAY[i - 1], B = DAY[i], t = clamp((hour - A[0]) / (B[0] - A[0])), K = A.map((a, j) => lerp(a, B[j], t)), c = S.cloud, grey = (K[8] + K[9] + K[10]) / 3; S.night = clamp(1 - K[5] * 1.15);
+    let i = 1; while (i < DAY.length - 1 && DAY[i][0] < hour) i++; const A = DAY[i - 1], B = DAY[i], t = clamp((hour - A[0]) / (B[0] - A[0])), K = A.map((a, j) => lerp(a, B[j], t)), c = S.cloud, grey = (K[6] + K[7] + K[8]) / 3; S.night = clamp(1 - K[5] * 1.8);
     if (S.rain > .75) { strike -= dt; if (strike < 0) { strike = 4 + Math.random() * 11; S.flash = 1; const far = .4 + Math.random() * 3; sound?.thunder(far, clamp(1.15 - far / 5)); } } S.flash = Math.max(0, S.flash - dt * (S.flash > .6 ? 7 : 2.2)); const fl = S.flash * (.6 + .4 * Math.sin(clock * 90));
-    sun.color.setRGB(lerp(K[1], .85, c * .7), lerp(K[2], .92, c * .7), lerp(K[3], 1, c * .7)); sun.intensity = K[4] * (1 - .93 * c) + fl * 3; scene.environmentIntensity = base.env * K[5] * (1 - .30 * c) + fl * .8; hemi.intensity = K[6] * (1 + .5 * c); S.gi = K[7] * (1 - .55 * c);
-    const tint = scene.fog.color; tint.setRGB(lerp(K[8], grey * .74, c), lerp(K[9], grey * .80, c), lerp(K[10], grey * .86, c)); if (fl > 0) tint.addScalar?.(fl * .5); const glow = clamp(K[11] * (1 - c), 0, 1.2), dry = me.inside ? 0 : Math.min(.98, S.wet); scene.fog.near = Math.floor(glow * 100) + dry; S.glow = glow; S.reach = 1 - .42 * S.rain - .62 * S.mist * (1 - .5 * S.rain);
+    // how much of the sky is the day's photograph: none under a low sun or the moon
+    sunAt(hour, high); const day = hour > 5.4 && hour < 20 ? smooth(high.high, 14, 38) : 0; aim?.(high.high, high.round, day);
+    sun.color.setRGB(lerp(K[1], .85, c * .7), lerp(K[2], .92, c * .7), lerp(K[3], 1, c * .7)); sun.intensity = K[4] * Math.max(.03, 1 - 1.15 * c) + fl * 3;
+    // sky light: cloud spreads the sun's light over the whole sky, rain takes some of it. No other fill out of doors: shade is what the sky gives it
+    const skyE = K[5] * (1 + .3 * c) * (1 - .3 * S.rain); S.envK = 1 / lerp(SKY_LIGHT[0], SKY_LIGHT[1], day); scene.environmentIntensity = base.env * (skyE + fl * .5) * S.envK; hemi.intensity = S.night * S.fill; S.gi = skyE * 1.5;      // fill by night only: the glow a town throws back into its own streets
+    const tint = scene.fog.color; tint.setRGB(lerp(K[6], grey * .74, c), lerp(K[7], grey * .80, c), lerp(K[8], grey * .86, c)); if (fl > 0) tint.addScalar?.(fl * .5); const glow = clamp(K[9] * (1 - c), 0, 1.2), dry = me.inside ? 0 : Math.min(.98, S.wet); scene.fog.near = Math.floor(glow * 100) + dry; S.glow = glow; S.reach = 1 - .42 * S.rain - .62 * S.mist * (1 - .5 * S.rain);
     const U = sky.material.uniforms; U.air.value.copy(tint); U.glow.value = glow; U.cloud.value = c; U.night.value = S.night; U.time.value = clock; city.sea.setLight?.(tint, glow, sun.color, sun.intensity / 6.8, c, S.night); metro.setNight?.(S.night);
-    look.gain = K[12] * (1 + .12 * c); look.sunOn = clamp(sun.intensity / 3 - .1); look.cloudT = clock; look.cloudK = .62 * clamp(sun.intensity / 3 - .1) * clamp(.35 + c * 2) * (1 - clamp(c * 1.5 - .5)); look.state.glow = glow; look.state.heat = clamp((hour > 9.5 && hour < 18.4 ? 1 : 0) * (1 - c * 1.6) * (1 - S.wet * 2)); light(dt, me);
+    look.gain = K[10] * (1 + .12 * c); look.sunOn = clamp(sun.intensity / 3 - .1); look.cloudT = clock; look.cloudK = .62 * clamp(sun.intensity / 3 - .1) * clamp(.35 + c * 2) * (1 - clamp(c * 1.5 - .5)); look.state.glow = glow; look.state.heat = clamp((hour > 9.5 && hour < 18.4 ? 1 : 0) * (1 - c * 1.6) * (1 - S.wet * 2)); light(dt, me);
 
     // speed: 0 at motorway pace, 1 around 700 km/h
     const v = me.speed, rush = smooth(v, 42, 190), fast = smooth(v, 24, 90); S.rush = rush; look.state.rush = rush; const vel = view.set(me.vx, me.vy, me.vz);

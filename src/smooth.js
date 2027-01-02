@@ -36,21 +36,23 @@ export function createSlices() {
 }
 
 /** Sharpness that follows the graphics chip. It drops a little after a tenth of a second of late frames, not after a whole second of them, and only if the picture
-    is what was late: our own slow code is not helped by fewer pixels. It rises slowly, and remembers a height it could not hold, so it does not go up and down. */
+    is what was late: our own slow code is not helped by fewer pixels. Below the sharpness it starts with, it climbs back after a second of calm; above it, or near a height that failed twice, after four.
+    On the way back a late frame only costs part of the calm, so a loading burst is soon made up. A height it could not hold twice is shut for a while, so it does not go up and down. */
 export function createPace({ min, max, start, apply }) {
-  let k = start, late = 0, calm = 0, rest = 0, raised = 99, lid = max, lidT = 0, held = false, beat = 1 / 60, quick = 0, even = 0, low = 0; const set = (v) => { k = Math.min(max, Math.max(min, v)); apply(k); };
+  let k = start, usual = 8, failed = 0, shut = 0, late = 0, calm = 0, rest = 0, raised = 99, lid = max, lidT = 0, held = false, forget = 0, beat = 1 / 60, quick = 0, even = 0, low = 0; const set = (v) => { k = Math.min(max, Math.max(min, v)); apply(k); }, quickly = () => k < start - .01 && !(shut && k >= shut - .16);      // shut: a height that failed twice
   return {
     get scale() { return k; }, get beat() { return beat; }, hold(v) { held = false; set(v); held = true; },
     /** raw: seconds since the last frame, own: ms of our code in it. Returns true if it is at its lowest and still late */
     tick(raw, own) {
-      if (held || raw > .12 || raw <= 0) return false; rest -= raw; raised += raw; if ((lidT -= raw) < 0) lid = max;
+      if (held || raw > .12 || raw <= 0) return false; rest -= raw; raised += raw; if ((lidT -= raw) < 0) lid = max; if ((forget -= raw) < 0) failed = shut = 0;
       quick = raw < .0215 ? quick + 1 : 0; even = raw > .03 && raw < .037 ? even + 1 : 0; if (beat > .03 && quick > 30) beat = 1 / 60;
-      if (raw > beat * 1.29) { calm = 0; late += own < 12 || own < raw * 650 ? 1 : .15; }      // Safari counts part of the drawing as our time, so long lateness always counts in the end
-      else { calm += raw; late = Math.max(0, late - .075); }      // one late frame in fourteen is already too many
+      if (raw > beat * 1.29) {      // our code: far longer in it than usual, or most of the frame. Safari counts part of the drawing as our time, so long lateness still counts in the end
+        const ours = own >= 12 && (own >= raw * 650 || own > usual * 1.5 + 4); late += ours ? .15 : 1; calm = ours || quickly() ? Math.max(0, calm - (ours ? .1 : 1)) : 0; }
+      else { usual += (own - usual) * .02; calm += raw; late = Math.max(0, late - .075); }      // one late frame in fourteen is already too many
       if (late >= 5 && rest <= 0) { late = 0; rest = .6;
         if (k <= min + .01) { if (even > 45 && beat < .03) { beat = 1 / 30; lid = max; low = 0; set(start); return false; } return ++low > 6; }      // fewer pixels did not help and every frame for a second and a half came at an even 30: the device is saving power. Give the sharpness back and keep to that beat. A few late frames are no proof: that used to bring back the full sharpness, and with it a real 30
-        if (raised < 10) { lid = k - .05; lidT = 90; } set(k - .15); }
-      else if (calm > 4 && k < lid - .01) { calm = 0; raised = 0; low = 0; set(Math.min(lid, k + .05)); }
+        if (raised < 12) { if (Math.abs(k - failed) < .03) { lid = k - .05; lidT = 90; shut = k; } failed = k; forget = 150; } raised = 99; set(k - .15); }
+      else if (calm > (quickly() ? 1.2 : 4) && k < lid - .01) { calm = 0; raised = 0; low = 0; set(Math.min(lid, k + .05)); }
       return false;
     },
   };

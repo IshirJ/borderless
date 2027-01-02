@@ -7,7 +7,7 @@ const FILL = { nyc: 'grocery eat hair shop cafe bar shop grocery', midtown: 'eat
 const plainWall = (g) => g < 2 || g === G.rooms;
 const script = (id, r) => { const o = Math.floor(r * 400) % 4; return id === 'hongkong' ? (r < .62 ? 4 : o) : id === 'dubai' ? (r < .42 ? 5 : o) : id === 'bangalore' ? (r < .3 ? 6 : o) : id === 'singapore' ? (r < .36 ? 7 : o) : o; };
 /** how wide the bays of a wall are: the same sums as in the wall shader, so that doors and windows agree */
-export function bays(st, sd, L) { const f = (v) => v - Math.floor(v), h2 = f(sd * 7.31), bw = st < .5 ? 1.5 : st < 1.5 ? 2.5 + sd * .9 : st < 2.5 ? (h2 < .5 ? 1.45 : 1.8) : st < 3.5 ? 3.9 + h2 : st < 4.5 ? 5.6 : st < 5.5 ? 2.1 + h2 * 1.1 : st < 6.5 ? 2.1 + h2 * .5 : st < 7.5 ? 2.7 + h2 * .9 : st < 8.5 ? 2.9 + h2 * .8 : 2.35 + h2 * .4, n = Math.max(1, Math.floor(L / bw + .5)); return L / n; }
+export function bays(st, sd, L) { const f = (v) => v - Math.floor(v), h2 = f(sd * 7.31), bw = st < .5 ? 1.5 : st < 1.5 ? 2.5 + sd * .9 : st < 2.5 ? (h2 < .5 ? 1.45 : 1.8) : st < 3.5 ? 3.9 + h2 : st < 4.5 ? 5.6 : st < 5.5 ? 2.1 + h2 * 1.1 : st < 6.5 ? 2.1 + h2 * .5 : st < 7.5 ? 2.7 + h2 * .9 : st < 8.5 ? 2.9 + h2 * .8 : st < 9.5 ? 2.35 + h2 * .4 : st < 10.5 ? 2.15 + h2 * .5 : 2.9 + h2 * .7, n = Math.max(1, Math.floor(L / bw + .5)); return L / n; }
 /** what a building is for, when the map does not say: low ones are homes, towers are mostly offices */
 export const classOf = (use, h, r, id) => (use === 1 ? 'home' : use === 2 ? 'retail' : use === 3 ? 'shed' : use === 4 ? 'civic' : use === 5 ? 'office' : h < 30 ? (r < (id === 'midtown' ? .6 : .82) ? 'home' : 'office') : r < (/hongkong|miami|beach/.test(id) ? .55 : .3) ? 'home' : 'office');
 
