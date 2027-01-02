@@ -5,6 +5,7 @@ import { AIRPORTS } from './index.js';
 import { within } from './plan.js';
 import { createTraffic } from './traffic.js';
 import { buildScenery, materials } from './build.js';
+import { createHall } from './hall.js';
 import { airliner, lightPlane, VEHICLES, LIVERIES, bag } from './shapes.js';
 import { CITIES, WIDE } from '../cities.js';
 import { frame } from '../wide.js';
@@ -37,6 +38,15 @@ export function createAirports({ scene, city, craft, mobile }) {
   let site = null, loading = false, timer = 0, off = false;
   const planeMats = { paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .36, metalness: .15 }) };
   const game = () => globalThis.window?.__game;
+  /* the inside of the great hall: made when you are close, let go when you have walked or flown away */
+  const NEAR = mobile ? 90 : 140; let living = false;
+  function hallFor(S, cam) {
+    if (!S.spot) return;
+    const p = game()?.player?.state, [u, v] = [S.spot.x + S.spot.nx * S.spot.D / 2, S.spot.z + S.spot.nz * S.spot.D / 2], d = Math.hypot(cam.x - S.x - u, cam.z - S.z - v) + Math.max(0, cam.y - 40);
+    if (!S.hall) { if (d > NEAR || living) return; living = true;
+      createHall({ S, spot: S.spot, top: S.top, id: S.a.id, M, mobile, night: M.night, rest }).then((H) => { if (site !== S || S.x !== H.sx || S.z !== H.sz) return H.dispose(); S.hall = H; S.group.add(H.group); scene.add(H.people); S.hallGrid = grid(H.walls); }).catch((e) => console.warn('hall', e.message)).finally(() => { living = false; }); }
+    else if (d > NEAR + 70) { S.hall.dispose(); S.hall = null; S.hallGrid = null; }
+  }
   const where = (a) => { const W = game()?.metro?.wide; if (!W?.id || !W.on || !inCity(a, W.id)) return null; const o = W.away ? W.ZONE : CITIES[W.id], [x, z] = frame(W.id).to(a.lat, a.lon); return [o.x + x, o.z + z]; };
 
   /* ---------------------------------------------------------- solid things: walls, roofs, planes */
@@ -48,10 +58,12 @@ export function createAirports({ scene, city, craft, mobile }) {
     const h = was.resolveCircle(x, z, r); if (!site) return h; const lx = h.x - site.x, lz = h.z - site.z; if (Math.abs(lx) > site.R || Math.abs(lz) > site.R) return h;
     const p = game()?.player?.state, high = p && p.y > 3 && Math.hypot(p.x - x, p.z - z) < 30 ? p.y : 0;
     const q = { x: lx, z: lz, hit: h.hit, nx: h.nx, nz: h.nz };
-    const l = site.grid.get(key(lx, lz)); if (l) for (let pass = 0; pass < 2; pass++) for (const w of l) if (high < w[4]) shove(q, x, z, r, w[0], w[1], w[2], w[3], .2);
+    for (const G of [site.grid, site.hallGrid]) { const l = G?.get(key(lx, lz)); if (l) for (let pass = 0; pass < 2; pass++) for (const w of l) if (high < w[4]) shove(q, x, z, r, w[0], w[1], w[2], w[3], .2); }
     if (high < 6) for (const c of site.bodies) { if (Math.abs(c.x - q.x) > 45 || Math.abs(c.z - q.z) > 45) continue; const s = Math.sin(c.h), k = Math.cos(c.h), n = site.pl.size.len * .44; shove(q, x, z, r, c.x - s * n, c.z - k * n, c.x + s * n, c.z + k * n, site.pl.kind === 'jet' ? 2 : .8); }
     h.x = q.x + site.x; h.z = q.z + site.z; h.hit = q.hit; h.nx = q.nx; h.nz = q.nz; return h;
   };
+  /** under the great hall's roof: the street animals stay out (wildlife.js) */
+  city.indoors = (x, z) => !!site && site.blocks.some((b) => b.hall && within(b.P, x - site.x, z - site.z));
   city.roofAt = (x, z) => {
     const y = was.roofAt(x, z); if (!site) return y; const lx = x - site.x, lz = z - site.z; if (Math.abs(lx) > site.R || Math.abs(lz) > site.R) return y; let top = y;
     for (const b of site.blocks) { if (b.top <= top || lx < b.x0 || lx > b.x1 || lz < b.z0 || lz > b.z1 || !within(b.P, lx, lz)) continue; if (b.hall) { const g = game(); if (g && g.game.mode !== 'craft' && g.player.state.y < 5) continue; } top = b.top; }
@@ -90,7 +102,7 @@ export function createAirports({ scene, city, craft, mobile }) {
       group.position.set(here[0], 0, here[1]);
       const g = game(); if (g?.renderer?.compileAsync) await g.renderer.compileAsync(group, g.camera, scene).catch(() => {});
       scene.add(group);
-      const S = { a, pl, traffic, group, x: here[0], z: here[1], R: a.r + 400, grid: grid(built.walls), blocks, bodies: [], liv, veh, bridges, arm, parked, own: [], doors: built.doors, ms: Math.round(performance.now() - t0), t: 0 };
+      const S = { a, pl, traffic, group, x: here[0], z: here[1], R: a.r + 400, grid: grid(built.walls), blocks, bodies: [], liv, veh, bridges, arm, parked, own: [], doors: built.doors, spot: built.spot, top: built.main?.top, hall: null, hallGrid: null, ms: Math.round(performance.now() - t0), t: 0 };
       // what you can take: the airliner at its stand, a propeller plane and a helicopter beside the field
       if (mine) S.own.push({ type: pl.kind === 'jet' ? 'airliner' : 'prop', x: mine.x - Math.sin(mine.h) * Z.len / 2, z: mine.z - Math.cos(mine.h) * Z.len / 2, h: mine.h });
       const s2 = spare.find((s, i) => (i * 7 + a.id.length) % 10 >= 7) || null; if (s2) S.own.push({ type: 'prop', x: s2.x - Math.sin(s2.h) * 5, z: s2.z - Math.cos(s2.h) * 5, h: s2.h });
@@ -99,7 +111,7 @@ export function createAirports({ scene, city, craft, mobile }) {
       site = S; frameOf(S, 0);
     } finally { loading = false; }
   }
-  function dispose(S) { scene.remove(S.group); S.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.userData.own) { o.material.map?.dispose(); o.material.dispose(); } }); }
+  function dispose(S) { S.hall?.dispose(); S.hall = null; scene.remove(S.group); S.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.userData.own) { o.material.map?.dispose(); o.material.dispose(); } }); }
   function drop() { if (!site) return; for (const o of site.own) craft.remove(o.c); dispose(site); site = null; }
 
   /* ---------------------------------------------------------- once a frame */
@@ -139,6 +151,8 @@ export function createAirports({ scene, city, craft, mobile }) {
   function follow(S) {
     const here = where(S.a); if (!here) return false; const dx = here[0] - S.x, dz = here[1] - S.z; if (!dx && !dz) return true;
     S.x = here[0]; S.z = here[1]; S.group.position.set(S.x, 0, S.z);
+    // the people stand in the world's own metres: they are made anew where the hall now lies
+    S.hall?.dispose(); S.hall = null; S.hallGrid = null;
     for (const { c } of S.own) { c.home.x += dx; c.home.z += dz; if (c !== craft.active) { c.state.x += dx; c.state.z += dz; c.object3D.position.x += dx; c.object3D.position.z += dz; } }
     return true;
   }
@@ -148,7 +162,8 @@ export function createAirports({ scene, city, craft, mobile }) {
     near(x, z) { return AIRPORTS.map((a) => { const h = where(a); return h && { ...a, x: h[0], z: h[1], d: Math.hypot(h[0] - x, h[1] - z) }; }).filter(Boolean).sort((p, q) => p.d - q.d); },
     update(dt, cam) {
       if (off) return;
-      if (site) { if (!follow(site)) drop(); else { obstacles(site); frameOf(site, dt); M.lights.uniforms.uK.value = game()?.weather?.state.night || 0; M.lights.uniforms.uH.value = (game()?.camera.userData.lines || 700); } }
+      if (site) { if (!follow(site)) drop(); else { obstacles(site); frameOf(site, dt); M.lights.uniforms.uK.value = game()?.weather?.state.night || 0; M.lights.uniforms.uH.value = (game()?.camera.userData.lines || 700); M.night.value = M.lights.uniforms.uK.value;
+        if (site.hall) site.hall.update(dt, game().camera, game().player.state); hallFor(site, cam); } }
       if ((timer -= dt) > 0) return; timer = .5;
       if (site && Math.hypot(site.x - cam.x, site.z - cam.z) > site.a.r + REACH + 700) drop();
       if (loading) return;

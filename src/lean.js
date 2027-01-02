@@ -45,5 +45,8 @@ export function smallShadow(renderer, light) {
 const KEY = 'lowtide.boot'; let falls = 0;
 try { falls = +localStorage.getItem(KEY) || 0; localStorage.setItem(KEY, falls + 1); } catch { /* private window: no memory of last time */ }
 const calm = () => { try { localStorage.removeItem(KEY); } catch { /* same */ } };
-export const boot = { falls, calm };
+/* what the game was doing when the phone closed it: kept every second, shown on the title at the next start, gone after a normal end */
+const LAST = 'lowtide.last'; const AT = LAST + '.at'; let last = '', back = null, kept = false; try { last = localStorage.getItem(LAST) || ''; back = last && JSON.parse(localStorage.getItem(AT) || 'null'); } catch { /* same */ }
+const left = () => { if (kept) return; try { localStorage.removeItem(LAST); localStorage.removeItem(AT); } catch { /* same */ } }; globalThis.addEventListener?.('pagehide', left); globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) left(); });
+export const boot = { falls, calm, last, /** where that was: { id, x, z } */ back, now: '', at: null, /** a few words on what is going on now, and the place */ note(t, at = null) { this.now = t; this.at = at; try { localStorage.setItem(LAST, t); if (at) localStorage.setItem(AT, JSON.stringify(at)); else localStorage.removeItem(AT); } catch { /* same */ } }, /** this end is not a normal one: keep the note */ keep() { kept = true; } };
 globalThis.addEventListener?.('pagehide', calm);

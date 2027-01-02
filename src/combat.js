@@ -28,6 +28,7 @@ const T = {
   crew: { pistol: 29, smg: 16, shotgun: 68, rifle: 30, sniper: 130, bat: 34, fists: 16 }, crewAim: { near: .94, fall: .007, least: .4, pace: .55, reach: 1.6 },
 };
 const SIZES = { sedan: [1.85, 1.45, 4.6], van: [2.0, 2.2, 5.0], suv: [2.0, 1.85, 4.7], muscle: [1.95, 1.35, 4.8], taxi: [1.85, 1.55, 4.6], police: [1.9, 1.55, 4.7], pickup: [2.0, 1.85, 5.2], coupe: [1.9, 1.3, 4.3] };
+const T_HOLE = 10;      // s a bullet hole stays; it shrinks away in the last one
 const POOL = { tracer: 24, flash: 8, chip: 96, hole: 64, cash: 16 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -85,7 +86,7 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
     for (let i = 0; i < n; i++) { const c = chips.take(); c.t = 0.35 + random() * 0.3; c.x = x; c.y = y; c.z = z; c.vx = nx * 2 + (random() - 0.5) * 3; c.vy = ny * 2 + random() * 2; c.vz = nz * 2 + (random() - 0.5) * 3; }
   }
   function hole(x, y, z, nx, ny, nz) {
-    const it = holes.take(); it.q.setFromUnitVectors(Z, N.set(nx, ny, nz).normalize());
+    const it = holes.take(); it.t = T_HOLE; it.x = x + nx * .012; it.y = y + ny * .012; it.z = z + nz * .012; it.q.setFromUnitVectors(Z, N.set(nx, ny, nz).normalize());
     holes.put(holes.items.indexOf(it), x + nx * 0.012, y + ny * 0.012, z + nz * 0.012, it.q, 1, 1, 1);
     api.onWall?.(x, y, z, nx, ny, nz, 1);
   }
@@ -576,6 +577,7 @@ export function createCombat(scene, { world, life = null, player, audio = null, 
       a.speed = 0;
     }
 
+    if (holes.live) for (let i = 0; i < POOL.hole; i++) { const it = holes.items[i]; if (!it.on) continue; if ((it.t -= dt) <= 0) holes.drop(i); else if (it.t < 1) holes.put(i, it.x, it.y, it.z, it.q, it.t, it.t, 1); }
     for (let i = 0; i < POOL.tracer; i++) { const it = tracers.items[i]; if (it.on && (it.t -= dt) <= 0) tracers.drop(i); }
     for (let i = 0; i < POOL.flash; i++) { const it = flashes.items[i]; if (it.on && (it.t -= dt) <= 0) flashes.drop(i); }
     for (let i = 0; i < POOL.chip; i++) {

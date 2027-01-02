@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BYTES, FLEET, bag, plateFor, ring, streetMaterial } from './fleet.js';
 import { letGo } from './lean.js';
 import { BIKE } from './bikespec.js';
+import { NEAR_MODELS, loadNear } from './nearmodels.js';
 
 const S16 = 32767 / 8, V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(1, 0, 0);
 const at = (x, y, z, tilt = 0) => new THREE.Matrix4().compose(V.set(x, y, z), Q.setFromAxisAngle(X, tilt), ONE);
@@ -36,7 +37,7 @@ function thin(g, cell, facing) {
 }
 
 /** a list of [kind, geometry, where, part, colour, how far out its pivot is]; yields while it works */
-function* partsOf(id, model) {
+function* partsOf(id, model, made) {
   const rider = id.endsWith('+'), name = rider ? id.slice(0, -1) : id, F = FLEET[name], P = [], W = F.wheels, put = (geo, where, part, px = 0) => { for (const k in geo || {}) P.push([k, geo[k], where, part, null, px]); };
   if (name === 'coupe') {
     for (const m of model.body.children) { const n = (Object.keys(model.mats).find((k) => model.mats[k] === m.material) || ''); if (m.material.map?.isCanvasTexture) { m.geometry.computeBoundingBox(); if (m.geometry.boundingBox.max.z < -1.5) P.push(['plate', m.geometry, null, 0, '#ffffff', 0]); continue; }
@@ -46,6 +47,8 @@ function* partsOf(id, model) {
     yield; const e = [model.driverX, .99, .3]; put(driver(name, e, model.steer.position.toArray(), .17), null, 3);
     for (const q of P) if (q[0] !== 'paint' && q[0] !== 'glass' && q[3] !== 3 && q[1].index.count > 2400) { q[1] = thin(q[1], .018, q[0] !== 'trim'); yield; } return P;
   }
+  // a downloaded near form brings the whole vehicle: only the people are ours
+  if (made) { if (F.bike) { if (rider) { const G = F.build('player+').geo; put(Object.fromEntries(Object.entries(G).filter(([k]) => k.endsWith('_rider'))), null, 0); yield; } } else { const sp = [F.eye[0], F.eye[1] - .36, F.eye[2] + .36]; put(driver(name, F.eye, [sp[0], sp[1] - .04, sp[2] + .04], .18), null, 3); } return P; }
   let B; if (F.steps) B = yield* F.steps(); else { B = F.build(rider ? 'player+' : 'player'); yield; }
   put(B.geo, null, 0); if (F.bike) { const S = BIKE[name]; put(B.fork, at(...S.stem), 0); put(B.wheel[0], at(...S.axle), 1); put(B.wheel[1], at(0, S.r, S.rear), 2); if (B.crank) put(B.crank, at(...S.crank), 0); return P; }
   const xf = W.x, xb = W.xb ?? W.x, rb = W.rb || W.r;
@@ -75,7 +78,7 @@ function* packed(P) {
 }
 
 export function createCloseup(scene, model, { mobile, room }) {
-  const MOST = 6, ROOM = MOST + 6, KEEP = mobile ? 12 : 16, NEAR = 24,      // how many, the most when they stand within ten metres, kinds kept ready, metres
+  const MOST = 6, ROOM = MOST + (mobile ? 6 : 10), REACH = mobile ? 10 : 15, KEEP = mobile ? 12 : 16, NEAR = 24,      // how many, the most when they stand within ten metres, kinds kept ready, metres
      mats = [streetMaterial({ close: 'body' }), streetMaterial({ close: 'glass' })], kinds = new Map(), queue = [], col = new THREE.Color(), rest = () => new Promise((ok) => setTimeout(ok, 0)); let busy = false, tick = 0;
   const mesh = (geo, glass) => { const m = new THREE.InstancedMesh(geo, mats[glass], ROOM), I = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; }; m.name = 'traffic close'; m.frustumCulled = false; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < ROOM; i++) m.setColorAt(i, col); geo.setAttribute('hurt', I(1)); geo.setAttribute('ride', I(4)); geo.setAttribute('axle', I(4)); if (glass) m.renderOrder = 5; m.count = 0; m.visible = false; scene.add(m); return m; };
   // one small stand-in of each, so that their shaders are made behind the loading screen
@@ -83,21 +86,23 @@ export function createCloseup(scene, model, { mobile, room }) {
   async function work() {
     if (busy) return; busy = true;
     while (queue.length) { queue.sort((a, b) => (kinds.get(a)?.d ?? 99) - (kinds.get(b)?.d ?? 99)); const id = queue.shift(), k = kinds.get(id); if (!k || k.ready) continue;
-      try { const run = function* () { return yield* packed(yield* partsOf(id, model)); }(); let r; for (;;) { r = run.next(); if (r.done) break; await rest(); } k.tris = r.value.reduce((s, g) => s + (g ? g.index.count / 3 : 0), 0); k.meshes = r.value.map((g, i) => g && mesh(mobile ? letGo(g) : g, i)); k.ready = true; } catch (e) { console.warn('closeup', id, e); k.bad = true; }
-      const old = [...kinds].filter(([, q]) => q.ready && tick - q.used > 240).sort((a, b) => a[1].used - b[1].used); while (kinds.size > KEEP && old.length) { const [n, q] = old.shift(); for (const m of q.meshes) if (m) { scene.remove(m); m.geometry.dispose(); m.dispose(); } kinds.delete(n); } }
+      try { const base = id.replace(/\+$/, ''); let made = null; if (NEAR_MODELS[base]) try { made = await loadNear(scene, base, { mobile, room: ROOM }); } catch (e) { console.warn('near model', base, e); }
+        const run = function* () { return yield* packed(yield* partsOf(id, model, made)); }(); let r; for (;;) { r = run.next(); if (r.done) break; await rest(); } k.tris = r.value.reduce((s, g) => s + (g ? g.index.count / 3 : 0), 0); k.meshes = r.value.map((g, i) => g && mesh(mobile ? letGo(g) : g, i)); k.near = made; if (made) k.tris += made.tris; k.ready = true; } catch (e) { console.warn('closeup', id, e); k.bad = true; }
+      const old = [...kinds].filter(([, q]) => q.ready && tick - q.used > 240).sort((a, b) => a[1].used - b[1].used); while (kinds.size > KEEP && old.length) { const [n, q] = old.shift(); for (const m of q.meshes) if (m) { scene.remove(m); m.geometry.dispose(); m.dispose(); } q.near?.dispose(); kinds.delete(n); } }
     busy = false;
   }
   const api = {
-    most: MOST, full: MOST, room: ROOM, near: NEAR, kinds,
+    most: MOST, full: MOST, room: ROOM, near: NEAR, reach: REACH, kinds,
     /** ask for a kind: true when it can be drawn */
     want(id, d = 0) { let k = kinds.get(id); if (!k) { kinds.set(id, k = { used: tick, meshes: null, ready: false, n: 0, d }); queue.push(id); work(); } k.used = tick; if (d < k.d || !k.ready) k.d = d; return k.ready; },
     start() { tick++; for (const k of kinds.values()) k.n = 0; },
     /** c: a car of life.js. fade 0..1: how clear its glass is */
     draw(id, c, matrix, fade, plate, steer) {
       const k = kinds.get(id), n = k.n++, W = FLEET[c.type].wheels, hurt = Math.fround((c.hurt || 0) + (c.dirt || 0) * .45), A = W || { r: .3, f: 0, b: 0 }; col.set(c.color);
+      k.near?.draw(n, matrix, c.roll || 0, steer, hurt, c.color);
       for (const m of k.meshes) { if (!m) continue; m.setMatrixAt(n, matrix); m.setColorAt(n, col); const g = m.geometry.attributes; g.hurt.array[n] = hurt; g.ride.array.set([c.roll || 0, steer, fade, (c.moving || c.spawned ? 1 : 0) + plate * 2], n * 4); g.axle.array.set([A.r, A.f, A.rb || A.r, A.b], n * 4); }
     },
-    finish() { for (const k of kinds.values()) if (k.meshes) for (const m of k.meshes) if (m) { m.count = k.n; m.visible = k.n > 0; if (k.n && !api.frozen) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; const g = m.geometry.attributes; g.hurt.needsUpdate = g.ride.needsUpdate = g.axle.needsUpdate = true; } } },
+    finish() { for (const k of kinds.values()) k.near?.finish(k.n, api.frozen); for (const k of kinds.values()) if (k.meshes) for (const m of k.meshes) if (m) { m.count = k.n; m.visible = k.n > 0; if (k.n && !api.frozen) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; const g = m.geometry.attributes; g.hurt.needsUpdate = g.ride.needsUpdate = g.axle.needsUpdate = true; } } },
     async ready(id) { api.want(id); while (!kinds.get(id).ready && !kinds.get(id).bad) await rest(); return kinds.get(id).tris; },
   };
   void room; return api;

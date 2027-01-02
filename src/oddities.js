@@ -32,9 +32,22 @@ function openHull(G, key, color, list, n, z0, z1, cut, lining) {
 const plate = (G, key, color, pts, h) => { const up = pts.map(([x, y, z]) => [x, y + h, z]), m = pts.length; for (let i = 1; i < m - 1; i++) { G.patch(key, color, up[0], up[i], up[i + 1], up[i + 1]); G.patch(key, color, pts[0], pts[i + 1], pts[i], pts[i]); } for (let i = 0; i < m; i++) { const j = (i + 1) % m; G.patch(key, color, pts[i], pts[j], up[j], up[i]); } };      // pts anticlockwise from above
 const foil = (G, key, color, y, z, w, c, n, tilt = .12) => G.loft(key, color, steps(-w, w, 4).map((x) => ring([x, y, z], [0, .014, 0], [0, c / 2 * Math.sin(tilt), c / 2 * Math.cos(tilt)], 2.4, n)));
 
+// a road wheel close up: ribbed tread, shoulder blocks, a walled tyre with its raised band, a pressed steel rim with vent holes, hub and nuts
+function steelWheel(G, O, c, s, r, hw, ri, color, Q) {
+  const seg = Q.n * 2, h = r - ri, L = (key, col, pts, n = seg, wob) => G.grid(key, col, pts.map(([x, q], j) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * TAU, Q2 = q - (wob ? wob(j, i) : 0); return [c[0] + x * s, c[1] + Math.cos(a) * Q2, c[2] + Math.sin(a) * Q2 * s]; })));
+  const grooves = [-.46, 0, .46].flatMap((g) => [[g * hw - .01, r], [g * hw - .006, r - .01], [g * hw + .006, r - .01], [g * hw + .01, r]]);
+  const pts = [[-hw * .7, ri], [-hw, ri + h * .18], [-hw, r - h * .3], [-hw * .88, r - .012], [-hw * .8, r - .001], ...grooves, [hw * .8, r - .001], [hw * .88, r - .012], [hw - .002, r - h * .22], [hw + .007, r - h * .3], [hw + .008, r - h * .55], [hw + .001, r - h * .6], [hw + .004, ri + h * .14], [hw - .008, ri + .008]];
+  L('tyre', C.tyre, pts, seg, (j, i) => (j >= 3 && j <= 4 && i % 3 === 0 || j >= pts.length - 10 && j <= pts.length - 9 && i % 3 === 0 ? .01 : 0));
+  L('rim', C.chrome, [[hw - .008, ri + .008], [hw + .006, ri + .002], [hw + .002, ri - .012], [hw - .018, ri - .018]]);
+  L('rim', color, [[hw - .018, ri - .018], [hw - .075, ri - .03], [hw - .085, ri * .72], [hw - .045, ri * .56], [hw - .038, ri * .42], [hw - .06, ri * .32], [hw - .06, ri * .2]]);
+  L('rim', color, [[hw - .06, ri * .2], [hw - .012, ri * .24], [hw - .008, ri * .2], [hw + .018, ri * .14], [hw + .026, ri * .07], [hw + .028, .002]], Q.n);
+  const holes = r > .35 ? 8 : 5, dot = (a, q, x, rad, key, col) => { const y = c[1] + Math.cos(a) * q, z = c[2] + Math.sin(a) * q * s, R = (k, dx) => ring([c[0] + (x + dx) * s, y, z], [0, rad * k, 0], [0, 0, rad * k * s], 2, 10); G.loft(key, col, [R(1, 0), R(.75, .008), R(.05, .009)], false); };
+  for (let k = 0; k < holes; k++) { const a = k / holes * TAU; dot(a, ri * .65, hw - .069, ri * .095, 'trim', C.seal); dot(a + Math.PI / holes, ri * .3, hw - .058, ri * .038, 'rim', C.chrome); }
+}
 function wheel(G, O, c, s, back, Q) {
   const W = O.wheels, r = back ? W.rb : W.r, hw = (back ? W.wb : W.w) / 2, [spokes, color, share] = O.rim, ri = r * share, seg = Q.far ? 8 : Q.n + 4, L = (key, col, pts) => lathe(G, key, col, c, pts, seg, s);
   if (Q.far) { L('trim', C.tyre, [[-hw, .03], [-hw, r], [hw, r], [hw, ri]]); L('rim', color, [[hw, ri], [hw - .02, .02]]); return; }
+  if (Q.player && !spokes && O !== ODD.kart) { steelWheel(G, O, c, s, r, hw, ri, color, Q); return; }
   L(Q.player ? 'tyre' : 'trim', C.tyre, [[-hw, .03], [-hw, r - .04], [-hw * .86, r - .006], [-hw * .4, r], [hw * .4, r], [hw * .86, r - .006], [hw, r - .04], [hw - .006, ri + .01]]);
   if (O.white) L('trim', '#efece2', [[hw + .002, r - .045], [hw + .002, ri + .015]]);
   else if (O === ODD.formula) L('trim', C.gold, [[hw + .002, r - .05], [hw + .002, r - .068]]);
@@ -212,6 +225,21 @@ function decker(G, Q, O) {
     lamp(.84, .80, .115, s > 0 ? 'head_l' : 'head_r', C.head); if (!far) lamp(.6, .78, .08, s > 0 ? 'head_l' : 'head_r', C.head); G.box(s > 0 ? 'tail_l' : 'tail_r', C.tail, s * .84, 1.1, zb - .015, .13, .36, .04); if (far) return;
     G.box('trim', '#d9700c', s * .84, .84, zb - .015, .13, .1, .04); G.tube('trim', C.dark, [[s * 1.05, 2.5, zf - .08], [s * 1.36, 2.48, zf + .16], [s * 1.38, 2.3, zf + .16]], .018, t); G.loft('trim', C.dark, [ring([s * 1.38, 2.08, zf + .19], [.09, 0, 0], [0, .2, 0], 4, 12), ring([s * 1.38, 2.08, zf + .11], [.1, 0, 0], [0, .21, 0], 4, 12)]); G.box('rim', '#9fb0b8', s * 1.38, 2.08, zf + .108, .15, .36, .006);
     G.box('livery', s > 0 ? '#16324a' : '#f0e4c4', s * (w + .006), 2.835, -.4, .012, .24, 5.4); if (near) { for (let k = 0; k < 5; k++) G.box('livery', ['#e2a52c', '#1f7a80', '#d8603a', '#8fb7c4', '#e8e2d0'][k], s * (w + .013), 2.835, 1.9 - k * .34, .006, .13, .2); for (const z of [-.5, 1.9, -3.7]) G.box('trim', '#8d9297', s * (w + .002), .95, z, .006, .62, .012); for (const z of [-4.3, -1.4, .4, 1.9]) G.box('trim', '#8d9297', s * (w + .002), .96, z, .006, .84, .008); } });
+  // each window sits in a black rubber gasket with rounded corners, painted into the square opening; a bright rail splits off the sliding light at the top
+  if (!far) both((s) => { for (const [y0, y1, x] of [[1.44, 2.34, w], [3.02, 3.84, w - .022]]) for (let [a, b] of win) {
+    if (s < 0 && y0 < 2) { if (a > 3.5) continue; b = Math.min(b, 3.55); }
+    const k = .13, m = near ? 6 : 2, path = [], X = (y) => s * (x - (y0 > 2 ? (y - y0) * .02 : 0) + .006);
+    for (const [cz, cy, from, qz, qy] of [[b - k, y1 - k, 0, b, y1], [a + k, y1 - k, 1, a, y1], [a + k, y0 + k, 2, a, y0], [b - k, y0 + k, 3, b, y0]]) {
+      const arc = Array.from({ length: m + 1 }, (_, i) => { const t = (from + i / m) * Math.PI / 2; return [cz + Math.cos(t) * k, cy + Math.sin(t) * k]; }); path.push(...arc);
+      for (let i = 0; i < m; i++) { const q = [[qz, qy], arc[i], arc[i + 1]].map(([z, y]) => G.vert('paint', P, [X(y), y, z], [s, 0, 0])); G.tri('paint', q[0], q[2], q[1]); G.tri('paint', q[0], q[1], q[2]); }
+    }
+    G.tube('trim', C.seal, [...path, path[0]].map(([z, y]) => [X(y) + s * .004, y, z]), .019, near ? 6 : 4);
+    G.tube('rim', C.chrome, [a + .02, b - .02].map((z) => [X(y1 - .24), y1 - .24, z]), .009, 5);
+  }
+    // rubbing strips, the fuel flap and louvres over the engine
+    for (const [z0, z1] of [[-5.0, W.b - .72], [W.b + .72, W.f - .72], [W.f + .72, 4.9]]) { if (s < 0 && z0 > 3) continue; G.box('trim', C.carbon, s * (w + .008), .72, (z0 + z1) / 2, .022, .07, z1 - z0); G.box('rim', C.chrome, s * (w + .021), .72, (z0 + z1) / 2, .006, .016, z1 - z0 - .06); }
+    if (near) { for (let k = 0; k < 6; k++) G.box('trim', C.seal, s * (w + .004), .9 + k * .055, -4.35, .01, .018, .7); G.tube('trim', C.seal, ring([s * (w + .003), 1.05, -1.2], [0, 0, .11], [0, .11, 0], 3.4, 20), .006, 4); }
+  });
   // doors on the kerb side, destination boards, engine grille
   if (!far) { const x = -w - .008; G.box('trim', C.seal, x, 1.34, 4.14, .012, 2.0, 1.16); for (const k of [-1, 1]) G.patch(player ? 'livery' : 'glass', '#182024', [x - .01, .48, 4.14 + k * .28 - .24], [x - .01, .48, 4.14 + k * .28 + .24], [x - .01, 2.26, 4.14 + k * .28 + .24], [x - .01, 2.26, 4.14 + k * .28 - .24]); G.tube('trim', C.seal, [[x - .012, .44, 4.14], [x - .012, 2.3, 4.14]], .014, 4);
     for (const k of [-1, 1]) G.tube('rim', '#e2a52c', [[x - .014, .9, 4.14 + k * .1], [x - .03, 1.2, 4.14 + k * .1], [x - .014, 1.5, 4.14 + k * .1]], .012, 5);

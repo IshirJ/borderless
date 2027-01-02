@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { MAPS, WIDE, CITIES, driveSide } from './cities.js';
 import { classOf } from './fronts.js';
 import { cornersOf } from './streetsigns.js';
+import { createFarGround } from './farground.js';
 
 const ZONE = { x: 0, z: 31000, from: 11000 }, EDGE = [0, 0, 0, 0], Z = 14, N14 = 2 ** Z, KEY = 'borderless-wide', CELL = 24, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 const lonOf = (x, n = N14) => x / n * 360 - 180, latOf = (y, n = N14) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI, colOf = (lon, n = N14) => (lon + 180) / 360 * n, rowOf = (lat, n = N14) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n;
@@ -36,6 +37,8 @@ export function createWide(K) {
   const shown = Object.getPrototypeOf(cities), tiles = new Map(), zone = new THREE.Group(); zone.name = 'wide'; zone.matrixAutoUpdate = false; zone.visible = false; group.add(zone);
   let id = null, F = null, core = null, D = [0, 0], on = false, away = false, G = null, serial = 0, focus = null, near = null, tick = 0, names = null, stored = null;
   const stats = { tiles: 0, close: 0, bytes: 0, failed: 0, longest: 0, carried: 0 };
+  const ground = createFarGround(); zone.add(ground.mesh);
+  const recut = () => ground.cut([...tiles.values()].filter((T) => T.land).map((T) => T.b));
   const set = (o, x, z) => { o.position.set(x, 0, z); o.updateMatrix(); o.updateMatrixWorld(true); o.traverse((q) => { q.__still = undefined; }); };
 
   /* ------------------------------------------------------------- the worker */
@@ -43,13 +46,12 @@ export function createWide(K) {
   const ask = (t, a) => { if (!W) { W = new Worker(new URL('./wideworker.js', import.meta.url), { type: 'module' }); W.onmessage = ({ data: { k, r, e } }) => { const p = waits.get(k); waits.delete(k); if (e !== undefined) p?.[1](new Error(e)); else p?.[0](r); }; W.onerror = (e) => { for (const p of waits.values()) p[1](new Error(e.message || 'worker')); waits.clear(); }; W.postMessage({ t: 'limit', a: mobile ? 60e6 : 200e6 }); } const k = ++calls; return new Promise((ok, no) => { waits.set(k, [ok, no]); W.postMessage({ k, t, a }); }); };
 
   /* ------------------------------------------------------------- one square of the map, 1.5 to 2.4 km wide */
-  const plateGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(.5, 0, .5), plateMat = new THREE.MeshStandardMaterial({ color: '#77736a', roughness: 1 });
   function want(tx, ty) {
     const key = tx + '/' + ty; let T = tiles.get(key); if (T) return T; const b = F.box(tx, ty); T = { key, tx, ty, b, state: 'wait', due: 0, C: null, group: new THREE.Group(), sq: null, far: null }; T.group.matrixAutoUpdate = false; T.group.name = 'wide square'; zone.add(T.group); set(T.group, ZONE.x + b[0], ZONE.z + b[1]);
-    // until the map is here: plain ground, so there is never a hole
-    if (b[0] > core[0] || b[2] < core[2] || b[1] > core[1] || b[3] < core[3]) { const overlaps = b[0] < core[2] && b[2] > core[0] && b[1] < core[3] && b[3] > core[1]; if (!overlaps) { T.plate = new THREE.Mesh(plateGeo, plateMat); T.plate.scale.set(b[2] - b[0], 1, b[3] - b[1]); add(T, T.plate); } } tiles.set(key, T); return T;
+    // until the map is here the far ground lies in its place (farground.js)
+    tiles.set(key, T); return T;
   }
-  const add = (T, m) => { m.updateMatrix(); m.matrixAutoUpdate = false; T.group.add(m); m.updateMatrixWorld(true); return m; }, take = (T, m) => { T.group.remove(m); if (m.isInstancedMesh) m.dispose(); else if (m.geometry !== plateGeo) m.geometry.dispose(); };
+  const add = (T, m) => { m.updateMatrix(); m.matrixAutoUpdate = false; T.group.add(m); m.updateMatrixWorld(true); return m; }, take = (T, m) => { T.group.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); };
   function crossings() { const C = cities[id], out = []; if (!C) return out; for (const r of C.roads) for (let i = 1; i < r.P.length; i++) { const [ax, az] = r.P[i - 1], [bx, bz] = r.P[i]; for (const [k, v] of [[0, C.x0], [0, C.x1], [1, C.z0], [1, C.z1]]) { const a = (k ? az : ax) - v, b = (k ? bz : bx) - v; if (a * b >= 0) continue; const t = a / (a - b), x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (x > C.x0 - 1 && x < C.x1 + 1 && z > C.z0 - 1 && z < C.z1 + 1) out.push([x - CITIES[id].x, z - CITIES[id].z, r.w]); } } return out; }
   async function load(T) {
     T.state = 'busy'; const mine = id, gone = () => mine !== id || tiles.get(T.key) !== T;
@@ -59,8 +61,8 @@ export function createWide(K) {
       // ground: one sheet with the middle cut out
       const tex = new THREE.DataTexture(C.field, C.w, C.h); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; const P = [], U = [], I = [], sheet = (a, b, c, d) => { if (c - a < .01 || d - b < .01) return; const k = P.length / 3; for (const [x, z] of [[a, b], [c, b], [c, d], [a, d]]) { P.push(x, 0, z); U.push((x / C.sx + 1) / C.w, (z / C.sz + 1) / C.h); } I.push(k, k + 2, k + 1, k, k + 3, k + 2); }, q = [clamp(core[0] - x0, 0, w), clamp(core[1] - z0, 0, h), clamp(core[2] - x0, 0, w), clamp(core[3] - z0, 0, h)];
       if (q[2] > q[0] && q[3] > q[1]) { sheet(0, 0, w, q[1]); sheet(0, q[3], w, h); sheet(0, q[1], q[0], q[3]); sheet(q[2], q[1], w, q[3]); } else sheet(0, 0, w, h);
-      if (I.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); const m = new THREE.Mesh(g, K.ground(tex, id)); m.receiveShadow = true; m.name = 'wide ground'; T.land = add(T, m); }
-      if (T.plate) { take(T, T.plate); T.plate = null; } T.tex = tex; if (C.quay) { const m = new THREE.Mesh(K.free(K.build(C.quay)), K.quayMat); m.receiveShadow = true; m.name = 'wide quay'; add(T, m); C.quay = null; } await pause();
+      if (I.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); const m = new THREE.Mesh(g, K.ground(tex, id)); m.receiveShadow = true; m.name = 'wide ground'; T.land = add(T, m); recut(); }
+      T.tex = tex; if (C.quay) { const m = new THREE.Mesh(K.free(K.build(C.quay)), K.quayMat); m.receiveShadow = true; m.name = 'wide quay'; add(T, m); C.quay = null; } await pause();
       // how each house is dressed: the same choice as in the built middle
       const n = C.count, col = new Float32Array(n * 3), st = new Float32Array(n * 4), home = new Uint8Array(n), shed = new Uint8Array(n), S = C.style; for (let i = 0; i < n; i++) { if (i % 40 === 0) await pause(); const H = S.h[i], lo = S.lo[i], [c, s] = K.styleOf(id, [0, H * 10, lo * 10, S.tint[i], 0, S.year[i], S.use[i], 0, S.floors[i]], S.seed[i], lo, S.seed[i], { area: S.area[i], x: S.x[i], z: S.z[i], top: H, what: S.what[i], roof: S.roof[i], style: S.style[i] }), cls = classOf(S.use[i], H, hash(S.seed[i], 91), id); col.set(c, i * 3); st.set(s, i * 4); home[i] = cls === 'home' ? 1 : 0; shed[i] = cls === 'shed' ? 1 : 0; } C.col = col; C.st = st; C.homes = home; C.style = null; if (gone()) return;
       // streets, for the traffic, the signs and the map
@@ -69,7 +71,7 @@ export function createWide(K) {
       T.state = 'here'; shown[C.key] = C; stats.bytes += C.bytes;
     } catch (e) { if (!gone()) { T.state = 'none'; T.due = performance.now() + 12000; stats.failed++; stats.why = e.message; } }
   }
-  function drop(T) { for (const s of T.sq?.keys() || []) shut(T, s); if (T.C) { T.C.gone = true; T.C.ready = false; delete shown[T.C.key]; if (T.C.plan) T.C.plan.width = T.C.plan.height = 0; } for (const m of [...T.group.children]) take(T, m); T.land?.material.dispose(); T.tex?.dispose(); zone.remove(T.group); tiles.delete(T.key); W?.postMessage({ t: 'drop', a: T.key }); near = null; }
+  function drop(T) { for (const s of T.sq?.keys() || []) shut(T, s); if (T.C) { T.C.gone = true; T.C.ready = false; delete shown[T.C.key]; if (T.C.plan) T.C.plan.width = T.C.plan.height = 0; } for (const m of [...T.group.children]) take(T, m); T.land?.material.dispose(); T.tex?.dispose(); zone.remove(T.group); tiles.delete(T.key); recut(); W?.postMessage({ t: 'drop', a: T.key }); near = null; }
   /** the far shape leaves out the squares that stand there in full */
   function runs(T) { const g = T.far?.geometry; if (!g) return; g.clearGroups(); let from = -1; const n = T.sq.length; for (let s = 0; s <= n; s++) { const open = s < n && !T.sq[s]?.up; if (open && from < 0) from = T.runs[s]; if (!open && from >= 0) { const to = T.runs[s]; if (to > from) g.addGroup(from, to - from, 0); from = -1; } } }
   const gapOf = (b, x, z) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - z, 0, z - b[3])), gapSq = (T, s, x, z) => { const C = T.C, a = C.X * 2 / C.n, c = C.Z * 2 / C.n, x0 = T.b[0] + s % C.n * a, z0 = T.b[1] + Math.floor(s / C.n) * c; return Math.hypot(Math.max(x0 - x, 0, x - x0 - a), Math.max(z0 - z, 0, z - z0 - c)); };
@@ -151,8 +153,8 @@ export function createWide(K) {
     if (away && cities[id]?.plan) { const C = cities[id]; if (shown.middle?.plan !== C.plan) shown.middle = { id, name: C.name, plan: C.plan, X: C.X, Z: C.Z, x0: C.x0 + D[0], x1: C.x1 + D[0], z0: C.z0 + D[1], z1: C.z1 + D[1], roads: [], corners: [], blds: [], parts: [], ready: false, group: { visible: false } }; } else delete shown.middle; }
   // police and errands look the streets up by the city's name: out here that means the square you are in
   let kept = null; function nets() { const L = G?.life?.metro?.nets; if (!L || !id) return; const now = L[id]; if (now && !now.C?.wide) kept = now; if (!away) { if (now?.C?.wide) { if (kept && !kept.C?.gone && !kept.wait) L[id] = kept; else delete L[id]; } return; } const m = me(), C = m && land(m.x, m.z), n = C && L[C.key]; if (n?.edges && now !== n) L[id] = n; }
-  function begin(k) { if (id === k) return true; if (!MAPS[k] || !under[k]) return false; end(); id = k; F = frame(k); const c = CITIES[k]; core = [-F.X, -F.Z, F.X, F.Z]; reachOf(k).forEach((v, i) => { EDGE[i] = v; }); ZONE.x = Math.round(-(EDGE[0] + EDGE[2]) / 2); ZONE.z = Math.round(ZONE.from + 1500 - EDGE[1]); D = [ZONE.x - c.x, ZONE.z - c.z]; names = null; stored = null; set(zone, -D[0], -D[1]); zone.visible = false; return true; }
-  function end() { if (!id) return; for (const T of [...tiles.values()]) drop(T); away = false; if (id) { const x = cities[id]?.group, u = under[id]?.land; for (const o of [x, u]) if (o && o.position.z) set(o, 0, 0); } delete shown.middle; nets(); kept = null; on = false; zone.visible = false; if (plates) plates.visible = false; id = null; focus = null; }
+  function begin(k) { if (id === k) return true; if (!MAPS[k] || !under[k]) return false; end(); id = k; F = frame(k); const c = CITIES[k]; core = [-F.X, -F.Z, F.X, F.Z]; reachOf(k).forEach((v, i) => { EDGE[i] = v; }); ZONE.x = Math.round(-(EDGE[0] + EDGE[2]) / 2); ZONE.z = Math.round(ZONE.from + 1500 - EDGE[1]); D = [ZONE.x - c.x, ZONE.z - c.z]; names = null; stored = null; set(zone, -D[0], -D[1]); zone.visible = false; ground.begin(k, core, ZONE.x, ZONE.z); return true; }
+  function end() { if (!id) return; for (const T of [...tiles.values()]) drop(T); away = false; if (id) { const x = cities[id]?.group, u = under[id]?.land; for (const o of [x, u]) if (o && o.position.z) set(o, 0, 0); } delete shown.middle; nets(); kept = null; on = false; zone.visible = false; if (plates) plates.visible = false; ground.end(); id = null; focus = null; }
 
   /* ------------------------------------------------------------- once a frame */
   function choose(x, z, y) {

@@ -1115,10 +1115,10 @@ function weather(s, { paint = '1.', glazed = '0.', rubber = '0.', age = '0.', du
       #endif`)
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
       #ifdef USE_CLEARCOAT
-      material.clearcoat *= clamp( isPaint * ( 1. - age * flatTop * .5 ) + isGlass * .35, 0., 1. ) * ( 1. - dust );
+      material.clearcoat *= clamp( isPaint * ( 1. - age * flatTop * .5 ) + isGlass * .85, 0., 1. ) * ( 1. - dust );
       material.clearcoatRoughness = clamp( material.clearcoatRoughness + .02 + dust * .4 + age * .06, .03, .9 );
       #endif
-      if ( isGlass > .5 ) material.specularColor = material.specularColorBlended = vec3( .065, .07, .075 ) * ( 1. - dust );`);      // tinted glass against a dark cabin mirrors the sky more than bare glass would
+      if ( isGlass > .5 ) material.specularColor = material.specularColorBlended = vec3( .11, .12, .13 ) * ( 1. - dust );`);      // tinted glass against a dark cabin mirrors the sky more than bare glass would
 }
 function plateMaterial(m) { m.onBeforeCompile = (s) => { s.uniforms.uPlate = plateNow; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uPlate;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv += uPlate.xy; if ( position.z < 0. ) vMapUv.x += uPlate.z;'); }; m.customProgramCacheKey = () => 'number-plate'; return m; }
 export function playerMaterials(glass) {
@@ -1178,7 +1178,7 @@ function closeShader(s, atlas, glass) {
   put('#include <color_fragment>', `#include <color_fragment>\nvec3 lit = vec3( 0. ); if ( vMark.x > .5 ) { vec4 ink = texture2D( uAtlas, vAt ); if ( ink.a < .45 ) discard; diffuseColor.rgb = ink.rgb; if ( vMark.x > 1.5 ) lit = ink.rgb * .35; }`);
   put('totalEmissiveRadiance += vColor.rgb * vSurf.w * whole;', 'totalEmissiveRadiance += vColor.rgb * vSurf.w * whole * mix( .06, .7, vMark.z ) + lit;');
   // the nearer you are the more you see of the cabin; flat against the view it still mirrors the sky
-  if (glass) { put('diffuseColor.rgb = vec3( .008 ); roughnessFactor = 1.; whole = 0.;', 'discard;'); put('#include <opaque_fragment>', `float facing2 = 1. - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); diffuseColor.a = mix( 1., .64 + .34 * facing2 * facing2 * facing2, vMark.w ); diffuseColor.a = max( diffuseColor.a, min( 1., dot( outgoingLight, vec3( .8 ) ) ) * .8 );\n#include <opaque_fragment>`); }
+  if (glass) { put('diffuseColor.rgb = vec3( .008 ); roughnessFactor = 1.; whole = 0.;', 'discard;'); put('#include <opaque_fragment>', `float facing2 = 1. - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); diffuseColor.a = mix( 1., .76 + .22 * facing2 * facing2, vMark.w ); diffuseColor.a = max( diffuseColor.a, min( 1., dot( outgoingLight, vec3( .9 ) ) ) * .9 );\n#include <opaque_fragment>`); }
 }
 // a soft dark patch for under a car or a street object: unit square on the ground, scale it to the footprint. The edge fades, the middle is nearly black
 export function contactShadow() {

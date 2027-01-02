@@ -8,7 +8,7 @@ const T = {
   rate: { Spine: 9, Spine1: 9, Spine2: 9, Neck: 9, Head: 9, Clavicle: 7.5, UpperArm: 7, Forearm: 7, Hand: 7.5, Thigh: 11, Calf: 11, Foot: 12, Toe0: 12 }, root: 9,      // how fast each bone lets go of the old pose (1/s): legs first, arms last
   fastest: 15, jerk: 13, watch: 1.2,                  // fastest speed carried over (rad/s); a change of speed in one frame that counts as a jump; for how long after a switch jumps are looked for (s)
   sink: 9, deepest: .4, shallow: .07, least: 8.5,    // most fall speed the legs take (m/s), hip travel for a hard and a soft landing (m), slowest recovery (1/s)
-  heave: 620, swing: 26,                                         // how quickly an arm can gather speed (rad/s2): ten degrees more in each frame at 60; and its top speed (rad/s)
+  heave: 620, soft: 230, swing: 26,                                         // how quickly an arm can gather speed (rad/s2): ten degrees more in each frame at 60; and its top speed (rad/s)
   step: .3, stepAt: [.2, .4], lift: .055,             // after landing on the spot each foot steps under the body: how long, when, how high
 };
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -93,7 +93,7 @@ export function createMotion(player) {
       if (fresh) for (const e of moves) e.was.copy(e.b.position); for (const e of moves) { e.vs.copy(e.b.position).sub(e.was).divideScalar(dt); e.was.copy(e.b.position); }      // noted before the hips sink: that part has its own spring
       if (low > .002 || st) { B.begin(); B.drop(0, -low * scale, (-low * .12 - (st ? st.k * st.back : 0)) * scale); }      // the hips go down after that: the fall goes on into the knees
       jolted = false; if (goal.ground) plant(dt, B, goal); else for (const f of feet) { f.foot.getWorldPosition(f.was); f.on = false; f.o.set(0, 0, 0); f.v.set(0, 0, 0); f.held = false; }
-      if (st && !goal.ground) hang(B, st); if (st) hands(dt, B, st, met, goal); for (const e of elbows) { if (!e.foot) { e.sure = goal.rush?.[e.i] ? 9 : st ? st.handK : 0; glide(e, dt, B); } if (e.foot) stride(e, dt, !!st); else if (st) { const w = e.b.quaternion.angleTo(e.q), most = (st.quick ? 19 : 12.5) * dt; if (w > most) e.b.quaternion.copy(q.copy(e.q).slerp(e.b.quaternion, most / w)), e.b.updateWorldMatrix(false, true); } e.q.copy(e.b.quaternion); } for (const h of palmAt) { h.go.copy(h.was); h.b.getWorldPosition(h.was).sub(last); h.go.sub(h.was).divideScalar(-dt); }
+      if (st && !goal.ground) hang(B, st); if (st) hands(dt, B, st, met, goal); for (const e of elbows) { if (!e.foot) { e.sure = goal.rush?.[e.i] ? 9 : st && goal.ground && st.hand[e.i] ? st.handK * smooth(.03, .2, landT) : 0; e.brisk = goal.armRate?.[e.i] >= 22; } if (e.foot) stride(e, dt, !!st); else if (st) { const w = e.b.quaternion.angleTo(e.q), most = (st.quick ? 19 : 12.5) * dt; if (w > most) e.b.quaternion.copy(q.copy(e.q).slerp(e.b.quaternion, most / w)), e.b.updateWorldMatrix(false, true); } if (!e.foot) glide(e, dt, B); e.q.copy(e.b.quaternion); }      /* the top speed first, then the weight: so an arm also slows down before it stops */ for (const h of palmAt) { h.go.copy(h.was); h.b.getWorldPosition(h.was).sub(last); h.go.sub(h.was).divideScalar(-dt); }
       if (fresh) { for (const e of rows) { e.was.copy(e.b.quaternion); e.vs.set(0, 0, 0); } fresh = false; } remember(dt); wdt = dt;
     },
   };
@@ -101,7 +101,7 @@ export function createMotion(player) {
   /** an arm has weight: it takes a few frames to get going and begins to slow before it arrives. A hand that holds the ground is let be */
   function glide(e, dt, B) {
     const Q = e.b.quaternion; if (fresh) { e.w.set(0, 0, 0); return; } log(q.copy(Q).multiply(q2.copy(e.q).invert()), a).divideScalar(dt);
-    const up = T.heave * dt * (1 + 30 * e.sure), down = up * 1.35, v = a.length(), r = v / down, most = Math.min(r > 1 ? down * (Math.sqrt(1 + 8 * r) - 1) / 2 : v, e.sure ? 99 : T.swing), cut = v > most + 1e-6; if (cut) a.setLength(most);
+    const up = (e.brisk ? T.heave : T.soft) * dt * (e.sure > 1 ? 99 : 1 + e.sure)      /* a blow is thrown hard; everything else swings an arm up to speed, so it never starts with a flick */, down = up * 1.35, v = a.length(), r = v / down, most = Math.min(r > 1 ? down * (Math.sqrt(1 + 8 * r) - 1) / 2 : v, e.sure ? 99 : T.swing), cut = v > most + 1e-6; if (cut) a.setLength(most);
     c.copy(a).sub(e.w); const k = a.lengthSq() > e.w.lengthSq() ? up : down, late = c.length() > k; if (late) a.copy(e.w).add(c.setLength(k));
     if (late || cut) { B.bend(e.n, 1, 0, 0, 1.1e-4); Q.copy(exp(b.copy(a).multiplyScalar(dt), q).multiply(e.q)).normalize(); e.b.updateWorldMatrix(false, true); } e.w.copy(a);
   }

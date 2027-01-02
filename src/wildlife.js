@@ -65,7 +65,7 @@ export function createWildlife(g, { mobile = false } = {}) {
   /** the ground an animal would call home: street, park, sand, wild, float (calm water by the bank) or shore; '' if nobody lives there */
   function groundOf(id, x, z) {
     if (!id) return ''; if (city.isWater(x, z)) return HOMES[id]?.float && (!city.isWater(x + 9, z) || !city.isWater(x - 9, z) || !city.isWater(x, z + 9) || !city.isWater(x, z - 9)) ? 'float' : ''; if (id === 'calder' && inWild(x, z)) return 'wild'; if (id === 'calder' && Math.abs(x) > 444) return '';
-    const s = city.surfaceAt(x, z); if (s === 'asphalt' || s === 'water' || s === 'wood') return ''; if (s === 'grass' || (id === 'calder' && city.lawnAt?.(x, z))) return 'park'; if (s === 'sand') return 'sand'; if (HOMES[id]?.shore && (city.isWater(x + 7, z) || city.isWater(x - 7, z) || city.isWater(x, z + 7) || city.isWater(x, z - 7))) return 'shore'; return 'street';
+    if (city.indoors?.(x, z)) return ''; const s = city.surfaceAt(x, z); if (s === 'asphalt' || s === 'water' || s === 'wood') return ''; if (s === 'grass' || (id === 'calder' && city.lawnAt?.(x, z))) return 'park'; if (s === 'sand') return 'sand'; if (HOMES[id]?.shore && (city.isWater(x + 7, z) || city.isWater(x - 7, z) || city.isWater(x, z + 7) || city.isWater(x, z - 7))) return 'shore'; return 'street';
   }
   const open = (x, z, r) => !city.resolveCircle(x, z, r).hit, depth = (x, z) => (city.isWater(x, z) && city.surfaceAt(x, z) !== 'wood' ? -.6 - city.heightAt(x, z) : 0), seaAt = (x, z) => (city.isWater(x, z) ? (city.waveAt ? city.waveAt(x, z) : -.6) : -.6);
   /** the ground as it is drawn: pavement and grass in the old town lie a hand's breadth above what the game counts as the ground */

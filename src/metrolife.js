@@ -387,7 +387,7 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     for (const c of guests) { const i = cars.indexOf(c); if (i >= 0 && c.guest) { kit.release(c); cars.splice(i, 1); } } guests.length = 0;
     for (let i = cars.length - 1; i >= 0; i--) if (cars[i].slot) { drop(cars[i]); cars.splice(i, 1); }
     for (const c of still) drop(c); still.length = 0; shown.length = 0; for (const m of [poles, dull, lit]) { m.count = 0; m.visible = false; }
-    for (const c of cars) if (c.lane) { kit.release(c); c.town = null; c.lost = true; c.x = c.z = 1e5; }
+    for (const c of cars) if (c.lane) { kit.release(c); c.town = null; c.lost = true; c.x = c.z = 1e5; } for (const c of cars) if (c.last || c.lane || c.move) { c.last = c.lane = c.move = c.was = c.hold = null; }      // a car that remembers its last street keeps that whole city in memory
   }
   const gap = (C, x, z) => Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1));
   function update(dt, px, pz) {

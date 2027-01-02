@@ -111,9 +111,13 @@ function motoFork(G, L) {
 
 // the Clementine scooter: a step-through shell, fat round haunches, a lamp in the bars
 function scootWheel(G, c, back, L) {
-  const r = BIKE.scooter.r, hw = BIKE.scooter.w[back ? 1 : 0] / 2, ri = r * .6, s = L.far ? 8 : L.fine ? 32 : 14;
+  const r = BIKE.scooter.r, hw = BIKE.scooter.w[back ? 1 : 0] / 2, ri = r * .64, s = L.far ? 8 : L.fine ? 32 : 14;
   lathe(G, L.far ? 'trim' : 'tyre', C.tyre, c, [-1, -.94, -.7, 0, .7, .94, 1].map((t) => [t * hw, ri + (r - ri) * Math.sqrt(Math.max(.05, 1 - Math.abs(t) ** 3))]), s);
-  mirror2((m) => { const P = [[hw * .9, ri + .012], [hw * .9, ri - .01], [hw * .55, ri * .7], [hw * .8, ri * .3], [hw * .82, .002]].map(([x, q]) => [x * m, q]); lathe(G, 'trim', C.cream, c, m > 0 ? P : P.reverse(), s); if (!L.far) { const W = [[hw + .002, r * .84], [hw + .002, ri + .022]].map(([x, q]) => [x * m, q]); lathe(G, 'trim', C.cream, c, m > 0 ? W : W.reverse(), s); } });
+  // a pressed alloy rim either side: bright lip, dark well, five spokes' worth of metal round the hub
+  mirror2((m) => { const band = (key, col, pts) => { const P = pts.map(([x, q]) => [x * m, q]); lathe(G, key, col, c, m > 0 ? P : P.reverse(), s); };
+    if (L.far) { band('rim', '#80858b', [[hw * .9, ri + .01], [hw * .7, .002]]); return; }
+    band('rim', C.steel, [[hw * .86, ri + .012], [hw * .96, ri + .004], [hw * .9, ri - .012]]); band('trim', C.seal, [[hw * .9, ri - .012], [hw * .45, ri - .02], [hw * .45, ri * .34]]); band('rim', C.engine, [[hw * .45, ri * .34], [hw * .8, ri * .3], [hw * .86, ri * .14], [hw * .9, .002]]);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + (back ? .3 : 0), at = (q, w, x) => ring([c[0] + m * hw * x, c[1] + Math.cos(a) * q, c[2] + Math.sin(a) * q], [.007, 0, 0], [0, -Math.sin(a) * w, Math.cos(a) * w], 4, 8); G.loft('rim', '#9ba1a8', [at(ri * .28, .022, .7), at(ri * .65, .013, .62), at(ri - .012, .02, .82)], false); } });
 }
 function scootFrame(G, L) {
   const { t, far, fine, close } = L, R = BIKE.scooter.rear, n = far ? 7 : fine ? 26 : close ? 14 : 10, W = '#ffffff';
@@ -185,12 +189,38 @@ function cycleCrank(G, L, at = [0, 0, 0]) {
 }
 
 // somebody in the saddle, for bikes in traffic: helmet, jacket, gloves, boots
+// a limb or any soft tube: a smooth line through the points, its thickness changing along the way
+function limb(G, key, color, pts, rad, n) {
+  const P = [], R = [], mix = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f), cut = .22;
+  pts.forEach((p, i) => { if (!i || i === pts.length - 1) { P.push(p); R.push(rad[i]); return; }      // joints are rounded off, not mitred
+    const a = mix(p, pts[i - 1], cut), b = mix(p, pts[i + 1], cut); P.push(a, mix(mix(a, p, .5), mix(p, b, .5), .5), b); R.push(rad[i] * 1.04, rad[i] * 1.06, rad[i] * 1.04); });
+  const rows = P.map((p, i) => { const q = P[Math.min(i + 1, P.length - 1)], o = P[Math.max(i - 1, 0)], d = q.map((v, k) => v - o[k]), l = Math.hypot(...d) || 1, D = d.map((v) => v / l), ref = Math.abs(D[0]) > .9 ? [0, 0, 1] : [1, 0, 0];
+    const u = [D[1] * ref[2] - D[2] * ref[1], D[2] * ref[0] - D[0] * ref[2], D[0] * ref[1] - D[1] * ref[0]], k = Math.hypot(...u) || 1, U = u.map((v) => v / k), V = [D[1] * U[2] - D[2] * U[1], D[2] * U[0] - D[0] * U[2], D[0] * U[1] - D[1] * U[0]];
+    return ring(p, U.map((v) => v * R[i]), V.map((v) => v * R[i]), 2.2, n); });
+  G.loft(key, color, rows);
+}
+// somebody on it: jacket, trousers, shoes, gloves and a helmet with its visor
 function dummy(G, id, L) {
-  const S = BIKE[id], n = L.far ? 5 : 8, t = L.far ? 4 : 6, J = '#31424f', T = '#23252b', hip = [0, S.hip[1] - .03, S.hip[2]], sh = [0, hip[1] + .46, hip[2] + .20 + S.lean * .22];
-  G.loft('trim', J, [[0, .15, .11], [.35, .15, .10], [.75, .19, .115], [1, .15, .09], [1.12, .06, .055]].map(([f, a, b]) => ring([0, hip[1] + (sh[1] - hip[1]) * f, hip[2] + (sh[2] - hip[2]) * f], [a, 0, 0], [0, b * .38, -b], 2.4, n)));
-  const hd = [0, sh[1] + .20, sh[2] + .06]; ball(G, 'livery', '#d8d4ca', hd, [.125, .145, .15], n + 2); { const V = [-.45, 0, .38].map((v) => [1.15, .6, 0, -.6, -1.15].map((u) => [hd[0] + Math.sin(u) * Math.cos(v) * .13, hd[1] + .012 + Math.sin(v) * .15, hd[2] + Math.cos(u) * Math.cos(v) * .157])); G.grid('glass', '#0a1013', V.reverse()); }
-  mirror2((m) => { const g = [m * S.grip[0], S.grip[1] + .02, S.grip[2] - .03], a = [m * .19, sh[1] - .02, sh[2]], e = [m * (S.grip[0] - .0), (a[1] + g[1]) / 2 - .10, (a[2] + g[2]) / 2 - .06]; G.tube('trim', J, [a, e, g], .05, t); ball(G, 'trim', C.seal, g, [.05, .045, .06], t);
-    const f = [m * S.peg[0], S.peg[1], S.peg[2] + (S.crank ? m * .1 : 0)], h = [m * .10, hip[1], hip[2] + .02], k = [m * (S.peg[0] + .02), (h[1] + f[1]) / 2 + .10, (h[2] + f[2]) / 2 + .33]; G.tube('trim', T, [h, k], .078, t); G.tube('trim', T, [k, f], .058, t); G.box('trim', '#141312', f[0], f[1] - .05, f[2] + .06, .095, .09, .27); });
+  const S = BIKE[id], n = L.far ? 5 : L.fine ? 20 : L.close ? 12 : 8, J = '#33495c', T = '#262930', SKIN = '#8d5f42', SHELL = id === 'moto' ? '#14161a' : id === 'scooter' ? '#7c1d18' : '#2d5a86', SHOE = '#1b1917', hip = [0, S.hip[1] - .02, S.hip[2]], sh = [0, hip[1] + .47, hip[2] + .20 + S.lean * .22];
+  G.loft('trim', J, [[-.02, .125, .09], [.08, .158, .112], [.22, .14, .098], [.42, .145, .105], [.64, .18, .122], [.82, .197, .12], [.95, .19, .098], [1.04, .13, .08], [1.1, .062, .062]].map(([f, a, b]) => ring([0, hip[1] + (sh[1] - hip[1]) * f, hip[2] + (sh[2] - hip[2]) * f], [a, 0, 0], [0, b * .38, -b], 2.5, n + 4)));
+  if (!L.far) G.box('trim', '#1a1a1c', 0, hip[1] + .045, hip[2] + .008, .29, .04, .2);      // belt
+  const hd = [0, sh[1] + .215, sh[2] + .065];
+  limb(G, 'trim', SKIN, [[0, sh[1] + .04, sh[2] + .012], [0, hd[1] - .07, hd[2] - .012]], [.05, .052], n);
+  { const shell = [[-.118, .075, .09, -.012], [-.085, .112, .13, -.006], [-.03, .13, .15, 0], [.03, .132, .152, -.004], [.085, .115, .135, -.012], [.125, .08, .098, -.018], [.15, .03, .04, -.02]];
+    G.loft('livery', SHELL, shell.map(([y, a, b, o]) => ring([hd[0], hd[1] + y, hd[2] + o], [a, 0, 0], [0, 0, -b], 2.15, n + 6)));
+    // the visor stands just proud of the shell, round the front from temple to temple
+    const rows = [-.05, -.012, .028, .062].map((y) => { let i = 0; while (i < shell.length - 2 && y > shell[i + 1][0]) i++; const A = shell[i], B = shell[i + 1], f = (y - A[0]) / (B[0] - A[0]), a = A[1] + (B[1] - A[1]) * f + .005, b = A[2] + (B[2] - A[2]) * f + .006, o = A[3] + (B[3] - A[3]) * f;
+      return Array.from({ length: 11 }, (_, k) => { const u = (k / 10 - .5) * 2.3, c = Math.cos(u), q = Math.sin(u); return [hd[0] + Math.sign(q) * Math.abs(q) ** (2 / 2.15) * a, hd[1] + y, hd[2] + o + Math.abs(c) ** (2 / 2.15) * b]; }).reverse(); });
+    G.grid('livery', '#06090d', rows);      // dark and glossy: a clear one showed a bare egg behind it
+    for (const m of [-1, 1]) G.tube('trim', '#d8d4ca', shell.slice(1, -1).map(([y, a, , o]) => [hd[0] + m * (a * .45), hd[1] + y + .008, hd[2] + o - shell.find((q) => q[0] === y)[2] * .89]), .007, 4);
+    if (!L.far) { for (const r of [rows[0], rows[rows.length - 1]]) G.tube('trim', '#14151a', r, .0055, 4); G.box('trim', '#14151a', hd[0], hd[1] - .088, hd[2] + .122, .07, .018, .02); mirror2((m) => G.loft('rim', '#6d7278', [ring([hd[0] + m * .128, hd[1] + .01, hd[2] + .045], [0, .018, 0], [0, 0, .018 * m], 2, 10), ring([hd[0] + m * .137, hd[1] + .01, hd[2] + .045], [0, .012, 0], [0, 0, .012 * m], 2, 10)])); }
+  }
+  mirror2((m) => { const g = [m * S.grip[0], S.grip[1] + .025, S.grip[2] - .035], a = [m * .165, sh[1] - .035, sh[2] - .01], e = [m * (S.grip[0] + .015), (a[1] + g[1]) / 2 - .085, (a[2] + g[2]) / 2 - .06];
+    limb(G, 'trim', J, [a, e, [g[0], g[1] + .004, g[2] - .055]], [.062, .046, .033], n);
+    limb(G, 'trim', '#17181a', [[g[0], g[1] + .004, g[2] - .06], [g[0] + m * .008, g[1] + .008, g[2] - .005], [g[0] + m * .012, g[1] - .024, g[2] + .036]], [.034, .04, .022], n);
+    const f = [m * S.peg[0], S.peg[1], S.peg[2] + (S.crank ? m * .1 : 0)], h = [m * .085, hip[1] + .005, hip[2] + .01], k = [m * (S.peg[0] + .005), (h[1] + f[1]) / 2 + .10, (h[2] + f[2]) / 2 + .31];
+    limb(G, 'trim', T, [h, k, [f[0], f[1] + .055, f[2] + .005]], [.086, .063, .046], n);
+    G.loft('trim', SHOE, [[-.075, .03, .035, 0], [-.045, .05, .055, .005], [.04, .052, .045, -.008], [.13, .05, .033, -.018], [.175, .025, .018, -.028]].map(([z, w, hh, y]) => ring([f[0], f[1] - .002 + y, f[2] + z], [w, 0, 0], [0, hh, 0], 2.8, n))); });
 }
 
 const M4 = new THREE.Matrix4(), moved = (geo, x, y, z, tag) => { const o = {}; for (const k in geo) o[k + tag] = geo[k].applyMatrix4(M4.makeTranslation(x, y, z)); return o; };

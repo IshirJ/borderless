@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { bag } from './shapes.js';
 import { within, areaOf, middle, segSeg } from './plan.js';
+import { strip, styleOf } from './hall.js';
 
 /* one line an airport: what makes it its own from the air and from the road */
 export const LOOKS = {
@@ -36,6 +37,7 @@ export function materials() {
   const std = (o) => new THREE.MeshStandardMaterial(o), over = (k) => ({ polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k * 4 });
   const ink = atlas();
   return {
+    night: { value: 0 },
     ground: std({ vertexColors: true, map: slabs(), roughness: .92, ...over(4) }), paint: std({ vertexColors: true, roughness: .7, ...over(8) }),
     ink: std({ vertexColors: true, alphaMap: ink, alphaTest: .45, roughness: .7, ...over(10) }), sign: new THREE.MeshBasicMaterial({ vertexColors: true, alphaMap: ink, alphaTest: .45 }),
     solid: std({ vertexColors: true, roughness: .72, metalness: .05 }), metal: std({ vertexColors: true, roughness: .42, metalness: .35 }),
@@ -129,6 +131,8 @@ export async function buildScenery(pl, M, { mobile, rest }) {
     if (!isMain) { const c = middle(P); for (let k = 0; k < 3; k++) solid.box('#8f969e', 3 + k, 1.2, 2.4, c[0] + (k - 1) * 7, h + 1.2, c[1]); }
   }
   await rest();
+  // where inside the great hall the living part goes (hall.js makes it when you come near)
+  const spot = main ? strip(main.P, doors, pl.centre) : null, clear = (x, z) => { if (!spot) return true; const u = (x - spot.x) * spot.rx + (z - spot.z) * spot.rz, v = (x - spot.x) * spot.nx + (z - spot.z) * spot.nz; return Math.abs(u) > spot.half + 1 || v < -1 || v > spot.D + 1; };
   if (main) crown(main);
   /** the roof of the great hall and what stands inside it */
   function crown(T) {
@@ -158,16 +162,9 @@ export async function buildScenery(pl, M, { mobile, rest }) {
     else if (s === 'garden') { for (let f = f0 + 5; f < f1; f += 10) { arc(f, 2.2, 5 + Math.sin(f * .07) * 2, l0 - 5, l1 + 5, look.roof, .7, solid); arc(f + 5, 4.4, 1.2, l0, l1, look.trim, .5, solid); }
       for (let i = 0; i < 90; i++) { const f = f0 + (i * 37 % 97) / 97 * F, l = l0 + (i * 61 % 89) / 89 * W; if (!inRing(f, l)) continue; const [x, z] = at(f, l); solid.add(new THREE.IcosahedronGeometry(1.1 + (i % 4) * .35, 0).translate(x, y + 1.6, z), i % 3 ? '#3f8a3c' : '#6fa84e'); } }
     else for (let f = f0 + 6; f < f1; f += 12) arc(f, 9, 2, l0, l1, look.roof, .35);
-    /* inside: a pale floor, columns, benches, desks, the departures board */
-    ground.poly(P, '#d8d4ca', .14);
-    let cols = 0; for (let f = f0 + 12; f < f1 - 6; f += 22) for (let l = l0 + 10; l < l1 - 6; l += 20) { if (!inRing(f, l) || !inRing(f + 3, l) || !inRing(f - 3, l) || !inRing(f, l + 3) || !inRing(f, l - 3) || cols > 120) continue; const [x, z] = at(f, l); cols++; metal.tube('#c9ced4', .45, .45, h, x, h / 2, z, 10); wall([x - .45, z], [x + .45, z], h); glow.tube('#fff4dd', 1.4, 1.4, .12, x, h - .2, z, 12); }
-    let n = 0; for (let f = f0 + 8; f < f1 - 8 && n < (mobile ? 40 : 90); f += 11) for (const l of [cl - 7, cl + 7]) { if (!inRing(f - 3, l - 2) || !inRing(f + 3, l + 2)) continue; const [x, z] = at(f, l); n++; if (n % 3) { solid.box('#33465c', 6, .14, .7, x, .55, z, ry); solid.box('#33465c', 6, .6, .14, ...[at(f, l + .38)].flatMap(([a, b]) => [a, .9, b]), ry); for (const s of [-2.6, 2.6]) { const [a, b] = at(f + s, l); metal.box('#8d949c', .14, .5, .6, a, .28, b, ry); } const [a, b] = at(f - 3, l), [d, e] = at(f + 3, l); wall([a, b], [d, e], .9); }
-      else { solid.box('#e7e4dc', 3.4, 1.15, 1.1, x, .72, z, ry); metal.box(look.trim, 3.5, .1, 1.2, x, 1.34, z, ry); glow.box('#9fd8ff', 1.6, .5, .08, x, 1.75, z, ry); const [a, b] = at(f - 1.7, l), [d, e] = at(f + 1.7, l); wall([a, b], [d, e], 1.3); } }
-    // the board hangs where you come in
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d'); g.fillStyle = '#0c1220'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#ffd23a'; g.font = 'bold 30px Arial'; g.fillText('DEPARTURES', 18, 36); g.font = '22px monospace';
-    ['New York', 'Miami', 'Los Angeles', 'London', 'Dubai', 'Singapore', 'Hong Kong', 'Bangalore'].filter((_, i) => i < 8).forEach((city, i) => { g.fillStyle = '#e8eef5'; g.fillText(`${String(7 + i).padStart(2, '0')}:${(i * 17) % 60 < 10 ? '0' : ''}${(i * 17) % 60}  ${['MD', 'SW', 'TA', 'HL', 'VS'][i % 5]}${120 + i * 37}  ${city.padEnd(12)} ${String.fromCharCode(65 + i % 3)}${i * 3 + 2}`, 18, 70 + i * 23); });
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; const bm = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }), d = doors.slice().sort((p, q) => q.len - p.len)[0];
-    if (d) { const s2 = 1, b = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.5), bm); b.position.set(d.x + d.nx * s2 * 10, 5.6, d.z + d.nz * s2 * 10); b.rotation.y = Math.atan2(-d.nx * s2, -d.nz * s2); b.userData.own = true; group.add(b); }
+    /* inside: the city's floor and columns; the rest comes with you (hall.js) */
+    ground.poly(P, styleOf(pl.id).floor, .065);
+    let cols = 0; for (let f = f0 + 12; f < f1 - 6; f += 22) for (let l = l0 + 10; l < l1 - 6; l += 20) { if (!inRing(f, l) || !inRing(f + 3, l) || !inRing(f - 3, l) || !inRing(f, l + 3) || !inRing(f, l - 3) || cols > 120) continue; const [x, z] = at(f, l); if (!clear(x, z)) continue; cols++; metal.tube('#c9ced4', .45, .45, h, x, h / 2, z, 10); wall([x - .45, z], [x + .45, z], h); glow.tube('#fff4dd', 1.4, 1.4, .12, x, h - .2, z, 12); }
   }
   /* ---------- hangars ---------- */
   for (const H of pl.hangars.slice(0, mobile ? 14 : 30)) {
@@ -198,5 +195,5 @@ export async function buildScenery(pl, M, { mobile, rest }) {
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lamps.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(lamps.c, 3)); g.computeBoundingSphere(); const pts = new THREE.Points(g, M.lights); pts.matrixAutoUpdate = false; group.add(pts); }
   // colours and normals in bytes: the great airports take 10 MB in place of 18
   group.traverse((o) => { if (!o.geometry || o.isPoints) return; for (const [k, Kind, most] of [['color', Uint8Array, 255], ['normal', Int8Array, 127]]) { const a = o.geometry.attributes[k]; if (!a || !(a.array instanceof Float32Array)) continue; const n = k === 'color' ? 3 : 3, w = 4, out = new Kind(a.count * w); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) out[i * w + j] = Math.round(Math.max(-1, Math.min(1, a.array[i * 3 + j])) * most); const B = new THREE.InterleavedBuffer(out, w); o.geometry.setAttribute(k, new THREE.InterleavedBufferAttribute(B, 3, 0, true)); } });
-  return { group, walls, blocks, doors, main };
+  return { group, walls, blocks, doors, main, spot };
 }

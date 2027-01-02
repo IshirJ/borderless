@@ -467,11 +467,13 @@ function* readSteps(mesh) {      // rests every few hundred points, for clothes 
 }
 // geometry under construction: several coloured pieces that all end up in one skinned mesh
 function builder() {
-  const P = [], N = [], C = [], U = [], I = [], W = [], col = new THREE.Color(), white = [0.5, 0.75];
+  // written straight into arrays that double in place: a crowd is hundreds of thousands of corners, and a few little lists for each were hundreds of megabytes a phone had to clean up
+  let P = new Float32Array(3072), N = new Float32Array(3072), C = new Float32Array(3072), U = new Float32Array(2048), I = new Uint16Array(4096), W = new Float32Array(4096), n0 = 0, last = null; const col = new THREE.Color(), tint = new THREE.Color(), tb = [0, 0, 0, 0], tv = [0, 0, 0, 0];
+  const twice = (a) => { const b = new a.constructor(a.length * 2); b.set(a); return b; }, rank = (v, b) => { if (v > tv[3]) { let j = 3; while (j > 0 && v > tv[j - 1]) { tv[j] = tv[j - 1]; tb[j] = tb[j - 1]; j--; } tv[j] = v; tb[j] = b; } };
   function push(p, n, colour, uv, weights, open = 1) {
-    const top = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((t, e) => t + e[1], 0) || 1;
-    for (let j = 0; j < 4; j++) { I.push(top[j] ? top[j][0] : 0); W.push(top[j] ? top[j][1] / sum : 0); }
-    col.set(colour).multiplyScalar(open); P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(col.r, col.g, col.b); U.push(...(uv || white));
+    if (n0 * 3 + 3 > P.length) { P = twice(P); N = twice(N); C = twice(C); U = twice(U); I = twice(I); W = twice(W); }
+    for (let j = 0; j < 4; j++) { tb[j] = 0; tv[j] = 0; } if (weights.forEach && !Array.isArray(weights)) weights.forEach(rank); else for (const e of weights) rank(e[1], e[0]); const sum = tv[0] + tv[1] + tv[2] + tv[3] || 1, o = n0 * 3, k = n0 * 4; for (let j = 0; j < 4; j++) { I[k + j] = tb[j]; W[k + j] = tv[j] / sum; }
+    if (typeof colour !== 'string' || colour !== last) { tint.set(colour); last = typeof colour === 'string' ? colour : null; } col.copy(tint).multiplyScalar(open); P[o] = p.x; P[o + 1] = p.y; P[o + 2] = p.z; N[o] = n.x; N[o + 1] = n.y; N[o + 2] = n.z; C[o] = col.r; C[o + 1] = col.g; C[o + 2] = col.b; U[n0 * 2] = uv ? uv[0] : .5; U[n0 * 2 + 1] = uv ? uv[1] : .75; n0++;
   }
   // copy the body surface inside every `keep` test, lifted off it by `lift` metres
   function patch(...a) { for (const _ of steps(...a)); }
@@ -487,9 +489,7 @@ function builder() {
   }
   function finish() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(W, 4));
+    const put = (name, a, w) => g.setAttribute(name, new THREE.BufferAttribute(a.slice(0, n0 * w), w)); put('position', P, 3); put('normal', N, 3); put('color', C, 3); put('uv', U, 2); put('skinIndex', I, 4); put('skinWeight', W, 4);
     return g;
   }
   return { push, patch, steps, finish };

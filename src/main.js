@@ -279,7 +279,7 @@ const tasks = createTasks({ jobs, say, audio, where: (k) => (k === 'depot' ? job
 const raceFleet = createRaceFleet({ car, life, inCar: () => game.mode === 'car', fresh: mended }), races = createRaces({ scene, city, life, jobs, missions, say, audio, tasks }), pickups = createPickups({ scene, city, jobs, combat, audio, say, tasks }), cityplay = createCityPlay({ metro, city, craft, jobs, races, pickups });
 shared.trophies = () => [...tasks.list.map((t) => ({ id: t.id, title: t.title, note: t.note, done: t.done })).sort((a, b) => (a.id < b.id ? -1 : 1)), { id: 'story', title: 'Last light', note: 'Finish the story.', done: missions.finished }, { id: 'owner', title: 'Landlord', note: 'Buy a home or a business.', done: crime.owns }];
 const saveFile = createSaveFile({ jobs, say });
-const lives = shared.lives = createLives(shared, { metro, mobile, hour: () => weather?.hour ?? 17.4 }); shared.makePerson = (look) => createPedestrian(people, look); { const was = metro.onCity, off = metro.onDrop; metro.onCity = (C) => { was(C); lives.city(C).catch((e) => console.error('lives', C.id, e)); }; metro.onDrop = (id, C) => { off?.(id, C); lives.forget(id); }; const ambient = createAmbient({ scene, city, life, jobs, audio, say: (...a) => say(...a), heal: (n) => combat.heal(n), crime: (n, x, z) => combat.onCrime('theft', x, z) }, { mobile }); lives.onWalls = ambient.walls; lives.onForget = ambient.drop; lives.port(world); shared.ambient = ambient; }
+const lives = shared.lives = createLives(shared, { metro, mobile, hour: () => weather?.hour ?? 17.4 }); shared.makePerson = (look) => createPedestrian(people, look); { const was = metro.onCity, off = metro.onDrop; metro.onCity = (C) => { was(C); lives.city(C).catch((e) => console.error('lives', C.id, e)); }; metro.onDrop = (id, C) => { off?.(id, C); lives.forget(id); life.forget(C); }; const ambient = createAmbient({ scene, city, life, jobs, audio, say: (...a) => say(...a), heal: (n) => combat.heal(n), crime: (n, x, z) => combat.onCrime('theft', x, z) }, { mobile }); lives.onWalls = ambient.walls; lives.onForget = ambient.drop; lives.port(world); shared.ambient = ambient; }
 const ambient = shared.ambient;
 const menu = createMenu({ goTo: async (lat, lon, name) => { if (!canTravel()) return; say('Heading for ' + name + '.'); if (!await metro.wide.goTo(lat, lon)) say('That part of the map did not load. You need the internet the first time.', 'bad'); }, race, heroes: () => heroes, metro, visit, city, life, jobs, missions, combat, police, tasks, say, toggle: togglePhone, loadout: createLoadout({ combat, police, city, say, places: () => places, setWay: (...a) => menu.setWay(...a), close: () => togglePhone() }),
   me: () => { const c = car.state, q = game.mode === 'car' ? c : player.state; return { x: q.x, z: q.z, h: q.h, look: facing(), mode: game.mode, fly: suit.flying, car: { x: c.x, z: c.z } }; },
@@ -300,6 +300,7 @@ const menu = createMenu({ goTo: async (lat, lon, name) => { if (!canTravel()) re
     { title: 'Camera', note: 'V switches it while you play.', value: game.view === 'third' ? 'Third person' : 'First person', run: toggleView },
     ...(jobs.sandbox ? [] : [{ title: 'Save now', note: 'The game also saves on its own.', value: '', run: () => say(jobs.store() ? 'Saved.' : 'This browser will not let the game save.') }]), ...saveFile.items(),
     { title: 'Go home', note: 'Wake up at the Net Loft. Not while the police are after you.', value: '', run: () => { togglePhone(); if (police.level || missions.active || places.inside) say('Not right now.', 'bad'); else goHome(); } },
+    { title: 'Credits', note: 'Who made the open models, sounds and maps.', value: 'Open', run: () => { location.href = './credits.html'; } },
   ] });
 police.onEscape = () => { tasks.add('escapes'); if (topLevel >= 3) tasks.add('bigEscape'); topLevel = 0; };
 jobs.onRun = (kind) => tasks.add(kind === 'taxi' ? 'fares' : 'parcels'); places.onRob = () => tasks.add('robberies');
@@ -566,11 +567,15 @@ function suitUp() {
   suit.wear(true); buzz(15); player.setVisible(game.view === 'third'); document.body.dataset.suit = 'on'; if (y > 6) suit.takeoff(vel?.x || 0, vel?.y || 2, vel?.z || 0);
   say(mobile || pad.on ? 'Suit on. Jump to fly.' : 'Suit on. Space to fly, Shift for power, X down, click to blast.', 'good'); syncHud(true);
 }
+// on foot at the kerb of a street in the middle of a real city, the car parked beside you
+function arrive(id, at = null) {
+  const s = (at && metro.streetNear(at.x, at.z, 400, 6)) || metro.streetNear(SITES[id].x, SITES[id].z, 900, 10), ox = Math.cos(s.h) * (s.w / 2 + 1.6), oz = -Math.sin(s.h) * (s.w / 2 + 1.6), q = city.resolveCircle(s.x + ox, s.z + oz, .5); player.setPose(q.x, q.z, s.h, 0); if (!carDead) car.setPose(s.x - Math.cos(s.h) * (s.w / 2 - 1.3), s.z + Math.sin(s.h) * (s.w / 2 - 1.3), s.h); game.yaw = s.h; game.pitch = .06; camInit = false;
+}
 // to one of the real cities, on foot in the middle of a street; it is built first if this is the first visit
 function visit(id) {
   if (!canTravel()) return; say('Heading for ' + CITIES[id].name + '.');
   metro.load(id).then(async (C) => { if (C) { const s = metro.streetNear(SITES[id].x, SITES[id].z, 900, 10); await metro.settle(s.x, s.z); } if (!C) return say('That city did not load. Check the connection.', 'bad'); hop(() => { places.eject(); places.close(); if (game.mode === 'car') toggleCarOut(); if (game.mode === 'craft') { craft.leave(); game.mode = 'foot'; }
-    suit.land(); heroes.clear(); const s = metro.streetNear(SITES[id].x, SITES[id].z, 900, 10), ox = Math.cos(s.h) * (s.w / 2 + 1.6), oz = -Math.sin(s.h) * (s.w / 2 + 1.6), q = city.resolveCircle(s.x + ox, s.z + oz, .5); player.setPose(q.x, q.z, s.h, 0); if (!carDead) car.setPose(s.x - Math.cos(s.h) * (s.w / 2 - 1.3), s.z + Math.sin(s.h) * (s.w / 2 - 1.3), s.h); game.yaw = s.h; game.pitch = .06; camInit = false; fx.blend = 1; syncHud(true); }); });
+    suit.land(); heroes.clear(); arrive(id); fx.blend = 1; syncHud(true); }); });
 }
 function bring(id) {
   if (!canTravel()) return; if (game.mode !== 'foot' || places.inside) return say('Step outside first.');
@@ -934,9 +939,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { releaseAll(); renderer.setAnimationLoop(null); audio.suspend(); }
   else { last = performance.now(); renderer.setAnimationLoop(frame); if (game.started) audio.resume(); }
 });
-canvas.addEventListener('webglcontextrestored', () => { if (mobile) return location.reload(); $('lost').hidden = true; resize(); });
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('lost').hidden = false; });      // phones keep no second copy of the city, so there it takes a reload
-if (mobile) $('lost').addEventListener('click', () => location.reload());
+canvas.addEventListener('webglcontextrestored', () => { if (mobile) return again(); $('lost').hidden = true; resize(); });
+const again = () => { boot.keep(); location.reload(); };
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('lost').hidden = false; if (mobile && boot.now) { boot.note(boot.now + ' (graphics lost)', boot.at); boot.keep(); } });      // phones keep no second copy of the city, so there it takes a reload
+if (mobile) $('lost').addEventListener('click', again);
 
 if (game.started || params.has('auto')) { game.started = true; document.body.classList.add('playing'); }
 if (game.mode === 'car') { player.setVisible(false); car.setLights(true); }
@@ -975,7 +981,7 @@ async function warmPhone() {
   { const had = new Set(one.map((o) => o.geometry)); for (const c of craft.list) if (c.type === 'speedboat' || c.type === 'heli') c.object3D.traverse((o) => { if (o.isMesh && !had.has(o.geometry)) { had.add(o.geometry); one.push(o); } }); }
   for (const o of all) o.visible = false;
   canvas.style.visibility = 'hidden'; S.focusR = 1; S.rush = .5; S.inside = false; fxLook.lampK = 1;
-  try { for (let i = 0; i < one.length; i += 20) { const L = one.slice(i, i + 20); for (const o of L) { for (let p = o.parent; p && p !== scene; p = p.parent) p.visible = true; o.visible = true; if (o.isInstancedMesh && o.count !== 1 && o.instanceMatrix.count) o.count = 1; } fxLook.render(.016); if (L.some((o) => BIG.test(o.name))) car.mirror(renderer, scene, 128, 160); for (const o of L) o.visible = false; if (!i) { car.object3D.traverse((o) => { o.visible = true; }); for (let k = 0; k < 8; k++) mirror(); car.object3D.traverse((o) => { o.visible = false; }); } if (i % 40 === 0) $('startLabel').textContent = `Preparing ${Math.round(i / one.length * 100)}%`; await breath(); } } catch (e) { console.warn('warm-up', e.stack); }
+  try { for (let i = 0; i < one.length; i += 20) { const L = one.slice(i, i + 20); for (const o of L) { for (let p = o.parent; p && p !== scene; p = p.parent) p.visible = true; o.visible = true; if (o.isInstancedMesh && o.count !== 1 && o.instanceMatrix.count) o.count = 1; } fxLook.render(.016); if (L.some((o) => BIG.test(o.name) || o.parent?.name === "samples")) car.mirror(renderer, scene, 128, 160); for (const o of L) o.visible = false; if (!i) { car.object3D.traverse((o) => { o.visible = true; }); for (let k = 0; k < 8; k++) mirror(); car.object3D.traverse((o) => { o.visible = false; }); } if (i % 40 === 0) $('startLabel').textContent = `Preparing ${Math.round(i / one.length * 100)}%`; await breath(); } } catch (e) { console.warn('warm-up', e.stack); }
   closeUp();
   for (const [o, v, f, n] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; if (o.isLOD) o.autoUpdate = true; } [S.focusR, S.rush, S.inside, fxLook.lampK] = was; canvas.style.visibility = ''; last = performance.now();
 }
@@ -984,15 +990,21 @@ if (!params.has('bake') && !params.has('cold') && !lite) { $('startLabel').textC
    await (mobile ? warmPhone() : warm()); release(); cloth(); away(); if (mobile) for (const o of scene.children) if (o.name === 'seed') o.visible = false; fxLook.state.warm = false; }
 if (lite) { fxLook.state.ao = fxLook.state.rays = fxLook.state.blur = false; }
 if (mobile) setTimeout(boot.calm, 40000);
+if (boot.last) { $('lastTime').hidden = false; $('lastTime').textContent = 'Last time it stopped while: ' + boot.last; }
+if (mobile) setInterval(() => { if (!game.started || document.hidden) return; const p = suit.on || heroes.on || game.mode === 'foot' ? player.state : game.mode === 'craft' ? craft.active?.state || player.state : car.state, v = suit.flying ? suit.vel : heroes.flying ? heroes.v : null, id = hud.place.textContent, C = metro.siteAt(p.x, p.z); boot.note(`${v ? 'flying' : game.mode} ${Math.round((v ? Math.hypot(v.x, v.y || 0, v.z) : Math.abs(p.speed || 0)) * 3.6)} km/h${coming ? ', building ' + SITES[coming.id].name : ''}, height ${Math.round(p.y || 0)}, ${id || Math.round(p.x) + ' ' + Math.round(p.z)}, minute ${Math.round(game.time / 60)}`, C && SITES[C.kin || C.id] ? { id: C.kin || C.id, x: Math.round(p.x), z: Math.round(p.z) } : null); }, 1000);
 if (mobile) for (const s of [0, 15, 45, 120]) setTimeout(() => settle(renderer, scene), s * 1000);
-// a phone does its heavy work before you start, not while you play: the city round you is put up, and a new version is saved on the device (tools/pack.mjs gives the page __keep)
+// a phone does its heavy work before you start, not while you play: the city round you is put up, and a new version is saved on the device (that is done by the loader in tools/pack.mjs, before the game itself)
 slices.start();
+// the game begins in New York (?home: in Port Calder, where the tests begin too)
+if (!params.has('auto') && !params.has('cold') && !params.has('bake') && !params.has('home') && !game.started) {
+  const back = boot.back && SITES[boot.back.id] ? boot.back : null, id = back?.id || 'nyc';      // closed by the phone in the middle of it: back to that street
+  $('startLabel').textContent = 'Building ' + SITES[id].name; try { const C = await Promise.race([metro.load(id), new Promise((ok) => setTimeout(ok, 40000))]); if (C) { const s = (back && metro.streetNear(back.x, back.z, 400, 6)) || metro.streetNear(SITES[id].x, SITES[id].z, 900, 10); await Promise.race([metro.settle(s.x, s.z), new Promise((ok) => setTimeout(ok, 15000))]); arrive(id, back); } } catch (e) { console.warn('start in ' + id, e.stack); }
+}
 if (mobile && !params.has('auto') && !params.has('cold')) {
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), label = (t) => { $('startLabel').textContent = t; }; label('Building the city');
-  const s0 = player.state; for (let i = 0, still = 0; i < 90 && still < 6; i++) { await wait(200); still = slices.waiting || coming || (Object.keys(metro.cities).length < 2 && [...metro.missing(s0.x, s0.z, 1500)].length) ? 0 : still + 1; }
-  if (window.__keep) await Promise.race([window.__keep((k) => { if ($('start').disabled) label(`Saving the game ${k}%`); }), wait(75000)]);
+  for (let i = 0, still = 0; i < 90 && still < 6; i++) { await wait(200); still = slices.waiting || coming ? 0 : still + 1; }
 }
-$('start').disabled = false; $('startLabel').textContent = 'Start';
+$('start').disabled = false; $('startLabel').textContent = 'Enter the city';
 
 // tools/bake-gi.js calls this: hide everything that moves, light the still city, hand back the file
 if (params.has('bake')) window.__bake = async () => {
@@ -1004,13 +1016,14 @@ if (params.has('bake')) window.__bake = async () => {
 // test hooks (used for screenshots)
 // cities: the one you are at, then whatever lies on the next fourteen seconds of your path (a city takes seconds to build), so it stands there when you arrive. A phone never keeps more than two
 const cityGap = (C, x, z) => Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1));
+let fastAt = -1e9;      // when you were last this fast: a crash into the ground and the building of a city are never in the same moment
 function keepCities() {
-  const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state, v = suit.flying ? suit.vel : heroes?.flying ? heroes.v : game.mode === 'craft' ? craft.active?.v : null, sp = v ? Math.hypot(v.x, v.z) || 0 : 0, all = metro.cities, held = () => Object.keys(all), most = mobile ? 2 : 99;
+  const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state, v = suit.flying ? suit.vel : heroes?.flying ? heroes.v : game.mode === 'craft' ? craft.active?.v : null, sp = v ? Math.hypot(v.x, v.z) || 0 : 0, all = metro.cities, held = () => Object.keys(all), most = mobile ? (sp > 300 ? 1 : 2) : 99;
   if (coming && (all[coming.id] || performance.now() - coming.at > 3e4)) coming = null;
   const onWay = (C) => { let d = 1e9; for (let s = 0; s <= (sp > 60 ? 14 : 0); s++) d = Math.min(d, cityGap(C, p.x + v?.x * s || p.x, p.z + v?.z * s || p.z)); return d; }, left = (C) => sp > 300 && [C.x0, C.x1].every((x) => [C.z0, C.z1].every((z) => (x - p.x) * v.x + (z - p.z) * v.z < -40 * sp)), trim = (n) =>      // left: all of it is behind you, and at this speed it is out of reach in a blink
      { const far = (id) => (left(all[id]) ? 1e8 : onWay(all[id])), L = held().sort((a, b) => far(b) - far(a)); while (L.length > n && far(L[0]) > 300 && metro.drop(L[0])) L.shift(); return L.length <= n; };
   metro.hold = () => held().length >= most && !trim(most - 1) && (sp > 300 ? 'wait' : 'drop');      // you stopped: what was being prepared is not needed
-  trim(most); if (sp < 60) { if (!coming && (held().length < most || !metro.wants(p.x, p.z) || trim(most - 1))) metro.near(p.x, p.z, mobile ? 1500 : best ? 5200 : 2600); return; }
+  trim(mobile && held().some((id) => !cityGap(all[id], p.x, p.z)) ? 1 : most); if (sp > 300) fastAt = performance.now(); if (sp < 60) { if (mobile && performance.now() - fastAt < 2500) return; if (!coming && (held().length < most || !metro.wants(p.x, p.z, mobile ? 250 : 900) || trim(most - 1))) metro.near(p.x, p.z, mobile ? 1500 : best ? 5200 : 2600, mobile ? 250 : 900); return; }
   if (coming && sp <= 300) return; const due = new Map(); for (let s = 0; s <= 14; s += Math.max(.25, 500 / sp)) for (const [id, gap] of metro.missing(p.x + v.x * s, p.z + v.z * s, sp > 300 ? 300 : 900)) { let d = due.get(id); if (!d) due.set(id, d = { id, s, over: 99 }); if (!gap && d.over > 90) d.over = s; }      // at speed only what you really fly over
   // in the order you reach them, unless one you only pass beside would make the one you fly over late
   let [next, ...others] = due.values(); if (!next) return; const main = others.sort((a, b) => a.over - b.over)[0]; if (next.over > 90 && main?.over < 90 && metro.takes(next.id) + metro.takes(main.id) > main.over * 1000 - 500) next = main;

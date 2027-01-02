@@ -1,0 +1,2 @@
+// made by tools/build-farground.mjs: each city's picture of the far land: west edge, north edge (metres from the city's middle), columns, rows
+export const CELL = 100, FAR = {"nyc":[-30264,-31967,653,650],"midtown":[-32442,-26974,653,650],"miami":[-35064,-31911,521,658],"beach":[-40501,-31245,521,658],"la":[-47646,-41176,706,891],"london":[-37650,-29803,769,641],"dubai":[-38514,-27307,765,713],"singapore":[-37546,-30580,681,491],"hongkong":[-44485,-39733,819,641],"bangalore":[-26248,-35517,576,613]};
