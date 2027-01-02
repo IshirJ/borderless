@@ -2,6 +2,7 @@
 // then looks through three layers: what stands proud (piers, sills, cornices, slabs), the wall itself, and the glass deep behind it. Sun shadows fall from one layer on the next.
 // A wall carries vF = (metres along, metres up, length, height) and vS = (style, seed, floor height, texture + 16 x what the ground floor is).
 import * as THREE from 'three';
+import { LOCAL } from './words.js';
 
 /** wall styles. Below zero: roofs and loose things */
 export const STYLE = { glass: 0, masonry: 1, ribbon: 2, balcony: 3, garage: 4, grid: 5, deco: 6, tropical: 7, eyebrow: 8, georgian: 9, loft: 10, painted: 11, roof: -1, metal: -2, trim: -3, rail: -4, tiles: -5, neon: -6 };
@@ -31,10 +32,11 @@ const W = {
   bakery: ['BAKERY', 'BREAD', 'PASTRIES', 'BAGELS', '麵包', 'مخبز', 'ಬೇಕರಿ', '面包'], hair: ['BARBER', 'SALON', 'HAIR', 'NAILS', '髮廊', 'صالون', 'SALON', '理发'], bank: ['BANK', 'SAVINGS', 'EXCHANGE', 'BANK', '銀行', 'بنك', 'ಬ್ಯಾಂಕ್', '银行'],
   bar: ['BAR', 'TAVERN', 'COCKTAILS', 'PUB', '酒吧', 'LOUNGE', 'PUB', '酒吧'], shop: ['GIFTS', 'HARDWARE', 'HOME GOODS', 'NEWS', '雜貨', 'متجر', 'STORES', '五金'], gallery: ['GALLERY', 'ART', 'PRINTS', 'FRAMES', '畫廊', 'معرض', 'ARTS', '画廊'] };
 export function wordSheet() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 448; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 448); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  Object.values(W).forEach((L, j) => L.forEach((s, i) => { g.font = (i > 3 && /[^\x20-\x7e]/.test(s) ? '700 25px ' : ['800 25px ', '700 23px ', '600 23px ', '900 24px '][i % 4]) + ['Arial, sans-serif', 'Georgia, serif', 'Futura, Avenir Next, sans-serif', 'Arial Narrow, Arial, sans-serif'][(i + j) % 4]; g.fillText(s, i * 128 + 64, j * 32 + 17, 120); }));
-  const d = g.getImageData(0, 0, 1024, 448).data, a = new Uint8Array(1024 * 448); for (let i = 0; i < a.length; i++) a[i] = d[i * 4]; c.width = c.height = 0;
-  const t = new THREE.DataTexture(a, 1024, 448, THREE.RedFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+  const c = document.createElement('canvas'), a = new Uint8Array(1024 * 448), t = new THREE.DataTexture(a, 1024, 448, THREE.RedFormat); let now = null;
+  const draw = (city) => { const local = LOCAL[city] || null; if (t.version && local === now) return; now = local; c.width = 1024; c.height = 448; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 448); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    Object.entries(W).forEach(([kind, L], j) => L.forEach((en, i) => { const s = (i < 4 && local?.[kind]?.[i]) || en; g.font = (i > 3 && /[^\x20-\x7e]/.test(s) ? '700 25px ' : ['800 25px ', '700 23px ', '600 23px ', '900 24px '][i % 4]) + ['Arial, sans-serif', 'Georgia, serif', 'Futura, Avenir Next, sans-serif', 'Arial Narrow, Arial, sans-serif'][(i + j) % 4]; g.fillText(s, i * 128 + 64, j * 32 + 17, 120); }));
+    const d = g.getImageData(0, 0, 1024, 448).data; for (let i = 0; i < a.length; i++) a[i] = d[i * 4]; c.width = c.height = 0; t.needsUpdate = true; };
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.unpackAlignment = 1; draw(null); t.userData.say = draw; return t;
 }
 
 /* ---------------------------------------------------------------- helpers, before main() */
@@ -270,7 +272,7 @@ export const WALL = `
       if(st==7.&&!ground&&!blank&&fract(r1*5.)>.55){ float y=fract((p1.y-base)/fh)*fh, g2=sp(y,B.W.z,B.W.w,fw.y)*pu(p1.x,cw,B.W.x,B.W.y,fw.x)*max(pu(p1.x,.14,0.,.022,fw.x),pu(y,.34,0.,.022,fw.y))*(1.-a0)*(1.-a1); c=mix(c,frameC*.8,g2); em*=1.-g2; me*=1.-g2; }
       #endif
       // the foot of the wall, and the zone under the eaves
-      if(gh>0.&&!ground){ c*=1.-.25*smoothstep(.35,.0,v-gh); } if(v<.55&&!aloft&&gh>0.){ float pl=sp(v,-1.,.5,fw.y); c=mix(c,mix(trim,mat,.5)*.62*gr,pl*.85); em*=1.-pl; me*=1.-pl; ro=mix(ro,.9,pl); }
+      if(gh>0.&&!ground){ c*=1.-.25*smoothstep(.35,.0,v-gh); } if(ground&&!blank&&H>gh+.5){ float bd=sp(v,gh-.3,gh,fw.y); c=mix(c,trim*.85*gr,bd); em*=1.-bd; me*=1.-bd; c*=1.-.3*smoothstep(.3,0.,gh-.3-v)*step(v,gh-.3); } if(v<.9&&!aloft&&(gh>0.||H<=9.)){ float pl=sp(v,-1.,ground?.75:.45,fw.y); c=mix(c,mix(trim,mat,.5)*.62*gr,pl*.85); em*=1.-pl; me*=1.-pl; ro=mix(ro,.9,pl); }
       if(H>7.&&B.cor>0.) c*=1.-.45*smoothstep(1.3,0.,H-B.cor-v)*step(v,H-B.cor)*step(.5,st)*(1.-fProud*.5);
       Rg=gl; Rp=r2*.6+r1*.4; Re=min(min(q.x-w0.x,w1.x-q.x),min(q.y-w0.y,w1.y-q.y)); }
     /*ru-1*/sunK=mix(clamp(sunK,0.,1.),1.,uNight*.8);

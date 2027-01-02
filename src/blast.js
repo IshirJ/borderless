@@ -40,9 +40,9 @@ export function createBlast({ scene, city, life, combat, police, props, audio, m
   const api = { rigid: null, onBoom: () => {}, onPlayer: () => {}, onShake: () => {}, shotCar, ignite, explode, blowUp, update, clear, burning, puff, scorch, day, ruin: null, wind: null, crime: (k, x, z) => combat.onCrime(k, x, z), harm };
   const where = (b) => (b.own ? b.own.state : b.car);
 
-  function shotCar(c, damage, mate = false) { if (c && !life.cars.includes(c)) { const k = life.cars.find((q) => q.spawned === c); if (!k && c.drive) return; c = k || c; } if (!c || c.wreck || c.wrecked) return; if (c.armour) damage *= damage < 60 ? c.armour[0] : c.armour[1]; c.hp = (c.hp ?? T.carHp) - damage; if (c.hp <= 0) ignite(c, null, mate); }
+  function shotCar(c, damage, mate = false, foe = false) { if (c && !life.cars.includes(c)) { const k = life.cars.find((q) => q.spawned === c); if (!k && c.drive) return; c = k || c; } if (!c || c.wreck || c.wrecked) return; if (c.armour) damage *= damage < 60 ? c.armour[0] : c.armour[1]; c.hp = (c.hp ?? T.carHp) - damage; if (c.hp <= 0) ignite(c, null, mate, foe); }
   /** a street car, or { own: car } for the one you drive */
-  function ignite(c, own = null, mate = false) { if (burning.some((b) => (own ? b.own : b.car === c))) return; burning.push({ car: c, own, mate, t: T.burn, due: 0 }); if (c) { c.panic = 9; } }
+  function ignite(c, own = null, mate = false, foe = false) { if (burning.some((b) => (own ? b.own : b.car === c))) return; burning.push({ car: c, own, mate, foe, t: T.burn, due: 0 }); if (c) { c.panic = 9; } }
 
   /** everyone and every car within r of a spot: falling masonry */
   function harm(x, z, r, n) {
@@ -60,17 +60,20 @@ export function createBlast({ scene, city, life, combat, police, props, audio, m
     if (up < 1.2 && !api.ruin) scorch(x, low, z, R(6.5, 8));
     const p = player || api.player, away = p ? Math.hypot(p.x - x, p.z - z, (p.y || 0) - y) : 99;
     api.onBoom(x, y, z); api.rigid?.push(x, z); audio.explosion?.(away); api.onShake(Math.max(0, 1.3 - away / 45));
+    // what the other side's shot or fire does to people is never put down to you
+    const told = combat.onCrime, army = combat.onSoldier; if (foe) combat.onCrime = combat.onSoldier = () => {};
     const force = (q) => Math.max(0, 1 - Math.max(0, Math.hypot(q, up) - 1.5) / (T.reach - 1.5));
     life.walkers.forEach((w, i) => { const dx = w.x - x, dz = w.z - z, d = Math.hypot(dx, dz, up) || 1, f = force(d); if (f > 0) combat.hurtWalker(i, f * T.harm, dx / d * (1 + f), dz / d * (1 + f)); });
     for (const a of combat.actors) if (a.active && a.alive && !(mate && a.kind === 'crew')) { const dx = a.x - x, dz = a.z - z, d = Math.hypot(dx, dz, up) || 1, f = force(d); if (f > 0) combat.hurtActor(a, f * T.harm, dx / d * (1 + f), dz / d * (1 + f)); }
     if (p && !mate && force(away) > 0) api.onPlayer(force(away) * (p.inCar ? 45 : T.harm), x, z);
-    for (const c of life.cars) if (c !== by && !c.wreck) { const d = Math.hypot(c.x - x, c.z - z, up); if (d < T.reach) shotCar(c, force(d) * 150); }      // chain reactions, but only close by
+    for (const c of life.cars) if (c !== by && !c.wreck) { const d = Math.hypot(c.x - x, c.z - z, up); if (d < T.reach) shotCar(c, force(d) * 150, false, foe); }      // chain reactions, but only close by
+    if (foe) { combat.onCrime = told; combat.onSoldier = army; }
     life.scare(x, z, 60); if (!mate && !foe) combat.onCrime('explosion', x, z);      // foe: fired by the other side, so not your crime
     api.ruin?.hit({ x, y: y + 1.3, z, kind: 'blast', power: .8 });
   }
   function blowUp(b) {
     if (b.own) { api.onOwn?.(); explode(b.own.state.x, b.own.state.z, { by: null }); return; }
-    const c = b.car, { x, z } = c; if (life.wreck) life.wreck(c); explode(x, z, { by: c, mate: b.mate });
+    const c = b.car, { x, z } = c; if (life.wreck) life.wreck(c); explode(x, z, { by: c, mate: b.mate, foe: b.foe });
     if (api.rigid && c.wid) {      // the wreck leaves the ground, turns over and comes down where it may
       const Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.h), spin = (R(-1, 1) < 0 ? -1 : 1) * (c.armour ? .15 : 1), hop = c.armour ? .3 : 1;
       api.rigid.add({ size: [c.wid, c.tall, c.len], middle: new THREE.Vector3(0, c.tall / 2, 0), pos: new THREE.Vector3(x, city.heightAt(x, z) + .15, z), quat: Q, vel: [R(-1.5, 1.5) * hop, R(6.5, 8.5) * hop, R(-1.5, 1.5) * hop], spin: [Math.sin(c.h) * spin * R(1.5, 3.4), R(-.8, .8), Math.cos(c.h) * spin * R(1.5, 3.4)], density: 70, life: 9,

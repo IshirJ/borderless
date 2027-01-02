@@ -37,25 +37,41 @@ export function createSlices() {
 
 /** Sharpness that follows the graphics chip. It drops a little after a tenth of a second of late frames, not after a whole second of them, and only if the picture
     is what was late: our own slow code is not helped by fewer pixels. Below the sharpness it starts with, it climbs back after a second of calm; above it, or near a height that failed twice, after four.
-    On the way back a late frame only costs part of the calm, so a loading burst is soon made up. A height it could not hold twice is shut for a while, so it does not go up and down. */
-export function createPace({ min, max, start, apply }) {
+    On the way back a late frame only costs part of the calm, so a loading burst is soon made up. A height it could not hold twice is shut for a while, so it does not go up and down.
+    calm (phones): a chip that is late even at the lowest sharpness, or gets too warm, is given an even 30 a second with good sharpness instead of 35 to 55 jumping about:
+    skip(now) then says which screen beats to leave out. done: was the last picture finished by the beat that was left out? When nearly all are, for long enough, it goes back to 60. */
+export function createPace({ min, max, start, apply, calm: phone = false, done = null }) {
   let k = start, usual = 8, failed = 0, shut = 0, late = 0, calm = 0, rest = 0, raised = 99, lid = max, lidT = 0, held = false, forget = 0, beat = 1 / 60, quick = 0, even = 0, low = 0; const set = (v) => { k = Math.min(max, Math.max(min, v)); apply(k); }, quickly = () => k < start - .01 && !(shut && k >= shut - .16);      // shut: a height that failed twice
+  let steady = false, drawn = 0, hard = 0, room = 0, need = 8, since = 0;      // hard: how long it has been late at the bottom, room: seconds in which 60 would have been held, need: how many of them it takes
+  const slow = () => { steady = true; beat = 1 / 30; lid = Math.min(max, start); late = low = hard = room = even = 0; need = since < 60 ? Math.min(120, need * 2) : 8; since = 0; set(start); };
   return {
-    get scale() { return k; }, get beat() { return beat; }, hold(v) { held = false; set(v); held = true; },
+    get scale() { return k; }, get beat() { return beat; }, get steady() { return steady; }, hold(v) { held = false; set(v); held = true; steady = false; beat = 1 / 60; },
+    /** now: the time of this screen beat. true: leave it out */
+    skip(now) {
+      if (!steady || held) { drawn = now; return false; } if (now - drawn > 25) { drawn = now; return false; }
+      if (done) { if (done()) { room += 1 / 30; if (room > need) { steady = false; beat = 1 / 60; lid = k; lidT = 20; late = calm = since = 0; } } else room = Math.max(0, room - .5); } return true;
+    },
     /** raw: seconds since the last frame, own: ms of our code in it. Returns true if it is at its lowest and still late */
     tick(raw, own) {
-      if (held || raw > .12 || raw <= 0) return false; rest -= raw; raised += raw; if ((lidT -= raw) < 0) lid = max; if ((forget -= raw) < 0) failed = shut = 0;
-      quick = raw < .0215 ? quick + 1 : 0; even = raw > .03 && raw < .037 ? even + 1 : 0; if (beat > .03 && quick > 30) beat = 1 / 60;
+      if (held || raw > .12 || raw <= 0) return false; rest -= raw; raised += raw; since += raw; if ((lidT -= raw) < 0) lid = steady ? Math.min(max, start) : max; if ((forget -= raw) < 0) failed = shut = 0;
+      quick = raw < .0215 ? quick + 1 : 0; even = raw > .03 && raw < .037 ? even + 1 : 0; if (beat > .03 && quick > 30) { beat = 1 / 60; steady = false; }
       if (raw > beat * 1.29) {      // our code: far longer in it than usual, or most of the frame. Safari counts part of the drawing as our time, so long lateness still counts in the end
-        const ours = own >= 12 && (own >= raw * 650 || own > usual * 1.5 + 4); late += ours ? .15 : 1; calm = ours || quickly() ? Math.max(0, calm - (ours ? .1 : 1)) : 0; }
-      else { usual += (own - usual) * .02; calm += raw; late = Math.max(0, late - .075); }      // one late frame in fourteen is already too many
+        const ours = own >= 12 && (own >= raw * 650 || own > usual * 1.5 + 4); late += ours ? .15 : 1; calm = ours || quickly() ? Math.max(0, calm - (ours ? .1 : 1)) : 0; if (k <= min + .01) hard += raw; }
+      else { usual += (own - usual) * .02; calm += raw; late = Math.max(0, late - .075); hard = Math.max(0, hard - raw * .15); }      // one late frame in fourteen is already too many
+      if (phone && !steady && hard > 1.5) { slow(); return false; }
       if (late >= 5 && rest <= 0) { late = 0; rest = .6;
-        if (k <= min + .01) { if (even > 45 && beat < .03) { beat = 1 / 30; lid = max; low = 0; set(start); return false; } return ++low > 6; }      // fewer pixels did not help and every frame for a second and a half came at an even 30: the device is saving power. Give the sharpness back and keep to that beat. A few late frames are no proof: that used to bring back the full sharpness, and with it a real 30
+        if (k <= min + .01) { if (even > 45 && beat < .03) { if (phone) slow(); else { beat = 1 / 30; lid = max; low = 0; set(start); } return false; } return ++low > 6; }      // fewer pixels did not help and every frame for a second and a half came at an even 30: the device is saving power. Give the sharpness back and keep to that beat. A few late frames are no proof: that used to bring back the full sharpness, and with it a real 30
         if (raised < 12) { if (Math.abs(k - failed) < .03) { lid = k - .05; lidT = 90; shut = k; } failed = k; forget = 150; } raised = 99; set(k - .15); }
       else if (calm > (quickly() ? 1.2 : 4) && k < lid - .01) { calm = 0; raised = 0; low = 0; set(Math.min(lid, k + .05)); }
       return false;
     },
   };
+}
+
+/** Has the graphics chip finished the last picture? mark() after drawing, done() when the page has its next turn */
+export function createFence(renderer) {
+  const gl = renderer.getContext(); let f = null;
+  return { mark() { if (f) gl.deleteSync(f); f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }, done: () => !!f && gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED };
 }
 
 /** A person has eighty bones, and three.js asks each of them, three times a frame, whether it is something to draw. Bones are marked unseen unless something hangs on them;
@@ -102,6 +118,8 @@ export function createViewList(renderer, horizon) {
     if (ghosts.length < 2 && map.autoUpdate && sought-- <= 0) { sought = 120; ghosts.length = 0; for (const o of a[1].children) if (o.name === 'traffic shadow' || o.name === 'bike shadow') { o.layers.set(31); ghosts.push(o); } }
     for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 3]; for (const o of ghosts) o.layers.set(0);
     try { cast.apply(map, a); } finally { for (const o of ghosts) o.layers.set(31); for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 2]; } };
+  // With four points a pixel Apple's chips work out the paint of a wall even where another one stands before it. Walls that have a bare twin (material.userData.first) are drawn bare first
+  const fronts = new WeakMap(), front = (o, m) => { let d = fronts.get(o); if (!d || d.geometry !== o.geometry) { d = new THREE.Mesh(o.geometry, m); d.name = 'first'; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = d.frustumCulled = false; d.renderOrder = -5; fronts.set(o, d); } d.matrixWorld = o.matrixWorld; d.material = m; d.layers.mask = o.layers.mask; return d; };
   const api = {
     hidden: 0, seen: 0, occlude: true,
     show(groups, camera, reach) {
@@ -110,6 +128,7 @@ export function createViewList(renderer, horizon) {
         for (const o of g.children) { if (!o.visible) continue; if (o.isMesh && o.frustumCulled && !o.children.length && still(o)) { const s = o.boundingSphere || o.geometry.boundingSphere; if (s) {
           if (o.castShadow && s.center.distanceToSquared(at) < (reach + s.radius) ** 2) S.push(o);
           if (F.intersectsSphere(s)) { const b = o.isInstancedMesh ? o.boundingBox : o.geometry.boundingBox; if (b && !F.intersectsBox(b)) continue; if (api.occlude && horizon.hides(b, s)) api.hidden++; else { api.seen++; V.push(o); } } continue; } } V.push(o); S.push(o); }
+        for (let i = 0, n = V.length; i < n; i++) { const o = V[i], m = o.material?.userData?.first; if (m) V.push(front(o, m)); }
         open.push(g, g.children, V, S); g.children = V; }
     },
     hide() { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 1]; open.length = 0; },

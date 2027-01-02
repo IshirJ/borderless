@@ -156,7 +156,8 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
       if (!C.wide) for (const l of lanes) { l.live = size[l.scc] >= 14; l.moves = l.moves.filter((m) => m.to.scc === l.scc); }
       else { for (const l of lanes) l.live = l.exit || size[l.scc] >= 14; for (let more = true; more;) { more = false; for (const l of lanes) if (!l.live && l.moves.some((m) => m.to.live)) l.live = more = true; } for (const l of lanes) l.moves = l.moves.filter((m) => m.to.live); } }
     // one at a time where paths meet: at every junction, and where a street loses a lane
-    for (const K of junctions) { K.turns = K.gate; if (K.gate) continue; const M = lanes.filter((l) => l.K === K).flatMap((l) => l.moves); K.turns = M.some((a, i) => M.some((b, j) => j > i && a.from !== b.from && (a.to === b.to || clash(a, b)))); }
+    for (const K of junctions) { K.turns = K.gate; if (K.gate) continue; const M = lanes.filter((l) => l.K === K).flatMap((l) => l.moves); K.turns = M.some((a, i) => M.some((b, j) => j > i && a.from !== b.from && (a.to === b.to || clash(a, b, BIG, BIG))));
+      if (K.turns) { for (const a of K.arms) a.back = 4; for (const m of M) { m.sweeps = null; m.clash.clear(); } } }      // at a bend or a merge the line stands back, clear of the swing
     const net = { C, id: C.id, edges, junctions, lanes, near: new Map(), starts: new Map(), spots: [], links: [], places: [], gone: new Set() };
     for (const e of edges) { if (e.inner) continue; const seen = new Set(); for (let i = 1; i < e.P.length; i++) { const [ax, az] = e.P[i - 1], [bx, bz] = e.P[i], L = Math.hypot(bx - ax, bz - az); for (let s = 0; s <= L; s += 25) { const k = key(ax + (bx - ax) * s / (L || 1), az + (bz - az) * s / (L || 1), 80); if (!seen.has(k)) { seen.add(k); if (!net.near.has(k)) net.near.set(k, []); net.near.get(k).push(e); } } } }
     for (const l of lanes) if (l.live) for (let s = 3; s < l.L - l.arm.back - 4; s += 13) { at(l.p, s, O); const k = key(O.x, O.z, 80); if (!net.starts.has(k)) net.starts.set(k, []); net.starts.get(k).push({ l, s, x: O.x, z: O.z }); }
@@ -168,10 +169,29 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
   // 0 green, 1 amber, 2 red
   function light(K, g) { const u = (clock + K.off) % CYCLE - (g ? T.green[0] + T.amber + T.allRed : 0), G = T.green[g]; return u < 0 ? 2 : u < G ? 0 : u < G + T.amber ? 1 : 2; }
   const redFor = (K, g) => { const u = (clock + K.off) % CYCLE, start = g ? T.green[0] + T.amber + T.allRed : CYCLE; return start - u + (start < u ? CYCLE : 0); };      // seconds until that side goes
-  function clash(a, b) {
-    if (a.from === b.from) return false; if (a.to === b.to) return true; let v = a.clash.get(b.id); if (v !== undefined) return v; v = false;
-    const p = a.p, q = b.p; for (let i = 0; i < p.n && !v; i++) for (let j = 0; j < q.n; j++) if ((p.X[i] - q.X[j]) ** 2 + (p.Z[i] - q.Z[j]) ** 2 < 10.2) { v = true; break; }
-    a.clash.set(b.id, v); b.clash.set(a.id, v); return v;
+  // Do the two ways share road? Bodies, not centre lines: a bus swings wide of its line, and its tail is still in the junction when its middle has left.
+  const size = (c) => Math.ceil(c.len) * 2 + (c.wid > 2.2 ? 1 : 0), BIG = { len: 11, wid: 2.5 };
+  function sweep(m, k) {      // where a vehicle of that size is, every metre or so, from its place at the line until its tail is out
+    let P = (m.sweeps ||= new Map()).get(k); if (P) return P; m.sweeps.set(k, P = []); const len = k >> 1, A = m.from, from = Math.max(0, A.L - A.arm.back - len / 2);
+    for (const [p, s0, s1] of [[A.p, from, A.L], [m.p, 0, m.L], [m.to.p, 0, Math.min(m.to.L, len / 2 + 1.5)]]) for (let s = s0, n = Math.max(1, Math.ceil((s1 - s0) / 1.1)), i = 0; i <= n; i++) { at(p, s = s0 + (s1 - s0) * i / n, O); P.push(O.x, O.z, O.dx, O.dz); }
+    return P;
+  }
+  // two rectangles: half length l, half width w, facing (u, v)
+  function meet(x, z, u, v, l, w, X, Z, U, V, L, W) {
+    const dx = X - x, dz = Z - z, c = Math.abs(u * U + v * V), s = Math.abs(u * V - v * U);
+    return Math.abs(dx * u + dz * v) < l + L * c + W * s && Math.abs(dz * u - dx * v) < w + L * s + W * c && Math.abs(dx * U + dz * V) < L + l * c + w * s && Math.abs(dz * U - dx * V) < W + l * s + w * c;
+  }
+  function clash(a, b, c, o) {
+    if (a.from === b.from) return false; if (a.to === b.to) return true; const ka = size(c), kb = size(o), id = (b.id * 64 + ka) * 64 + kb; let v = a.clash.get(id); if (v !== undefined) return v; v = false;
+    const p = sweep(a, ka), q = sweep(b, kb), l = (ka >> 1) / 2 + .1, w = ka & 1 ? 1.25 : 1.08, L = (kb >> 1) / 2 + .1, W = kb & 1 ? 1.25 : 1.08, far = (l + L + 1.5) ** 2;
+    for (let i = 0; i < p.length && !v; i += 4) for (let j = 0; j < q.length; j += 4) if ((p[i] - q[j]) ** 2 + (p[i + 1] - q[j + 1]) ** 2 < far && meet(p[i], p[i + 1], p[i + 2], p[i + 3], l, w, q[j], q[j + 1], q[j + 2], q[j + 3], L, W)) { v = true; break; }
+    a.clash.set(id, v); return v;
+  }
+  // somebody standing, or all but, where I would swing through
+  function inTheWay(c, m) {
+    let p = null; for (const o of cars) { if (o === c || !o.lane || o.v > 2.5 || o.hold === m.K || o.was === m.K || o.lane === c.lane) continue; p ||= sweep(m, size(c)); const u = Math.sin(o.h), v = Math.cos(o.h);
+      for (let i = 0; i < p.length; i += 4) if ((p[i] - o.x) ** 2 + (p[i + 1] - o.z) ** 2 < 100 && meet(p[i], p[i + 1], p[i + 2], p[i + 3], c.len / 2, c.wid / 2, o.x, o.z, u, v, o.len / 2, o.wid / 2)) { inTheWay.who = o; return true; } }
+    return false;
   }
   const leave = (K, c) => { const i = K.inside.indexOf(c); if (i >= 0) K.inside.splice(i, 1); };
   function release(c) { if (c.hold) leave(c.hold, c); if (c.was) leave(c.was, c); c.hold = c.was = null; c.lane = c.move = null; c.side = c.dodge = 0; }
@@ -193,11 +213,13 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     if ((you.x - B.p.X[0]) ** 2 + (you.z - B.p.Z[0]) ** 2 < 16) return false;
     return free - due > c.len + 2.4;
   }
+  // it stands where I have to pass and is waiting for me: it backs off a little, or neither of us ever moves
+  const giveWay = (o) => { if (o.lane && !o.turning && !o.hold && o.v < .3 && !(o.back > 0)) o.back = 3; };
   function enter(c, d) {
     const m = c.move, K = m.K; c.red = false;
     if (K.sig) { const s = light(K, c.lane.arm.group); if (s === 2 || (s === 1 && d > c.v * c.v / 9)) { c.red = true; return false; } }
-    for (let i = 0; i < K.inside.length; i++) { const o = K.inside[i]; if (o !== c && o.move) { const om = o.hold === K ? o.move : o.last; if (om && clash(m, om)) return false; } }
-    if (!room(c, m)) return false; K.inside.push(c); c.hold = K; return true;
+    for (let i = 0; i < K.inside.length; i++) { const o = K.inside[i]; if (o !== c && o.move) { const om = o.hold === K ? o.move : o.last; if (om && clash(m, om, c, o)) return false; } }
+    if (!room(c, m)) return false; if (inTheWay(c, m)) { if (c.stuck > 5) giveWay(inTheWay.who); return false; } K.inside.push(c); c.hold = K; return true;
   }
   // round a wreck or an empty car: into the lane beside it, if that is free
   function sidestep(c, b) {
@@ -231,9 +253,12 @@ export function createMetroLife({ scene, metro, city, mobile, cars, walkers, kit
     if (c.turning) want = Math.min(want, m.v, m.to.speed);
     else { const rem = la.L - c.s; want = Math.min(want, Math.sqrt(m.v * m.v + 2 * T.comfort * Math.max(0, rem)));
       if (K.turns && !c.hold) { let d = rem - la.arm.back - c.len / 2; if (d < -1) d = rem - .3; if (d < c.v * c.v / (2 * T.comfort) + 5 && enter(c, Math.max(0, d))) { /* ours */ } else { want = Math.min(want, Math.sqrt(2 * T.comfort * Math.max(0, d - .15))); hard = Math.max(0, d); } } }
-    const gap = clear(c, Math.min(52, c.len / 2 + 5 + c.v * c.v / 6.5));
+    let gap = clear(c, Math.min(52, c.len / 2 + 5 + c.v * c.v / 6.5));
+    // whoever left my lane just ahead of me to go another way is still in front until their tail is past the fork
+    for (const o of cars) if (o !== c && o.turning && o.lane === la && o.move !== m && o.s < o.len + 3) { const d = o.s - (c.turning ? c.s : c.s - la.L); if (d > 0) gap = Math.min(gap, d - (c.len + o.len) / 2); }
     if (gap < 99) { want = Math.min(want, Math.sqrt(2 * 3.2 * Math.max(0, gap - 1.6))); hard = Math.min(hard, Math.max(0, gap - .4)); const b = clear.what; if (b && !c.side && !c.dodge && (gap > 4 ? frame % 5 === 0 : c.stuck > 2 && frame % 40 === 0) && (b.wreck || b.left || (b === you && !(you.going > .5)))) { sidestep(c, b); if (!c.dodge && !c.side && c.stuck > 3) c.back = 6; } }
     if (c.back > 0) { if (backUp(c, dt)) return; c.back = 0; }
+    if ((c.hold || c.was) && c.stuck > 2 && gap < 1.6 && clear.what) giveWay(clear.what);
     if (c.hit > 0) want = 0; if (c.dodge) want = Math.min(want, 5.5);
     steerSpeed(c, want, dt); const step = Math.min(c.v * dt, hard); if (step < c.v * dt * .5) c.v = Math.min(c.v, 1); c.s += step;
     if (c.side || c.dodge) { const k = swing(c, step); if (!beside(c, k)) c.side = k; if (c.dodge && (c.past -= step) <= 0) c.dodge = 0; c.settle = .8; } else if (c.settle > 0) c.settle -= dt;

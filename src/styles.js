@@ -11,7 +11,7 @@ const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5
  layer: 1 stucco, 2 aged render, 4 board concrete, 5 cut stone, 6 red brick, 7 pale brick.   fh: floor height (m).   c: wall colours.
  h2,h3,h4: what the wall shader reads from the seed (piers, floor bands, window size, trim); a test keeps only seeds that give the wanted wall.
  base: ground floor in another colour and material [colours, layer].   trim: colour of cornices and copings.   cornice: how far it stands out.
- roof: what stands on a flat one: tank (black drum), cedar (wooden tank on legs), head (stair house), chimney (stacks with pots), mansard (chance of a slate storey)
+ roof: what stands on a flat one: tiles (a sloping rim of red tiles), crown (a stepped gable over the longest front, Art Deco and shop parades), tank (black drum), cedar (wooden tank on legs), head (stair house), chimney (stacks with pots), mansard (chance of a slate storey)
  escape: chance of iron fire escapes.   rail: iron railings along the pavement.   stoop, porch: at the front door.   balcony: chance a floor has one of its own ('solid' or 'iron') */
 export const KINDS_OF_HOUSE = {
   /* London */
@@ -34,6 +34,27 @@ export const KINDS_OF_HOUSE = {
   apartment: { city: 'bangalore', st: 3, layer: 1, fh: 3.05, c: ['#ede4d2', '#e6d3b3', '#d9c7c0', '#cfd8d2', '#f2ede4', '#d99a72'], h3: [.52, 1], base: [['#9a5a40', '#7d776c', '#5f6a70'], 5], trim: '#c98a62', cornice: .18, roof: { tank: 3, head: 1 } },
   commercial: { city: 'bangalore', st: 2, layer: 1, fh: 3.3, c: ['#e7ded0', '#d9b48a', '#c4d0cc', '#e4c9b8', '#b9c3cf'], h3: [0, .4], trim: '#efeae0', cornice: .16, roof: { tank: 1, head: 1 } },
   techpark: { city: 'bangalore', st: 0, layer: 1, fh: 3.9, c: ['#7fa7b0', '#6a93a8', '#a8b7b4', '#5d8790'], h2: [.36, 1], h3: [.6, .8], h4: [0, .7], trim: '#d5d8d6', cornice: 0, roof: { head: 1 } },
+  /* Midtown, beside what it shares with New York */
+  deco: { city: 'nyc', st: 6, layer: 5, fh: 3.6, c: ['#cfc4ac', '#bdb29c', '#d8cdb4', '#a99a80', '#8f7a64'], h3: [0, .5], base: [['#3d3a36', '#5e554a'], 5], trim: '#ddd2ba', cornice: .3, roof: { head: 1 } },
+  whitebrick: { city: 'nyc', st: 1, layer: 7, fh: 3.0, c: ['#dcd8cc', '#d2cfc4', '#e2dccd', '#c9c2b0'], h2: [0, .45], h3: [0, .3], h4: [0, .4], base: [['#6a6259', '#4a4d50'], 5], trim: '#bdb8ac', cornice: .14, roof: { cedar: .35, head: 1 } },
+  blackglass: { city: 'nyc', st: 0, layer: 1, fh: 3.9, c: ['#2d343a', '#3a3f42', '#243038', '#4a4038'], trim: '#26282b', cornice: 0, roof: { head: 1 } },
+  taxpayer: { city: 'nyc', st: 1, layer: 7, fh: 3.8, c: ['#b59c78', '#9a6a50', '#c9b999', '#8a8276'], h2: [0, .45], h3: [0, .3], trim: '#cfc6b0', cornice: .34, roof: { head: 1 } },
+  /* Miami */
+  condo: { city: 'miami', st: 3, layer: 1, fh: 3.1, c: ['#eeeae0', '#e8e4da', '#f0e6d6', '#dfe6e6', '#e9dccb'], h3: [.52, 1], base: [['#b9b2a4', '#8f9a9c'], 5], trim: '#f1efe8', cornice: 0, roof: { head: 1 } },
+  bayglass: { city: 'miami', st: 0, layer: 1, fh: 3.8, c: ['#6fa2ab', '#5d93a6', '#84aeb2', '#557f92', '#9ab3b6'], h2: [.36, 1], trim: '#e4e6e4', cornice: 0, roof: { head: 1 } },
+  ribbonwhite: { city: 'miami', st: 2, layer: 1, fh: 3.4, c: ['#eceae2', '#e6dccb', '#d9e0de', '#e9e4d4'], trim: '#f0eee6', cornice: .16, roof: { head: 1 } },
+  garage: { st: 4, layer: 4, fh: 3.0, c: ['#b6b0a4', '#c4bfb2', '#a7a7a2', '#cfc6b4'], trim: '#ccc7ba', cornice: 0, roof: {} },
+  /* Miami Beach */
+  artdeco: { city: 'beach', st: 8, layer: 1, fh: 3.2, c: ['#f2ebdc', '#f1c3bb', '#b6dcd5', '#f3dc9e', '#e6cde2', '#c3dcec', '#f6f0e6', '#f0b49c', '#c6e3c0'], trim: '#f4f1e8', cornice: .2, roof: { head: 1, crown: true } },
+  mimo: { city: 'beach', st: 2, layer: 1, fh: 3.05, c: ['#f1ede2', '#bfe0da', '#f3d9c2', '#dfe8ee', '#f4e4a8'], trim: '#f4f2ea', cornice: .14, roof: { head: 1 } },
+  medrev: { city: 'beach', st: 7, layer: 1, fh: 3.35, c: ['#e9d3a8', '#dfb48a', '#f0e6cf', '#d99a7c', '#ecdcc0'], base: [['#cdb795', '#b9a384'], 5], trim: '#e9dcc2', cornice: .16, roof: { tiles: true } },
+  walkup: { city: 'beach', st: 7, layer: 1, fh: 3.0, c: ['#f3eee0', '#f0cdb4', '#cbe4dc', '#f4e3ae', '#dcd3e6', '#e4ece8'], trim: '#f2efe6', cornice: .18, balcony: .25, balconyKind: 'solid', roof: { head: 1 } },
+  /* Los Angeles */
+  bungalow: { city: 'la', st: 7, layer: 1, fh: 3.1, c: ['#d9cdb0', '#b9c4b2', '#c9d2d6', '#e3d3b4', '#b89c82', '#8f9e92', '#e8e4d8'], base: [['#8a6a54', '#7d7a72'], 5], trim: '#efe9da', cornice: .22, porch: true, roof: {} },
+  spanish: { city: 'la', st: 7, layer: 1, fh: 3.3, c: ['#efe6d2', '#f2ecdf', '#e6d2ae', '#e0bd94', '#ead9bd'], trim: '#d9c8a8', cornice: .1, balcony: .2, balconyKind: 'iron', roof: { tiles: true } },
+  dingbat: { city: 'la', st: 5, layer: 1, fh: 2.85, c: ['#e2d8c2', '#cfc3a8', '#d8c4b2', '#c3cbc4', '#eae3d2', '#b9aa94'], h3: [0, .5], base: [['#6d675e', '#8d8475'], 4], trim: '#f0ead8', cornice: .12, balcony: .3, balconyKind: 'solid', roof: {} },
+  stripmall: { city: 'la', st: 7, layer: 1, fh: 4.2, c: ['#d8c6a4', '#c9a986', '#e3d8c2', '#c7b9a2', '#b98f74'], trim: '#a85a3c', cornice: .3, roof: { head: 1, crown: true } },
+  beaux: { city: 'la', st: 1, layer: 5, fh: 3.7, c: ['#d6c6a4', '#c7b291', '#e0d4b8', '#a9805e', '#b9a488'], h2: [.46, 1], h3: [.31, .6], base: [['#6a5f50', '#8a8272'], 5], trim: '#e4d8be', cornice: .6, escape: .2, roof: { head: 1 } },
   /* every city has these; the colours are the city's own where given */
   mall: { st: 6, layer: 1, fh: 4.6, c: ['#d8d0c0', '#bfc4c4', '#c9a98a'], h3: [0, .5], trim: '#e4ded0', cornice: .3, roof: { head: 1 } },
   school: { st: 5, layer: 6, fh: 3.7, c: ['#a05a42', '#c9a874', '#d9cdb4'], trim: '#e0d8c4', cornice: .25, roof: {} },
@@ -81,7 +102,43 @@ const CHOOSE = {
     return pick(r, use === 2 ? [['commercial', 5], ['house', 5]] : [['house', 88], ['commercial', 7], ['apartment', 5]]);
   },
 };
-CHOOSE.midtown = CHOOSE.nyc;
+CHOOSE.midtown = ({ h, year, use, area, r }) => {
+  if (use === 4) return civic(h, area, year, r);
+  if (use === 2 && area > 3000 && h > 9 && h < 30) return 'mall';
+  if (h > 75) return year && year < 1945 ? 'deco' : pick(r, [['glasstower', 45], ['setback', 20], ['deco', 22], ['blackglass', 13]]);
+  if (h > 34) return year >= 1970 ? pick(r, [['glasstower', 6], ['blackglass', 2], ['whitebrick', 2]]) : pick(r, use === 1 ? [['prewar', 4], ['whitebrick', 3], ['deco', 2], ['glasstower', 2]] : [['setback', 3], ['deco', 3], ['prewar', 2], ['glasstower', 2], ['loft', 1]]);
+  if (h > 22) return pick(r, [['prewar', 4], ['loft', 4], ['whitebrick', use === 1 ? 3 : 1], ['tenement', 2]]);
+  if (h < 10) return 'taxpayer';
+  if (area < 260) return pick(r, [['brownstone', 5], ['tenement', 5], ['loft', 1]]);
+  return pick(r, [['tenement', 4], ['loft', 4], ['prewar', 3]]);
+};
+CHOOSE.miami = ({ h, year, use, area, r }) => {
+  if (use === 4) return civic(h, area, year, r);
+  if (h < 10) return area > 2200 && use === 2 ? 'mall' : pick(r, [['walkup', 3], ['stripmall', 4], ['medrev', 2]]);
+  if (h > 45) return use === 5 ? pick(r, [['bayglass', 7], ['ribbonwhite', 2], ['condo', 1]]) : pick(r, [['condo', 6], ['bayglass', 4]]);
+  if (area > 900 && h < 28 && use !== 1 && r < .35) return 'garage';
+  if (use === 1) return pick(r, [['condo', 6], ['walkup', h < 18 ? 3 : 0], ['ribbonwhite', 1]]);
+  return pick(r, [['ribbonwhite', 4], ['condo', 2], ['bayglass', 2], ['medrev', h < 18 ? 1 : 0], ['stripmall', h < 18 ? 1 : 0]]);
+};
+CHOOSE.beach = ({ h, year, use, area, r }) => {
+  if (use === 4) return civic(h, area, year, r);
+  if (h > 38) return pick(r, [['condo', 7], ['bayglass', 3]]);
+  if (use === 2 && area > 2500 && h < 20) return r < .5 ? 'garage' : 'mall';
+  if (h > 24) return pick(r, [['condo', 5], ['mimo', 3], ['artdeco', 2]]);
+  if (area && area < 130) return pick(r, [['walkup', 5], ['medrev', 3], ['artdeco', 2]]);
+  return pick(r, [['artdeco', 50], ['medrev', 20], ['walkup', 18], ['mimo', 12]]);
+};
+CHOOSE.la = ({ h, year, use, area, r }) => {
+  if (use === 4) return civic(h, area, year, r);
+  if (h > 55) return year && year < 1945 ? 'beaux' : pick(r, [['glasstower', 7], ['blackglass', 1], ['ribbonwhite', 2]]);
+  if (year && year < 1935 && h > 14) return pick(r, [['beaux', 7], ['loft', area > 600 ? 3 : 1]]);
+  if (h > 30) return pick(r, [['ribbonwhite', 3], ['glasstower', 3], ['condo', use === 1 ? 4 : 1], ['beaux', 2]]);
+  if (use === 2 && h < 9) return area > 2200 ? 'mall' : 'stripmall';
+  if (use === 3 || (area > 1200 && h < 24 && r < .18)) return 'garage';
+  if (h < 8) return area > 500 ? pick(r, [['stripmall', 5], ['loft', 2], ['spanish', 2]]) : use === 1 ? pick(r, [['bungalow', 5], ['spanish', 3], ['dingbat', 2]]) : pick(r, [['stripmall', 4], ['spanish', 3], ['bungalow', 2]]);
+  if (h < 15) return use === 1 ? pick(r, [['dingbat', 4], ['spanish', 4], ['walkup', 2]]) : pick(r, [['spanish', 2], ['loft', 3], ['beaux', year < 1960 ? 3 : 1], ['stripmall', 2]]);
+  return pick(r, [['loft', 3], ['beaux', 2], ['ribbonwhite', 2], ['condo', use === 1 ? 3 : 1]]);
+};
 
 /** seeds whose wall is what the kind wants, worked out once */
 const SEEDS = new Map();

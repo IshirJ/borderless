@@ -38,7 +38,7 @@ import { createHeroes } from './heroes.js';
 import { createCityPlay } from './cityplay.js';
 import { createRaceIsland } from './raceisland.js';
 import { createWeather, patchWet, HOURS, SKIES } from './weather.js';
-import { createLook, patchFog, airOf, airGLSL, followSun, skyLight, SUN } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, quietBones, createViewList, createHorizon } from './smooth.js';
+import { createLook, patchFog, airOf, airGLSL, followSun, skyLight, SUN } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, createFence, quietBones, createViewList, createHorizon } from './smooth.js';
 import { createNav } from './nav.js';
 import { createGamepad } from './gamepad.js';
 import { createSaveFile } from './savefile.js';
@@ -805,7 +805,8 @@ const snd = { mode: 'foot', firstPerson: false, speed: 0, throttle: 0, slide: 0,
 function hurt(k) { k *= race.soft; if (car.type === 'tank') k *= .25; damage = Math.min(100, damage + k * k * 34); if (damage >= 100 && !carDead && !blast.burning.some((b) => b.own)) { blast.ignite(null, car); say('The engine is on fire. Get out.', 'bad'); } jobs.damage(k); missions.damage(k); }
 let coming = null, last = performance.now(), hudT = 0, frames = 0, span = 0, worst = 0;
 let saving = false;      // the computer draws at 30 to save power: said once
-const pace = createPace({ min: minRatio, max: maxRatio, start: pixelRatio, apply: (v) => { pixelRatio = v; if (sharp) fxLook.scale = v; else { renderer.setPixelRatio(v); resize(); } } });
+const fence = mobile ? createFence(renderer) : null;
+const pace = createPace({ calm: mobile, done: fence?.done, min: minRatio, max: maxRatio, start: pixelRatio, apply: (v) => { pixelRatio = v; if (sharp) fxLook.scale = v; else { renderer.setPixelRatio(v); resize(); } } });
 const meter = params.has('fps') && document.body.appendChild(Object.assign(document.createElement('output'), { id: 'fps' }));   // add ?fps to the link to read the real frame rate on any device
 let codeSum = 0, codeMost = 0, lateN = 0, lateOwn = 0; if (meter) meter.style.cssText = 'white-space:pre;text-align:center;position:fixed;top:env(safe-area-inset-top,0);left:50%;translate:-50% 0;z-index:99;padding:4px 10px;font:600 13px ui-monospace,monospace;color:#f3ece0;background:rgba(20,23,27,.8);border-radius:0 0 12px 12px;pointer-events:none';
 // your own car is fifty parts up close; from a distance it is drawn as one, like every other car. Same model, same paint and dents
@@ -836,6 +837,7 @@ function frame(now) {
     if (game.mode === 'car') {
       if (damage > 60) input.throttle = Math.min(input.throttle, 1 - (damage - 60) / 70);      // a hurt engine
       props.strike(car, struck);
+  if (pace.skip(now)) { slices.after(began, 5); return; }      // a phone that cannot hold 60 draws every second beat; the city is built in the others
       if (struck.loss) { car.bump(struck.loss); fx.lastSpeed = car.state.speed - struck.loss * Math.sign(car.state.speed); fx.shake = Math.max(fx.shake, .25 + struck.force * .6); audio.impact(Math.min(1, .3 + struck.force)); buzz(25); hurt(struck.force * .5); }
       boost.fuel = THREE.MathUtils.clamp(boost.fuel + (input.boost ? -dt / 5 : dt / 7), 0, 1); if (boost.fuel <= 0) boost.dry = true; else if (boost.fuel > .25) boost.dry = false; if (input.boost) { fx.shake = Math.max(fx.shake, .12); fx.fov += 9; }
       car.rain = weather?.state.rain || 0; wreckage.update(dt, { driving: true, input }); car.update(dt, input, world); if (car.sirenOn) audio.siren(.7, 0);
@@ -908,7 +910,7 @@ function frame(now) {
     const F = fxLook.state; F.dof = aimState.k * .9; F.focusR = v < 9 || !outside ? 0 : game.view === 'first' ? 1.7 : inCar ? 3.4 : suit.flying ? 1.7 : Math.max(5, (flying?.S.nose || 3) + 3); if (game.view === 'first') F.focus.copy(c); else F.focus.set(sx.x, inCar ? world.heightAt(sx.x, sx.z) + .7 : sx.y + 1, sx.z);
     weather.update(dt, { x: sx.x, y: sx.y || 0, z: sx.z, vx: jump ? 0 : vx, vy: jump ? 0 : vy, vz: jump ? 0 : vz, speed: v, inside: !outside, covered: game.view === 'first' && (inCar || flying), car: inCar ? car.state : null, big: flying ? 2.2 : 1 }); if (inCar || suit.flying) fx.shake = Math.max(fx.shake, weather.state.rush * .16);
   } if (!outside) { hemi.intensity = 2.1; sun.intensity = 0; scene.environmentIntensity = .35 * (weather?.state.envK ?? 1.56); }      // rooms have their own even light, whatever the hour outside
-  if (gi) gi.intensity = outside ? weather?.state.gi ?? 1 : 0; heights.after(camera.position); draw(dt); if (photo.on) photo.after();
+  if (gi) gi.intensity = outside ? weather?.state.gi ?? 1 : 0; heights.after(camera.position); draw(dt); if (pace.steady) fence.mark(); if (photo.on) photo.after();
   ownWas = ownMs; const own = ownMs = performance.now() - began; slices.after(began, coming ? Math.min(20, (coming.fast ? 15 : 6) + (now - coming.at) / 400) : suit.flying ? 5 : 2);      // a city has a deadline: the longer it has been coming, the more of each frame it gets
   if (pace.tick(raw, own)) fxLook.state.rays = false;      // last resort
   if (!mobile) metro.close.ease = (pace.scale - .85) / .25;      // fewer built walls before the picture gets any softer than it has to
@@ -947,6 +949,12 @@ if (mobile) {
 // a phone cannot take the whole world in one picture: one object of each material at a time, a few per frame, with a breath in between
 // things that would meet their shader only in play: trees take the see-through lens once another city is built, the doors are made when you first stand near one
 function standIns() { for (const set of Object.values(city.kits || {})) for (const [, m] of set) clearLens(m); lives.street(car.state.x, car.state.z); }
+// the clothes of a city's people carry one colour channel more than the gear of Port Calder: the same gear once more with that channel, to be taken away after the warm-up
+function cityCloth() {
+  let m = null; for (const k of life.walkers) { k.w.object3D.traverse((o) => { if (o.isSkinnedMesh && o.name === 'gear') m ||= o; }); if (m) break; } if (!m) return () => {};
+  const g = new THREE.BufferGeometry(), c = m.geometry.attributes.color; for (const k in m.geometry.attributes) g.setAttribute(k, m.geometry.attributes[k]); g.setIndex(m.geometry.index); g.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(c.count * 4).fill(65535), 4, true));
+  const o = new THREE.SkinnedMesh(g, m.material); o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); m.parent.add(o); o.updateMatrixWorld(true); o.bind(m.skeleton, m.bindMatrix); o.castShadow = m.castShadow; o.receiveShadow = true; return () => { o.removeFromParent(); for (const k in g.attributes) if (k !== 'color') g.deleteAttribute(k); g.setIndex(null); g.dispose(); };
+}
 // people a fight brings are dressed here: the first patrol used to stop the picture for a third of a second while its vests were cut
 const dressOne = (kind) => combat.spawnActor({ kind, outfit: kind === 'enemy' ? 'gang' : kind, x: 0, z: 9000, hp: 1, weapon: 'fists' });
 // (ten of them took 200 MB of a phone's memory: there only one officer is made now, and the rest one by one as your wanted level rises)
@@ -958,17 +966,24 @@ async function warmPhone() {
   { const had = new Set(one.map((o) => o.geometry)); for (const c of craft.list) if (c.type === 'speedboat' || c.type === 'heli') c.object3D.traverse((o) => { if (o.isMesh && !had.has(o.geometry)) { had.add(o.geometry); one.push(o); } }); }
   for (const o of all) o.visible = false;
   canvas.style.visibility = 'hidden'; S.focusR = 1; S.rush = .5; S.inside = false; fxLook.lampK = 1;
-  try { for (let i = 0; i < one.length; i += 20) { const L = one.slice(i, i + 20); for (const o of L) { for (let p = o.parent; p && p !== scene; p = p.parent) p.visible = true; o.visible = true; if (o.isInstancedMesh && o.count !== 1 && o.instanceMatrix.count) o.count = 1; } fxLook.render(.016); for (const o of L) o.visible = false; if (!i) { car.object3D.traverse((o) => { o.visible = true; }); for (let k = 0; k < 8; k++) car.reflect(renderer, scene, hideInCube, 128, 160); car.object3D.traverse((o) => { o.visible = false; }); } if (i % 40 === 0) $('startLabel').textContent = `Preparing ${Math.round(i / one.length * 100)}%`; await breath(); } } catch (e) { console.warn('warm-up', e.stack); }
+  try { for (let i = 0; i < one.length; i += 20) { const L = one.slice(i, i + 20); for (const o of L) { for (let p = o.parent; p && p !== scene; p = p.parent) p.visible = true; o.visible = true; if (o.isInstancedMesh && o.count !== 1 && o.instanceMatrix.count) o.count = 1; } fxLook.render(.016); car.mirror(renderer, scene, 128, 160); for (const o of L) o.visible = false; if (!i) { car.object3D.traverse((o) => { o.visible = true; }); for (let k = 0; k < 8; k++) car.reflect(renderer, scene, hideInCube, 128, 160); car.object3D.traverse((o) => { o.visible = false; }); } if (i % 40 === 0) $('startLabel').textContent = `Preparing ${Math.round(i / one.length * 100)}%`; await breath(); } } catch (e) { console.warn('warm-up', e.stack); }
   closeUp();
   for (const [o, v, f, n] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; if (o.isLOD) o.autoUpdate = true; } [S.focusR, S.rush, S.inside, fxLook.lampK] = was; canvas.style.visibility = ''; last = performance.now();
 }
 const wildlife = params.has('bake') || /animals/.test(params.get('off')) ? null : createWildlife({ scene, city, metro, life, blast, audio, debris: () => debris, night: () => weather?.state.night || 0 }, { mobile }); await wildlife?.load();
-if (!params.has('bake') && !params.has('cold') && !lite) { $('startLabel').textContent = 'Preparing'; await Promise.race([grab.ready, new Promise((ok) => setTimeout(ok, 8000))]); suit.forge(); await new Promise((ok) => setTimeout(ok, 0)); const release = await dressExtras(); standIns(); const away = metro.samples(); fxLook.state.warm = true;      // the sun's rays too, wherever you look
-   await (mobile ? warmPhone() : warm()); release(); away(); fxLook.state.warm = false; }
+if (!params.has('bake') && !params.has('cold') && !lite) { $('startLabel').textContent = 'Preparing'; await Promise.race([grab.ready, new Promise((ok) => setTimeout(ok, 8000))]); suit.forge(); await new Promise((ok) => setTimeout(ok, 0)); const release = await dressExtras(); standIns(); const cloth = cityCloth(), away = metro.samples(); fxLook.state.warm = true;      // the sun's rays too, wherever you look
+   await (mobile ? warmPhone() : warm()); release(); cloth(); away(); fxLook.state.warm = false; }
 if (lite) { fxLook.state.ao = fxLook.state.rays = fxLook.state.blur = false; }
 if (mobile) setTimeout(boot.calm, 40000);
 if (mobile) for (const s of [0, 15, 45, 120]) setTimeout(() => settle(renderer, scene), s * 1000);
-$('start').disabled = false; $('startLabel').textContent = 'Start'; slices.start();
+// a phone does its heavy work before you start, not while you play: the city round you is put up, and a new version is saved on the device (tools/pack.mjs gives the page __keep)
+slices.start();
+if (mobile && !params.has('auto') && !params.has('cold')) {
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), label = (t) => { $('startLabel').textContent = t; }; label('Building the city');
+  const s0 = player.state; for (let i = 0, still = 0; i < 90 && still < 6; i++) { await wait(200); still = slices.waiting || coming || (Object.keys(metro.cities).length < 2 && [...metro.missing(s0.x, s0.z, 1500)].length) ? 0 : still + 1; }
+  if (window.__keep) await Promise.race([window.__keep((k) => { if ($('start').disabled) label(`Saving the game ${k}%`); }), wait(75000)]);
+}
+$('start').disabled = false; $('startLabel').textContent = 'Start';
 
 // tools/bake-gi.js calls this: hide everything that moves, light the still city, hand back the file
 if (params.has('bake')) window.__bake = async () => {

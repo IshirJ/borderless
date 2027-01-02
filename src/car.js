@@ -221,9 +221,9 @@ export function createCar(model) {
 
   // Real reflections: the street around the car is rendered into a small cube, one face per frame, then filtered for the paint.
   let cube = null, cam = null, pm = null, face = 0, env = null, wait = 0;
+  const glassOf = (renderer, size, far) => { if (!cube) { cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false }); cam = new THREE.CubeCamera(.6, far, cube); cam.coordinateSystem = renderer.coordinateSystem; cam.updateCoordinateSystem(); pm = new THREE.PMREMGenerator(renderer); } };
   function reflect(renderer, scene, hide, size, far = 420) {
-    if (!cube) { cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false }); cam = new THREE.CubeCamera(.6, far, cube); cam.coordinateSystem = renderer.coordinateSystem; cam.updateCoordinateSystem(); pm = new THREE.PMREMGenerator(renderer); }
-    if (wait-- > 0) return;
+    glassOf(renderer, size, far); if (wait-- > 0) return;
     if (face === 0) { cam.position.set(state.x, 1.15, state.z); cam.updateMatrixWorld(true); }
     const vis = object3D.visible, seat = rider?.visible, auto = renderer.shadowMap.autoUpdate, rt = renderer.getRenderTarget(), tm = renderer.toneMapping;
     object3D.visible = false; if (rider) rider.visible = false; for (const o of hide) if (o) o.__v = o.visible, o.visible = false;
@@ -237,6 +237,11 @@ export function createCar(model) {
       for (const k in M) { if (/Paint|Glass|Rim|Mirror|Livery/.test(k)) { M[k].envMap = env.texture; M[k].envMapIntensity = 1; } }
     }
   }
+  /** behind the loading screen: whatever shows now is drawn once into the reflection as well. To the graphics chip that is another kind of picture, and it prepares every material for it anew: half a second in the first street of a city */
+  function mirror(renderer, scene, size, far) {
+    glassOf(renderer, size, far); const auto = renderer.shadowMap.autoUpdate, rt = renderer.getRenderTarget(), tm = renderer.toneMapping; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping;
+    try { renderer.setRenderTarget(cube, 0); renderer.render(scene, cam.children[0]); } finally { renderer.setRenderTarget(rt); renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = auto; face = 0; }
+  }
   // dirt comes with the metres, twenty times faster off the road; wading rinses it off, rain slowly
   function soil(dt, world) {
     const at = world?.surfaceAt?.(state.x, state.z), wet = world?.isWater?.(state.x, state.z), v = Math.abs(state.speed), g = F.grime; if (wet) { g.value = Math.max(0, g.value - dt * (.12 + v * .03)); return; }
@@ -248,7 +253,7 @@ export function createCar(model) {
     object3D, sprung, stance, state, get kit() { return kit; }, get bike() { return !!kit.bike; }, set rider(o) { rider = o; ridden = !!o; }, set driven(on) { if (kit.head && !on) kit.head.visible = false; },
     /** road dirt, 0 washed .. 1 filthy */ get dirt() { return F.grime.value; }, set dirt(v) { F.grime.value = THREE.MathUtils.clamp(v, 0, 1); }, rain: 0,
     fall(side = 1) { if (kit.bike) stance.reset(1, side); }, get fallen() { return !!(kit.bike && stance.down); }, stand() { stance.reset(); },
-    reflect, eye, setType, dent, repair() { repair(); F.grime.value = 0; api.onFresh?.(); }, takeOff, putBack, lamp, flats: phys.flats, materials: F,
+    reflect, mirror, eye, setType, dent, repair() { repair(); F.grime.value = 0; api.onFresh?.(); }, takeOff, putBack, lamp, flats: phys.flats, materials: F,
     onHit: null, onKnock: null, onFresh: null, onMoved: null, held: false,      // held: something else moves the body for now (tumbling, or afloat)
     get type() { return type; }, get length() { return kit.length; }, get width() { return kit.width; },
     get horn() { return horn; }, set horn(v) { horn = !!v; },

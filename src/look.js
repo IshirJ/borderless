@@ -225,7 +225,7 @@ export function createLook(renderer, scene, camera, { mobile = false, sun = null
       mediump float ln=G(n), ls=G(s), le=G(e), lw=G(w), lm=G(m); mediump vec2 d=vec2(le-lw,ln-ls); mediump float g=length(d), hi=max(lm,max(max(ln,ls),max(le,lw))), lo=min(lm,min(min(ln,ls),min(le,lw)));
       mediump float k=smoothstep(.05,.22,g)*clamp(g/(abs(le-lm)+abs(lm-lw)+abs(ln-lm)+abs(lm-ls)+.001),0.,1.); vec2 t=vec2(-d.y,d.x)/max(g,1e-4)*px;
       mediump vec3 a=(texture2D(map,v+t*.85).rgb+texture2D(map,v-t*.85).rgb)*.5; mediump vec3 p=mix(m,a,k*.7);      // smooth along an edge
-      p+=(p-(n+s+e+w)*.25)*edge; mediump float l=G(p); p*=clamp(l,lo*.96,hi*1.03+.002)/max(l,.001);      // and crisp across it, without halos
+      p+=(p-(n+s+e+w)*.25)*edge; mediump float l=G(p); p=clamp(p+(clamp(l,lo*.96,hi*1.03+.002)-l),0.,1.);      // and crisp across it, without halos
       gl_FragColor=vec4(p,1.); }`, U({ map: null, px: v2(), edge: .9 }), { defines: location.search.includes('plainup') ? { PLAIN: 1 } : {} });
   let ldr = null;
 
