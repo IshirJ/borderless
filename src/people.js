@@ -59,6 +59,8 @@ export async function loadPeople(base = './assets/people/', { mobile = false } =
       p.opacity ? tex(id + '_opacity.png', true, true) : null,
     ]);
     const maps = { body: { map: bc, normalMap: bn, mask: bm }, head: { map: hc, normalMap: hn, mask: hm }, opacity: op && { map: op } };
+    // positions are stored packed: this takes a point of the mesh to metres above the ground, standing straight
+    p.tones.hem = HEM[id]; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isSkinnedMesh) p.tones.rest ||= new THREE.Matrix4().multiplyMatrices(o.skeleton.bones[0].matrixWorld, o.skeleton.boneInverses[0]).multiply(o.bindMatrix); });
     const mats = suit(maps, p.tones);
     g.scene.traverse((o) => {
       if (!o.isSkinnedMesh) return;
@@ -118,8 +120,10 @@ function detail() {
   return detailTex;
 }
 
+// how high above the ground each body's top ends and its trousers begin, standing straight (metres)
+const HEM = { ped0: 0.94, ped1: 0.96, ped2: 0.88, ped3: 0.89, ped4: 0.955, ped5: 1.02, ped6: 0.41, ped7: 0.95, ped8: 0.95, ped9: 1.02, ped10: 0.95 };
 const HEAD_GLSL = /* glsl */`
-uniform sampler2D pMask, pDetail; uniform vec3 pTop, pLegs, pTone, pHair; uniform vec4 pDye; varying vec2 vShade;
+uniform sampler2D pMask, pDetail; uniform vec3 pTop, pLegs, pTone, pHair; uniform vec4 pDye; uniform float pHem; varying vec2 vShade; varying vec2 vRest;
 float pSkin = 0.0, pCloth = 0.0, pStrand = 0.0, pEye = 0.0, pThin = 0.0, pNoise = 0.0; vec3 pGeoN, pLift = vec3( 0.0 );
 `;
 const LIGHT_GLSL = /* glsl */`
@@ -173,7 +177,9 @@ const DYE_GLSL = /* glsl */`
     if ( pCamo > 0.5 ) diffuseColor.rgb = mix( diffuseColor.rgb, camo( vMapUv * 26.0 ) * clamp( pow( l / mix( pDye.w, pDye.z, step( pm.b, pm.g ) ), 0.8 ), 0.45, 1.35 ), max( pm.g, pm.b ) );
     diffuseColor.rgb *= mix( vec3( 1.0 ), pTone, pm.r ); }`;
 const PART_GLSL = {
-  body: { map: `vec4 pm = texture2D( pMask, vMapUv ); ${DYE_GLSL}
+  body: { map: `vec4 pm = texture2D( pMask, vMapUv );
+      { float body = step( pHem - 0.02, vRest.y ) * step( vRest.y, pHem + ( pHem < 0.6 ? 0.9 : 0.22 ) ) * step( vRest.x, 0.17 ); pm.r *= 1.0 - body; float cl = mix( pm.g + pm.b, 1.0, body ), up = max( smoothstep( -1.0, 1.0, ( vRest.y - pHem ) / max( fwidth( vRest.y ), 0.001 ) ), step( 0.26, vRest.x ) * step( 0.7, vRest.y ) ); pm.g = cl * up; pm.b = cl - pm.g; }      // the hem is a line at one height: the painted split between top and trousers is ragged
+      ${DYE_GLSL}
       pSkin = pm.r; pCloth = max( pm.g, pm.b );`,
     rough: 'roughnessFactor = mix( mix( 0.55, 0.95, pCloth ), 0.52, pSkin );' },
   head: { map: `vec4 pm = texture2D( pMask, vMapUv ); pEye = pm.b;
@@ -211,7 +217,7 @@ function partMaterial(part, map, tones, look, simple) {
   const u = look.uniforms;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { pMask: { value: map.mask || null }, pDetail: { value: detail() } });
-    sh.vertexShader = 'attribute vec4 shade; varying vec2 vShade;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vShade = shade.xy;');
+    sh.vertexShader = 'attribute vec4 shade; varying vec2 vShade; varying vec2 vRest;\n#ifdef USE_SKINNING\nuniform mat4 pRest;\n#endif\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vShade = shade.xy;\n#ifdef USE_SKINNING\n vec3 rest = ( pRest * vec4( position, 1.0 ) ).xyz; vRest = vec2( abs( rest.x ), rest.y );\n#else\n vRest = vec2( abs( position.x ), position.y );\n#endif');
     let f = HEAD_GLSL + (part === 'body' ? CAMO_GLSL : '') + sh.fragmentShader;
     f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + g.map).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + g.rough);
     // light a hair card the same from either side, like the scalp under it
@@ -255,7 +261,7 @@ function makeLook(tones, { top = null, legs = null, hair = WHITE, tan = 1, camo 
   const lum = (c) => Math.max(0.004, c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1), s = tones.skin, fair = lum(s) > 0.25;
   // the scans were lit differently: bring fair skin to one believable colour, leave dark skin nearly as it is
   const want = fair ? [0.52, 0.315, 0.215] : [s[0], s[1] * 1.08, s[2] * 1.2];
-  const uniforms = { pCamo: { value: camo }, pTop: { value: srgb(top || '#fff') }, pLegs: { value: srgb(legs || '#fff') }, pHair: { value: new THREE.Color(...hair) },
+  const uniforms = { pHem: { value: tones.hem ?? 0.94 }, pRest: { value: tones.rest || new THREE.Matrix4() }, pCamo: { value: camo }, pTop: { value: srgb(top || '#fff') }, pLegs: { value: srgb(legs || '#fff') }, pHair: { value: new THREE.Color(...hair) },
     pTone: { value: new THREE.Color(...want.map((v, i) => clamp(v / s[i], 0.6, 1.3) * tan)) },
     pDye: { value: new THREE.Vector4(top ? 1 : 0, legs ? 1 : 0, lum(tones.shirt), lum(tones.legs)) } };
   return { uniforms, near: null, far: null };
@@ -436,19 +442,20 @@ function clipPoly(poly, f) {
   return out;
 }
 // the body's triangles as plain data: bind-pose position in metres, geometry position and welded normal, skin weights
-function readBody(mesh) {
+function readBody(mesh) { const s = readSteps(mesh); let q; do q = s.next(); while (!q.done); return q.value; }
+function* readSteps(mesh) {      // rests every few hundred points, for clothes that are cut while you walk
   const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, sky = g.attributes.shade;
-  const bones = mesh.skeleton.bones, weld = new Map(), verts = [];
-  const id = (i) => `${Math.round(pos.getX(i) * 50)},${Math.round(pos.getY(i) * 50)},${Math.round(pos.getZ(i) * 50)}`;
+  const bones = mesh.skeleton.bones, weld = new Map(), verts = [], zone = bones.map(({ name: n }) => (/Spine|Clavicle|Pelvis|Neck|Bip01$/.test(n) ? 1 : /UpperArm|Fore/.test(n) ? 2 : /Thigh|Calf|Foot|Toe/.test(n) ? 3 : /Hand|Finger/.test(n) ? 4 : 0));
+  const id = (i) => ((Math.round(pos.getX(i) * 50) + 16384) * 32768 + Math.round(pos.getY(i) * 50) + 16384) * 32768 + Math.round(pos.getZ(i) * 50) + 16384;
   for (let i = 0; i < pos.count; i++) {
     const key = id(i); let n = weld.get(key); if (!n) weld.set(key, n = new THREE.Vector3());
-    n.add(new THREE.Vector3().fromBufferAttribute(nor, i));
+    n.x += nor.getX(i); n.y += nor.getY(i); n.z += nor.getZ(i); if (i % 900 === 899) yield;
   }
   for (let i = 0; i < pos.count; i++) {
-    const w = new Map(); let trunk = 0, arm = 0, leg = 0, hand = 0;
+    if (i % 250 === 249) yield; const w = new Map(); let trunk = 0, arm = 0, leg = 0, hand = 0;
     for (let j = 0; j < 4; j++) {
       const v = sw.getComponent(i, j), b = si.getComponent(i, j); if (!v) continue;
-      w.set(b, (w.get(b) || 0) + v); const n = bones[b].name; if (/Spine|Clavicle|Pelvis|Neck|Bip01$/.test(n)) trunk += v; else if (/UpperArm|Fore/.test(n)) arm += v; else if (/Thigh|Calf|Foot|Toe/.test(n)) leg += v; else if (/Hand|Finger/.test(n)) hand += v;
+      w.set(b, (w.get(b) || 0) + v); const n = zone[b]; if (n === 1) trunk += v; else if (n === 2) arm += v; else if (n === 3) leg += v; else if (n === 4) hand += v;
     }
     verts.push({ at: mesh.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld),
       geo: new THREE.Vector3().fromBufferAttribute(pos, i), n: weld.get(id(i)).clone().normalize(), trunk, arm, leg, hand, open: sky ? sky.getX(i) : 1, w });
@@ -466,10 +473,13 @@ function builder() {
     col.set(colour).multiplyScalar(open); P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(col.r, col.g, col.b); U.push(...(uv || white));
   }
   // copy the body surface inside every `keep` test, lifted off it by `lift` metres
-  function patch(body, keep, lift, colour, uvOf, shaded = false) {
+  function patch(...a) { for (const _ of steps(...a)); }
+  function* steps(body, keep, lift, colour, uvOf, shaded = false) {      // resting every thousand corners
+
     const { verts, index, scale } = body, p = new THREE.Vector3();
-    for (let t = 0; t < index.count; t += 3) {
-      let poly = [verts[index.getX(t)], verts[index.getX(t + 1)], verts[index.getX(t + 2)]];
+    const I = index.array; for (let t = 0; t < I.length; t += 3) {
+      if (t % 3000 === 2997) yield; const A = verts[I[t]], B = verts[I[t + 1]], C = verts[I[t + 2]]; let out = false; for (let k = 0; k < keep.length && !out; k++) { const f = keep[k]; out = f(A) < 0 && f(B) < 0 && f(C) < 0; } if (out) continue;      // most of a body is not under most pieces
+      let poly = [A, B, C];
       for (const f of keep) { if (poly.length < 3) break; poly = clipPoly(poly, f); }
       for (let i = 1; i + 1 < poly.length; i++) for (const v of [poly[0], poly[i], poly[i + 1]]) push(p.copy(v.geo).addScaledVector(v.n, (lift.call ? lift(v) : lift) / scale), v.n, colour, uvOf?.(v), v.w, shaded ? 0.35 + 0.65 * v.open : 1);
     }
@@ -481,7 +491,7 @@ function builder() {
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(W, 4));
     return g;
   }
-  return { push, patch, finish };
+  return { push, patch, steps, finish };
 }
 
 // vests and belts, described in metres on the bind pose
@@ -520,8 +530,10 @@ function torsoGear(b, body, B, name) {
 }
 
 // clothes put on over the body: jacket, trousers, boots, gloves, tie, chest rig. x says which, and in what colour.
-function clothes(b, mesh, B, x, uvOf = null) {
-  const body = readBody(mesh), v = new THREE.Vector3(), at = (n) => wpos(B['Bip01_' + n], new THREE.Vector3()), y = (n) => at(n).y;
+function clothes(b, mesh, B, x, uvOf = null) { for (const _ of clothesSteps(b, mesh, B, x, uvOf)); }
+// the same, resting between the pieces: people are dressed while you walk (citylooks.js)
+function* clothesSteps(b, mesh, B, x, uvOf = null, read = null) {
+  const body = read || readBody(mesh), v = new THREE.Vector3(), at = (n) => wpos(B['Bip01_' + n], new THREE.Vector3()), y = (n) => at(n).y;
   const waist = y('Spine') + 0.035, chest = y('Spine2'), neck = y('Neck'), cz = at('Spine2').z, sh = Math.abs(at('L_UpperArm').x), flat = uvOf ? () => PLAIN : null, dark = (c, k = 0.62) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
   const knee = y('L_Calf'), above = (h) => (p) => p.at.y - h, below = (h) => (p) => h - p.at.y, front = (p) => p.at.z - cz, trunk = (p) => p.trunk - 0.35;
   const elbow = at('L_Forearm'), wrist = at('L_Hand').sub(elbow), L2 = wrist.lengthSq(); elbow.x = Math.abs(elbow.x); wrist.x = Math.abs(wrist.x);
@@ -532,27 +544,28 @@ function clothes(b, mesh, B, x, uvOf = null) {
     const y = p.at.y, t = clamp((shin.y - y) / (shin.y - foot.y), -0.3, 1), r = Math.hypot(Math.abs(p.at.x) - Math.abs(lerp(shin.x, foot.x, t)), p.at.z - lerp(shin.z, foot.z, t)), want = lerp(0.084, 0.112, smooth(0.08, knee + 0.05, y));
     return Math.max(0.011 + 0.024 * smooth(waist - 0.02, waist - 0.08, y) * smooth(waist - 0.2, waist - 0.13, y), y < knee + 0.1 ? Math.min(0.06, want - r) : 0);
   };
+  yield;
   if (x.trousers) {
-    b.patch(body, [(p) => p.leg + p.trunk - 0.4, below(waist + 0.01), above(x.boots ? 0.16 : 0.075)], cut, x.trousers, uvOf, true);
-    if (!x.boots) b.patch(body, [(p) => p.leg - 0.5, below(0.105), above(0.075)], 0.017, dark(x.trousers, 0.85), flat, true);
-    b.patch(body, [trunk, above(waist - 0.022), below(waist + 0.014)], 0.015, '#1c1712', flat); b.patch(body, [trunk, front, above(waist - 0.024), below(waist + 0.016), (p) => 0.026 - Math.abs(p.at.x)], 0.018, '#9b8f76', flat);
+    yield* b.steps(body, [(p) => p.leg + p.trunk - 0.4, below(waist + 0.01), above(x.boots ? 0.16 : 0.075)], cut, x.trousers, uvOf, true);
+    if (!x.boots) yield* b.steps(body, [(p) => p.leg - 0.5, below(0.105), above(0.075)], 0.017, dark(x.trousers, 0.85), flat, true);
+    yield* b.steps(body, [trunk, above(waist - 0.022), below(waist + 0.014)], 0.015, '#1c1712', flat); yield* b.steps(body, [trunk, front, above(waist - 0.024), below(waist + 0.016), (p) => 0.026 - Math.abs(p.at.x)], 0.018, '#9b8f76', flat);
   }
-  if (x.boots) { b.patch(body, [(p) => p.leg - 0.5, below(0.215)], (p) => 0.005 + 0.007 * smooth(0.09, 0.19, p.at.y), x.boots, flat, true); b.patch(body, [(p) => p.leg - 0.5, below(0.02)], 0.009, '#14110e', flat); b.patch(body, [(p) => p.leg - 0.5, below(0.222), above(0.2)], 0.015, dark(x.boots), flat); }
-  if (x.gloves) b.patch(body, [(p) => p.hand - 0.45], 0.0035, x.gloves, flat, true);
-  if (x.tie) { const low = waist + 0.04; b.patch(body, [trunk, front, above(low), below(neck - 0.075), (p) => lerp(0.036, 0.017, clamp((p.at.y - low) / (neck - 0.1 - low), 0, 1)) - Math.abs(p.at.x)], 0.010, x.tie, flat, true); b.patch(body, [trunk, front, above(neck - 0.1), below(neck - 0.066), (p) => 0.021 - Math.abs(p.at.x)], 0.015, dark(x.tie, 0.8), flat); }
+  if (x.boots) { yield* b.steps(body, [(p) => p.leg - 0.5, below(0.215)], (p) => 0.005 + 0.007 * smooth(0.09, 0.19, p.at.y), x.boots, flat, true); yield* b.steps(body, [(p) => p.leg - 0.5, below(0.02)], 0.009, '#14110e', flat); yield* b.steps(body, [(p) => p.leg - 0.5, below(0.222), above(0.2)], 0.015, dark(x.boots), flat); }
+  if (x.gloves) yield* b.steps(body, [(p) => p.hand - 0.45], 0.0035, x.gloves, flat, true);
+  if (x.tie) { const low = waist + 0.04; yield* b.steps(body, [trunk, front, above(low), below(neck - 0.075), (p) => lerp(0.036, 0.017, clamp((p.at.y - low) / (neck - 0.1 - low), 0, 1)) - Math.abs(p.at.x)], 0.010, x.tie, flat, true); yield* b.steps(body, [trunk, front, above(neck - 0.1), below(neck - 0.066), (p) => 0.021 - Math.abs(p.at.x)], 0.015, dark(x.tie, 0.8), flat); }
   if (x.jacket) {
     const low = chest - (x.lapels ? 0.1 : 0.16), hem = waist - (x.long ? 0.17 : 0.075), cloth = (p) => p.trunk + p.arm + p.leg * (p.at.y > hem - 0.02 ? 1 : 0) - 0.4, cuff = (p) => 0.95 - along(p);
     const gap = x.closed ? () => 1 : (p) => (p.at.z < cz ? 1 : Math.abs(p.at.x) - 0.022 - Math.max(0, p.at.y - low) * (x.lapels ? 0.3 : 0.2) - Math.max(0, low - 0.12 - p.at.y) * 0.16);
     const base = [cloth, cuff, collar, above(hem), below(neck + 0.03), gap], rim = (w) => (p) => w - gap(p);
     const out = (k) => (p) => k + 0.032 * smooth(waist + 0.05, waist - 0.04, p.at.y);      // hangs clear of the shirt under it
-    b.patch(body, base, out(0.017), x.jacket, uvOf, true);
-    b.patch(body, [...base, below(hem + 0.035)], out(0.021), dark(x.jacket, 0.86), uvOf || flat, true); b.patch(body, [...base, (p) => along(p) - 0.84], 0.022, dark(x.jacket, 0.8), uvOf || flat, true);
-    b.patch(body, [cloth, collar, (p) => 0.112 - ring(p), above(neck - 0.13), gap], 0.027, dark(x.jacket, x.lapels ? 0.9 : 0.7), uvOf || flat, true);
-    if (x.lapels) { b.patch(body, [...base, front, above(low - 0.02), rim(0.05), (p) => 0.05 - Math.abs(p.at.y - (chest + 0.07)) * -0.9 - Math.max(0, 0.02 - gap(p))], 0.023, dark(x.jacket, 0.84), flat, true); for (const h of [low - 0.03, low - 0.12]) b.patch(body, [...base, front, above(h - 0.009), below(h + 0.009), (p) => p.at.x - 0.028, (p) => 0.048 - p.at.x], 0.023, '#14100c', flat); }
-    else if (x.closed) b.patch(body, [...base, front, (p) => 0.007 - Math.abs(p.at.x)], out(0.021), '#24201b', flat);
-    else b.patch(body, [...base, front, rim(0.012)], out(0.021), dark(x.jacket, 0.55), flat);
-    for (const s of [-1, 1]) b.patch(body, [...base, front, above(waist + 0.01), below(waist + 0.018), (p) => p.at.x * s - 0.075, (p) => sh * 0.75 - p.at.x * s], out(0.02), dark(x.jacket, 0.45), flat);      // pocket line
-    if (x.stripe) for (const [h0, h1] of [[waist + 0.07, waist + 0.115], [chest + 0.0, chest + 0.045]]) b.patch(body, [...base, above(h0), below(h1), (p) => p.trunk - 0.6], 0.021, x.stripe, flat);
+    yield* b.steps(body, base, out(0.017), x.jacket, uvOf, true); yield;
+    if (!x.plain) yield* b.steps(body, [...base, below(hem + 0.035)], out(0.021), dark(x.jacket, 0.86), uvOf || flat, true); yield; yield* b.steps(body, [...base, (p) => along(p) - 0.84], 0.022, dark(x.jacket, 0.8), uvOf || flat, true); yield;
+    yield* b.steps(body, [cloth, collar, (p) => 0.112 - ring(p), above(neck - 0.13), gap], 0.027, dark(x.jacket, x.lapels ? 0.9 : 0.7), uvOf || flat, true);
+    yield; if (x.plain) return; if (x.lapels) { yield* b.steps(body, [...base, front, above(low - 0.02), rim(0.05), (p) => 0.05 - Math.abs(p.at.y - (chest + 0.07)) * -0.9 - Math.max(0, 0.02 - gap(p))], 0.023, dark(x.jacket, 0.84), flat, true); for (const h of [low - 0.03, low - 0.12]) yield* b.steps(body, [...base, front, above(h - 0.009), below(h + 0.009), (p) => p.at.x - 0.028, (p) => 0.048 - p.at.x], 0.023, '#14100c', flat); }
+    else if (x.closed) yield* b.steps(body, [...base, front, (p) => 0.007 - Math.abs(p.at.x)], out(0.021), '#24201b', flat);
+    else yield* b.steps(body, [...base, front, rim(0.012)], out(0.021), dark(x.jacket, 0.55), flat);
+    yield; for (const s of [-1, 1]) yield* b.steps(body, [...base, front, above(waist + 0.01), below(waist + 0.018), (p) => p.at.x * s - 0.075, (p) => sh * 0.75 - p.at.x * s], out(0.02), dark(x.jacket, 0.45), flat);      // pocket line
+    if (x.stripe) for (const [h0, h1] of [[waist + 0.07, waist + 0.115], [chest + 0.0, chest + 0.045]]) yield* b.steps(body, [...base, above(h0), below(h1), (p) => p.trunk - 0.6], 0.021, x.stripe, flat);
   }
   if (x.vest) rig(b, mesh, B, body, x.vest, uvOf, x.jacket ? 0.012 : 0);
   if (x.pads) for (const s of ['L', 'R']) { const k = at(s + '_Calf'), add = rigid(b, mesh, B, `Bip01_${s}_Calf`); add(pillow(0.125, 0.17, 0.075).translate(k.x, k.y - 0.015, k.z + 0.045), x.pads, PLAIN); add(pillow(0.09, 0.105, 0.05).translate(k.x, k.y - 0.01, k.z + 0.075), dark(x.pads, 0.7), PLAIN); for (const h of [0.045, -0.065]) b.patch(body, [(p) => p.leg - 0.5, (p) => p.at.x * (k.x > 0 ? 1 : -1), above(k.y + h - 0.012), below(k.y + h + 0.012)], 0.0145, dark(x.pads, 0.6), flat); }
@@ -692,8 +705,8 @@ function strap(b, body, ax, ay, bx, by, wide, colour, side) {
   const l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, off = (p) => (p.at.x - ax) * nx + (p.at.y - ay) * ny;
   b.patch(body, [(p) => p.trunk - 0.3, (p) => wide / 2 - off(p), (p) => wide / 2 + off(p), (p) => ay + 0.06 - p.at.y, (p) => p.at.y - by - 0.008, ...(side ? [side] : [])], 0.012, colour);
 }
-function shoulderBag(b, mesh, B, colour) {
-  const body = readBody(mesh), v = new THREE.Vector3(), hip = wpos(B.Bip01_L_Thigh, v).clone(), neck = wpos(B.Bip01_Neck, v).clone(), sh = Math.abs(wpos(B.Bip01_R_UpperArm, v).x);
+function shoulderBag(b, mesh, B, colour, read = null) {
+  const body = read || readBody(mesh), v = new THREE.Vector3(), hip = wpos(B.Bip01_L_Thigh, v).clone(), neck = wpos(B.Bip01_Neck, v).clone(), sh = Math.abs(wpos(B.Bip01_R_UpperArm, v).x);
   let wide = 0; for (const p of body.verts) if (p.trunk > 0.5 && Math.abs(p.at.y - hip.y - 0.06) < 0.05) wide = Math.max(wide, p.at.x);
   strap(b, body, -sh * 0.62, neck.y - 0.01, wide - 0.01, hip.y + 0.09, 0.03, colour);
   const add = rigid(b, mesh, B, 'Bip01_Pelvis'), x = wide + 0.012, y = hip.y - 0.02, z = hip.z - 0.12;
@@ -701,8 +714,8 @@ function shoulderBag(b, mesh, B, colour) {
   add(pillow(0.02, 0.13, 0.29).translate(x + 0.042, y + 0.05, z), colour);          // flap
   add(new THREE.BoxGeometry(0.006, 0.02, 0.026).translate(x + 0.053, y - 0.01, z), '#c9a468', POLISHED);
 }
-function backpack(b, mesh, B, colour) {
-  const body = readBody(mesh), v = new THREE.Vector3(), c = wpos(B.Bip01_Spine2, v).clone(), neck = wpos(B.Bip01_Neck, v).y, sh = Math.abs(wpos(B.Bip01_L_UpperArm, v).x);
+function backpack(b, mesh, B, colour, read = null) {
+  const body = read || readBody(mesh), v = new THREE.Vector3(), c = wpos(B.Bip01_Spine2, v).clone(), neck = wpos(B.Bip01_Neck, v).y, sh = Math.abs(wpos(B.Bip01_L_UpperArm, v).x);
   let back = 1e9; for (const p of body.verts) if (p.trunk > 0.6 && Math.abs(p.at.x) < 0.08 && Math.abs(p.at.y - c.y) < 0.1) back = Math.min(back, p.at.z);
   for (const s of [-1, 1]) strap(b, body, s * sh * 0.56, neck - 0.02, s * sh * 0.72, c.y - 0.12, 0.042, '#2a2622');
   const add = rigid(b, mesh, B, 'Bip01_Spine1');
@@ -741,7 +754,7 @@ function packGear(g) {
 }
 export const weigh = (g) => (g ? Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, 0) + (g.index?.array.byteLength || 0) : 0);
 /** the cutting tools, for outfits made elsewhere (crewkit.js) */
-export const tailor = { get rigid() { return rigid; }, get pillow() { return pillow; }, get readBody() { return readBody; }, get clothes() { return clothes; }, get strap() { return strap; }, get helmet() { return helmet; }, get fitHead() { return fitHead; }, get wpos() { return wpos; },
+export const tailor = { joinParts, readSteps, builder, packGear, clothesSteps, headGear, sunglasses, shoulderBag, backpack, flattenHair, gearMaterial, cloneSkinned, get rigid() { return rigid; }, get pillow() { return pillow; }, get readBody() { return readBody; }, get clothes() { return clothes; }, get strap() { return strap; }, get helmet() { return helmet; }, get fitHead() { return fitHead; }, get wpos() { return wpos; },
   toGeo: (mesh, B, name) => { const bone = mesh.skeleton.bones.indexOf(B[name]); return new THREE.Matrix4().copy(mesh.matrixWorld).multiply(mesh.bindMatrixInverse).multiply(B[name].matrixWorld).multiply(mesh.skeleton.boneInverses[bone]).multiply(mesh.bindMatrix).invert(); }, POLISHED, SATIN };
 
 // called on the untouched bind pose, so positions can be given in plain metres
@@ -769,7 +782,7 @@ function dress(body, model, name, extras = null) {
     }
     if (extras) clothes(b, cloth, B, extras, army ? camoUV : null);
     if (extras?.glasses) sunglasses(b, cloth, B);
-    if (extras?.bag) shoulderBag(b, cloth, B, extras.bag, name);
+    if (extras?.bag) shoulderBag(b, cloth, B, extras.bag);
     if (extras?.pack) backpack(b, cloth, B, extras.pack);
     gear = cache[name] = { geo: b.finish(), hair };
   }
@@ -959,7 +972,7 @@ function createBody(model, object3D, outfit, who = {}) {
     if (GAITS.includes(k)) act[k].timeScale = 0;          // gait clips are driven by distance, not time
   }
   const gait = analyse(model, root, bones, mixer, act);
-  const [tall, wide] = who.size || [1, 1]; tilt.scale.set(tall * wide, tall, tall * wide);
+  let [tall, wide] = who.size || [1, 1]; const resize = (t, w) => { tall = t; wide = w; tilt.scale.set(tall * wide, tall, tall * wide); }; resize(tall, wide);
   const mood = { phone: 0, talk: 0, listen: 0, look: 0 }; let breath = Math.random() * 6;
 
   /* ----- additive posing: remember what the mixer wrote, because it skips values that did not change ----- */
@@ -1633,7 +1646,7 @@ function createBody(model, object3D, outfit, who = {}) {
     /** foot i at (x, y, z) from its hip, toes turned down by pitch; k = how much of it to use */
     leg(i, x, y, z, pitch, k) { const f = feet[i]; wpos(f.foot, iT); wpos(f.thigh, a1); hT.set(x, y, z).applyQuaternion(yawQ).add(a1).lerp(iT, 1 - k); wquat(f.foot, hQ); hQ.premultiply(tmpQ.setFromAxisAngle(left, pitch * k)); hPole.copy(fwd); twoBone(f.thigh, f.calf, f.foot, hT.clone(), null, 0.12 + 0.3 * k); setWorldQ(f.foot, hQ); },
   };
-  return { object3D: tilt, bones, mixer, act, animate, actions: api, S, R, stand, feet, look, detail: detailed, over };
+  return { object3D: tilt, bones, mixer, act, animate, actions: api, S, R, stand, feet, look, detail: detailed, over, resize };
 }
 
 let viewer = null;                    // whoever people look at: the player
@@ -1941,15 +1954,16 @@ export function createPedestrian(people, index = 0, { outfit, who: own = null } 
         const d = (o.object3D.position.x - object3D.position.x) ** 2 + (o.object3D.position.z - object3D.position.z) ** 2; if (d < best) { best = d; me.mate = o; }
       }
       const t = performance.now() / 1000;
-      if (me.mate) { motion.mood = (Math.floor(t / 5) + (me.seed > me.mate.seed ? 1 : 0)) % 2 ? 'talk' : 'listen'; }
-      else { const k = frac(seed * 7.3 + turn * 0.41); motion.mood = me.still < 1 ? '' : k < 0.5 ? 'phone' : k < 0.75 ? 'look' : ''; if (me.still > 1) next = me.still + 6 + 5 * seed; turn++; }
+      if (me.habit && me.habit !== 'talk') { motion.mood = me.still < 0.6 ? '' : me.habit; me.mate = null; if (me.still > 1) next = me.still + 9; }
+      else if (me.mate) { motion.mood = (Math.floor(t / 5) + (me.seed > me.mate.seed ? 1 : 0)) % 2 ? 'talk' : 'listen'; }
+      else { const k = frac(seed * 7.3 + turn * 0.41); motion.mood = me.still < 1 ? '' : k < 0.5 ? (me.laden ? 'look' : 'phone') : k < 0.75 ? 'look' : ''; if (me.still > 1) next = me.still + 6 + 5 * seed; turn++; }
     }
     if (lite) { motion.gaze = 0; return; }
     // eyes: on a companion, on you when you come close, otherwise a glance now and then
-    let want = 0; const at = me.mate ? me.mate.object3D : viewer && viewer.visible ? viewer : null;
+    let want = 0; const pal = me.pal && Math.sin(performance.now() / 1900 + seed * 20) > (speed > 0.3 ? 0.35 : -0.6) ? me.pal : null, at = pal || (me.mate ? me.mate.object3D : viewer && viewer.visible ? viewer : null);
     if (at) {
       const dx = at.position.x - object3D.position.x, dz = at.position.z - object3D.position.z, a = Math.atan2(dx, dz) - object3D.rotation.y, off = Math.atan2(Math.sin(a), Math.cos(a));
-      if (me.mate) want = clamp(off, -1.15, 1.15); else if (dx * dx + dz * dz < 16 && Math.abs(off) < 1.3 && motion.mood !== 'phone') want = off * 0.75;
+      if (me.mate || pal) want = clamp(off, -1.15, 1.15); else if (dx * dx + dz * dz < 16 && Math.abs(off) < 1.3 && motion.mood !== 'phone') want = off * 0.75;
     }
     if (!want && motion.mood !== 'phone') { gaze += dt * (0.16 + 0.1 * seed); const g = Math.sin(gaze * 6.28 + seed * 40) * Math.sin(gaze * 2.7 + seed * 9); want = Math.abs(g) > 0.45 ? g * 0.6 : 0; }
     motion.gaze += (want - motion.gaze) * (1 - Math.exp(-4 * dt));
@@ -1970,7 +1984,8 @@ export function createPedestrian(people, index = 0, { outfit, who: own = null } 
     if (layer === 'outfit' && base) base.visible = false; worn[layer] = { name, mesh, bytes, hat: !!made?.fit }; return bytes;
   }
   return {
-    object3D, joints: body.bones, kit, worn,
+    object3D, joints: body.bones, kit, worn, model, look: body.look, resize: body.resize, who,
+    /** talk, phone, look or stand: what this one does while standing. null: as it comes */ set habit(h) { if (me.habit !== h) { me.habit = h; next = 0; } }, get habit() { return me.habit || null; }, /** something in the left hand: no phone */ set laden(b) { me.laden = b; }, /** a back bent by the years */ set stoop(a) { me.stoop = a; }, /** who walks beside this one: they look at each other now and then */ set pal(o) { me.pal = o; },
     /** where a bone is on a body standing straight at the origin: its inverse matrix, its place, and how far back the back goes */
     straight(n) { const s = straight(), o = s.bones['Bip01_' + n], p = wpos(o, new THREE.Vector3()); let back = 1e9; const v = new THREE.Vector3(), P = s.cloth.geometry.attributes.position; for (let i = 0; i < P.count; i += 3) { s.cloth.getVertexPosition(i, v).applyMatrix4(s.cloth.matrixWorld); if (Math.abs(v.x) < 0.1 && Math.abs(v.y - p.y) < 0.12) back = Math.min(back, v.z); } return { p, back, inv: new THREE.Matrix4().copy(o.matrixWorld).invert() }; },
     get down() { return !!R.mode; },
@@ -1988,10 +2003,14 @@ export function createPedestrian(people, index = 0, { outfit, who: own = null } 
       motion.speed = speed; motion.phase = phase; motion.lite = lite;
       if (!outfit && !R.mode) live(dt, target, lite);
       body.detail(!lite); shadeScene(object3D);
-      stride = body.animate(dt, motion, world) || stride; if (me.poser && !R.mode && dt > 0) me.poser(dt, body.over);
+      stride = body.animate(dt, motion, world) || stride; if (!lite && me.stoop && !R.mode && dt > 0) { body.over.bend('Spine1', 1, 0, 0, me.stoop); body.over.bend('Neck', 1, 0, 0, -me.stoop * 0.6); } if (me.poser && !R.mode && dt > 0) me.poser(dt, body.over);
     },
     set poser(f) { me.poser = f; }, set busy(b) { me.busy = b; }, set film(b) { motion.film = b; }, /** something small in the right hand, standing up along the thumb; null: nothing */ give: act.give, crouch(k) { motion.low = k; }, /** the ground below somebody in the air, for the shade under them */ set under(y) { me.under = y; },
     holds: HOLDS, hold: act.hold, punch: act.punch, aim: act.aim, recoil: act.recoil, flinch: act.flinch, muzzle: act.muzzle, hands: act.handsUp,
     ragdoll: act.ragdoll, die: act.die, revive: act.revive, rise: act.rise, sit(k) { motion.sit = k; },
   };
 }
+/** the body the walker with this number has */
+export const bodyOf = (i) => CAST[Math.abs(Math.trunc(i)) % CAST.length].body;
+/** the colours everybody starts with */
+export const plainColours = (model, who) => makeLook(model.meta.tones, who).uniforms;

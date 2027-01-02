@@ -1,6 +1,7 @@
 // BYSTANDERS - the street notices: people film a blast from a safe distance, cheer the suit or run from it, talk about what you just did,
 // get out of the rain, sit down, eat, and queue at a snack cart. They are the same walkers life.js owns; this lends them something to do and hands them back.
 import * as THREE from 'three';
+import { createCityPeople } from './citypeople.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const T = {
@@ -65,13 +66,16 @@ export function createBystanders(g) {
     const a = k.act ||= { type: '', t: 0, u: 0, stay: 0, stuck: 0, spot: null, x: 0, y: 0, z: 0, me: false, pitch: 0, beat: 0, seen: 0, suitT: -99, w: { film: 0, cheer: 0, point: 0, eat: 0, head: 0, sit: 0, give: 0 } };
     if (a.type) drop(k); if (k.mode === 'walk') { k.trail.length = 0; kit.crumb(k); } k.mode = 'act'; k.stand = 0; k.waiting = 0; a.type = type; a.t = a.u = a.stuck = 0; a.stay = stay; a.me = false; a.beat = Math.random() * 6; k.w.busy = true; if (!poser.has(k)) poser.set(k, (dt, o) => pose(k, dt, o)); k.w.poser = poser.get(k); return a;
   }
-  function drop(k) { const a = k.act; if (a.spot) { if (a.spot.who === k) a.spot.who = null; a.spot = null; } for (const c of carts) { const i = c.line.indexOf(k); if (i >= 0) c.line.splice(i, 1); if (c.seller === k) c.seller = null; } a.type = ''; k.w.film = false; k.w.busy = a.w.head > .01; }
+  function drop(k) { const a = k.act; if (a.spot) { if (a.spot.who === k) a.spot.who = null; a.spot = null; } for (const c of carts) { const i = c.line.indexOf(k); if (i >= 0) c.line.splice(i, 1); if (c.seller === k) c.seller = null; } a.type = ''; if (a.with) { if (a.with.act?.pal === k) { a.with.act.pal = null; a.with.w.pal = null; } a.with = null; k.w.pal = null; } k.w.film = false; k.w.busy = a.w.head > .01; }
   const end = (k) => { drop(k); if (k.mode === 'act') kit.goHome(k); };
   const say = (k, L, gap = 5) => { if (clock - spoke > gap && (k.x - P.x) ** 2 + (k.z - P.z) ** 2 < 500 && !chatter.text) { spoke = clock; chatter.tell(k, pick(L)); } };
   const turn = (k, h, dt, r = 6) => { k.h = wrap(k.h + wrap(h - k.h) * (1 - Math.exp(-r * dt))); };
   let there = false; function go(k, x, z, v, dt) {
     const a = k.act, dx = x - k.x, dz = z - k.z, d = Math.hypot(dx, dz); there = d < .1; if (there) return 0; turn(k, Math.atan2(dx, dz), dt, 9); const n = Math.min(d, v * dt), x0 = k.x, z0 = k.z; kit.step(k, k.x + dx / d * n, k.z + dz / d * n); kit.crumb(k); if (Math.hypot(k.x - x0, k.z - z0) < n * .4) { a.stuck += dt; if (a.stuck > 1.3) { if (d < .5) there = true; else end(k); } } return v;
   }
+
+  // place i in a line: straight out from the cart, or along the kerb where the pavement is narrow
+  const line = { x: 0, z: 0, h: 0 }; function inLine(c, i) { const s = Math.sin(c.h), n = Math.cos(c.h), r = c.along ? c.r : 1 + i * T.queue.gap, e = c.along ? c.along * i * T.queue.gap : 0; line.x = c.x + s * r + n * e; line.z = c.z + n * r - s * e; line.h = !c.along || !i ? c.h + Math.PI : Math.atan2(-n * c.along, s * c.along); return line; }
 
   /** life.js asks this for everyone in mode 'act'. Gives the walking speed */
   function act(k, dt) {
@@ -86,9 +90,9 @@ export function createBystanders(g) {
       const up = a.t > a.stay || broken(s) || (weather.state.rain > T.rain.on && !s.eat); a.u = clamp(a.u + (up ? -dt : dt) / .9, 0, 1); turn(k, s.h, dt, 9); const e = smooth(.35, 1, a.u); k.x = s.fx + (s.x - s.fx) * e; k.z = s.fz + (s.z - s.fz) * e; a.w.sit = e; if (up && a.u <= 0) { a.w.sit = 0; end(k); } else if (s.eat && a.t > 3 && a.u >= 1) snack(k, !up); return 0;
     }
     if (a.type === 'serve') { const c = a.spot, s = Math.sin(c.h), n = Math.cos(c.h); k.x = c.x - s * .8; k.z = c.z - n * .8; turn(k, c.h, dt); return 0; }
-    if (a.type === 'queue') { const c = a.spot, i = c.line.indexOf(k), r = 1.0 + i * T.queue.gap, v = go(k, c.x + Math.sin(c.h) * r + Math.cos(c.h) * ((k.no % 3) - 1) * .06, c.z + Math.cos(c.h) * r, i && a.u ? .9 : 1.3, dt); if (there) { a.u = 1; a.stuck = 0; turn(k, c.h + Math.PI, dt, 5); if (i > 0) say(k, SAY.queue, 14); } return v; }
+    if (a.type === 'queue') { const c = a.spot, i = c.line.indexOf(k), q = inLine(c, i), v = go(k, q.x + Math.cos(c.h) * ((k.no % 3) - 1) * .06, q.z, i && a.u ? .9 : 1.3, dt); if (there) { a.u = 1; a.stuck = 0; turn(k, q.h, dt, 5); if (i > 0) say(k, SAY.queue, 14); } return v; }
     if (a.type === 'snack') { if (!a.u) { const v = go(k, a.x, a.z, 1.2, dt); if (there) a.u = 1; return v; } turn(k, a.y, dt, 3); if (a.t > 4) say(k, SAY.eat, 20); if (a.t > a.stay) end(k); return 0; }
-    end(k); return 0;
+    const own = cities?.acts[a.type]; if (own) return own(k, a, dt); end(k); return 0;
   }
 
   /* ---------- what the bodies do */
@@ -110,8 +114,8 @@ export function createBystanders(g) {
   /* ---------- who does what */
   const idle = (k) => !k.dead && !(k.down > 0) && !k.idle && (k.mode === 'walk' || k.mode === 'return'), lent = (t) => { let n = 0; for (const k of life.walkers) if (k.mode === 'act' && k.act.type === t) n++; return n; };
   const hidden = (x, z) => !kit.inView(x, z) && Math.hypot(x - P.x, z - P.z) > 9;
-  function nearest(x, z, reach) { let b = null, bd = reach * reach; for (const k of life.walkers) { if (!idle(k) || k.stand > 0 && k.waiting) continue; const d = (k.x - x) ** 2 + (k.z - z) ** 2; if (d < bd && kit.clearLine(k.x, k.z, x, z, .28, kit.paved(k.x, k.z))) { bd = d; b = k; } } return b; }
-  function unseen() { let n = 0, b = null; for (const k of life.walkers) { if (k.mode === 'act') n++; else if (idle(k) && k.mode === 'walk' && hidden(k.x, k.z)) b = k; } return n < life.walkers.length * .55 ? b : null; }      // enough of them keep walking
+  function nearest(x, z, reach) { let b = null, bd = reach * reach; for (const k of life.walkers) { if (!idle(k) || k.stand > 0 && k.waiting || k.act?.pal) continue; const d = (k.x - x) ** 2 + (k.z - z) ** 2; if (d < bd && kit.clearLine(k.x, k.z, x, z, .28, kit.paved(k.x, k.z))) { bd = d; b = k; } } return b; }
+  function unseen() { let n = 0, b = null; for (const k of life.walkers) { if (k.mode === 'act') n += k.act.type !== 'pair'; else if (idle(k) && k.mode === 'walk' && !k.act?.pal && hidden(k.x, k.z)) b = k; } return n < life.walkers.length * .55 ? b : null; }      // enough of them keep walking
   function place(k, x, z) { k.x = x; k.z = z; k.trail.length = 0; kit.crumb(k); k.w.setPose(x, z, k.h); }
 
   function watch(calm) {
@@ -124,7 +128,7 @@ export function createBystanders(g) {
       if (!on || !idle(k) || (a && clock - a.suitT < S.again)) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d > (air ? S.air : S.foot) || (air && (P.y || 0) - 1 > d * 2.5 + 25)) continue; const r = Math.random(), q = lend(k, '', 0); q.suitT = clock; if (!calm || r > S.cheer + S.film) { if (!calm || d < 25) { kit.flee(k, 4 + Math.random() * 2, Math.atan2(k.x - P.x, k.z - P.z)); say(k, SAY.run, 4); } else kit.goHome(k); } else { const film = r > S.cheer; Object.assign(lend(k, film ? 'film' : 'cheer', 5 + Math.random() * 5), { me: true, suitT: clock }); say(k, film ? SAY.film : SAY.cheer, 4); note('suit'); }
     }
   }
-  const full = () => { let n = 0, all = 0; for (const k of life.walkers) if (!k.dead && !k.idle) { all++; if (k.mode === 'act') n++; } return n >= all * .55; };      // the rest keep walking, near a cart or not
+  const full = () => { let n = 0, all = 0; for (const k of life.walkers) if (!k.dead && !k.idle) { all++; if (k.mode === 'act' && k.act.type !== 'pair') n++; } return n >= all * .55; };      // the rest keep walking, near a cart or not
   function sitDown(dry) {
     if (!dry || full() || lent('sit') >= T.seats.max[m] || Math.random() < .4) return; let b = null, k = null, way = false; const i0 = Math.random() * seats.length | 0;
     for (let i = 0; i < seats.length && !k; i++) { const s = seats[(i + i0) % seats.length], d = Math.hypot(s.x - P.x, s.z - P.z); if (s.who || d > T.seats.see || d < 2 || broken(s) || unsafe(s)) continue; b = s; if (hidden(s.x, s.z)) { k = unseen(); way = false; if (k) break; } k = nearest(s.fx, s.fz, T.seats.reach); way = !!k; }
@@ -137,7 +141,7 @@ export function createBystanders(g) {
     for (const c of carts) {
       const d = Math.hypot(c.x - P.x, c.z - P.z); c.o.visible = d < 170; if (d > 80) { if (c.seller || c.line.length) { for (const k of [...c.line]) end(k); if (c.seller) end(c.seller); } continue; }
       if (!c.seller && unsafe(c)) continue; if (!c.seller) { const x = c.x - Math.sin(c.h) * .8, z = c.z - Math.cos(c.h) * .8, k = hidden(x, z) || d > 45 ? unseen() : null; if (k) { const a = lend(k, 'serve', 1e9); a.spot = c; c.seller = k; k.h = c.h; place(k, x, z); } continue; }
-      if (!dry || unsafe(c)) { for (const k of [...c.line]) end(k); continue; } const i = c.line.length, r = 1 + i * T.queue.gap, x = c.x + Math.sin(c.h) * r, z = c.z + Math.cos(c.h) * r; if (i >= T.queue.max[m] || Math.random() < .5 || full()) continue; const out = hidden(x, z) ? unseen() : null, k = out || nearest(x, z, T.queue.reach); if (!k) continue; const a = lend(k, 'queue', 1e9); a.spot = c; c.line.push(k); if (out) { k.h = c.h + Math.PI; place(k, x, z); a.u = 1; }
+      if (!dry || unsafe(c)) { for (const k of [...c.line]) end(k); continue; } const i = c.line.length, { x, z, h: face } = inLine(c, i); if (i >= (c.city ? 3 : T.queue.max[m]) || Math.random() < .5 || full()) continue; const out = hidden(x, z) ? unseen() : null, k = out || nearest(x, z, T.queue.reach); if (!k) continue; const a = lend(k, 'queue', 1e9); a.spot = c; c.line.push(k); if (out) { k.h = face; place(k, x, z); a.u = 1; }
     }
   }
   function serve(dt) {
@@ -147,12 +151,12 @@ export function createBystanders(g) {
 
   let wasHit = 0, calmT = 0;
   function update(dt, ctx) {
-    clock += dt; serve(dt); for (const k of life.walkers) { const a = k.act; if (a?.type && k.mode !== 'act') drop(k); if (k.snack && (k.dead || k.down > 0 || k.mode === 'flee' || !a.type)) snack(k, false); }
+    clock += dt; cities?.update(dt, (weather?.state.rain || 0) < T.rain.off); serve(dt); for (const k of life.walkers) { const a = k.act; if (a?.type && k.mode !== 'act') drop(k); if (k.snack && (k.dead || k.down > 0 || k.mode === 'flee' || !a.type)) snack(k, false); }
     if ((tick -= dt) > 0) return; tick = T.tick; const rain = weather?.state.rain || 0, dry = rain < T.rain.off, S = ctx.mode;
     if (police.level > 1) note('police'); if (police.level || performance.now() - life.alarm < 6000) calmT = clock; if (S === 'car' && ctx.car?.type === 'tank' && ctx.speed > 2) note('tank'); if (S === 'craft' && g.craft.active?.S.kind === 'plane' && ctx.alt > 3 && ctx.alt < 60) note('plane'); if (S === 'car' && g.hurt() > wasHit + 12) note('crash'); wasHit = g.hurt();
     const wet = rain > T.rain.on; for (const k of life.walkers) { k.hurry = wet ? T.rain.hurry : 1; if (wet && idle(k) && k.no % 3 && !k.act?.w.head) { lend(k, '', 0); k.mode = 'walk'; } }
     watch(clock - calmT > 5 || !calmT); shelter(rain); sitDown(dry); queues(dry);
   }
-  life.act = act;
-  return { T, NEWS, carts, seats, roofs, news, note, update, lent, lend, get boom() { return boom; } };
+  life.act = act; const cities = life.metro && life.walkers.length ? createCityPeople({ life, P, mobile, kit, seats, carts, free, lend, end, go, arrived: () => there, turn, idle, hidden, place, unsafe, unseen, nearest }) : null;
+  return { T, cities, NEWS, carts, seats, roofs, news, note, update, lent, lend, get boom() { return boom; } };
 }

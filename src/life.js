@@ -204,7 +204,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
       const d = Math.hypot(P.x - px, P.z - pz); if (d < min || d > max || (town && Math.random() * d > 26)) continue;      // in the big cities most of them are close by
       if (!(town && M.fresh) && Math.hypot(P.x - camX, P.z - camZ) < (town ? 95 : W.inView) && inView(P.x, P.z)) continue;    // nobody appears before your eyes
       if (walkers.some((o) => o !== k && (o.x - P.x) ** 2 + (o.z - P.z) ** 2 < 9)) continue;
-      if (town && tries < 120 && walkers.some((o) => o !== k && (o.no - k.no) % METRO.looks === 0 && (o.x - P.x) ** 2 + (o.z - P.z) ** 2 < 900)) continue;      // no twins side by side
+      if (town && tries < 120 && walkers.some((o) => o !== k && o.w.who?.body === k.w.who?.body && (o.x - P.x) ** 2 + (o.z - P.z) ** 2 < 500)) continue;      // no twins side by side
       join(k, P.link, P.i, Math.random() < .5 ? 1 : -1);
       const to = links[P.link].pts[k.at];
       Object.assign(k, { x: P.x, z: P.z, h: Math.atan2(to.x - P.x, to.z - P.z), hp: 100, seenHp: 100, cash: 10 + (Math.random() * 70 | 0), run: 0, down: 0, react: 0, fight: 0, dead: false, stuck: 0, trail: [], casts: undefined,
@@ -595,7 +595,7 @@ export function createLife(scene, model, world, { mobile = false, people = null,
   function walk(k, i, dt, px, pz, cam, threat) {
     // somebody the present streets have no place for waits out of sight
     if (k.idle || k.ground !== ground || (i >= crowd && Math.hypot(k.x - px, k.z - pz) > W.keep)) {
-      if (i < crowd && respawnWalker(k, px, pz, town && M.fresh ? 5 : W.near, W.keep - 5)) k.casts = undefined; else { k.idle = true; k.x = k.z = 1e5; k.w.object3D.visible = false; return; }
+      if (i < crowd && !(k.later > performance.now()) && respawnWalker(k, px, pz, town && M.fresh ? 5 : W.near, W.keep - 5)) k.casts = undefined; else { k.idle = true; k.x = k.z = 1e5; k.w.object3D.visible = false; return; }
     }
     const away = Math.hypot(k.x - px, k.z - pz), d2 = (k.x - cam.x) ** 2 + (k.z - cam.z) ** 2;
     // left behind: move to a pavement near the player, out of sight
