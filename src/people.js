@@ -5,6 +5,7 @@ import { hasPics, pic } from './pics.js';
 import { bytes } from './bytes.js';
 import * as THREE from 'three';
 import { shrink } from './lean.js';
+import { smallNormals } from './optimize.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -374,7 +375,7 @@ function getKit() {
       [mergeGeometries([new THREE.CylinderGeometry(0.052, 0.052, 0.86, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0.135, -0.08), new THREE.TorusGeometry(0.054, 0.007, 8, 18).translate(0, 0.135, 0.35), new THREE.CylinderGeometry(0.074, 0.05, 0.13, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0.135, -0.57), new THREE.TorusGeometry(0.054, 0.006, 8, 18).translate(0, 0.135, 0.02)]), new THREE.MeshStandardMaterial({ color: '#4c5238', roughness: 0.75, side: THREE.DoubleSide })],
       [mergeGeometries([box(0.03, 0.1, 0.044, 0, -0.008, -0.01, 0.2), box(0.034, 0.05, 0.12, 0, 0.065, 0.01), box(0.03, 0.09, 0.04, 0, 0.045, 0.22, 0.1), box(0.05, 0.045, 0.2, 0, 0.066, -0.2), box(0.012, 0.06, 0.09, -0.066, 0.19, 0.06), box(0.008, 0.008, 0.06, 0, 0.012, 0.035)]), grip],
       [new THREE.CircleGeometry(0.05, 16).translate(0, 0.135, 0.3), new THREE.MeshStandardMaterial({ color: '#1a1c16', roughness: 0.9 })]], muzzle: [0, 0.135, 0.4] },
-    phone: [new THREE.BoxGeometry(0.009, 0.145, 0.07), new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.25 })],
+    phone: [smallNormals(new THREE.BoxGeometry(0.009, 0.145, 0.07)), new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.25 })],
     bat: { parts: [[bat, wood]], muzzle: [0, 0.66, 0] },
     pistol: { parts: [[mergeGeometries([box(0.03, 0.036, 0.19, 0, 0.055, 0.05), box(0.026, 0.02, 0.13, 0, 0.028, 0.035)]), metal], [mergeGeometries([box(0.028, 0.1, 0.045, 0, -0.022, -0.012, 0.22), box(0.008, 0.008, 0.05, 0, -0.008, 0.035)]), grip]], muzzle: [0, 0.055, 0.15] },
     smg: { parts: [[mergeGeometries([box(0.046, 0.072, 0.27, 0, 0.055, 0.075), tube(0.013, 0.13, 0, 0.066, 0.27), box(0.012, 0.022, 0.03, 0, 0.1, 0.18), box(0.012, 0.012, 0.17, 0, 0.072, -0.14), box(0.018, 0.085, 0.022, 0, 0.035, -0.22)]), metal], [mergeGeometries([box(0.03, 0.1, 0.044, 0, -0.022, -0.012, 0.22), box(0.026, 0.15, 0.036, 0, -0.045, 0.11, -0.08), box(0.032, 0.05, 0.05, 0, 0.005, 0.2)]), grip]], muzzle: [0, 0.066, 0.34] },
@@ -1730,7 +1731,7 @@ export function createPlayer(people) {
     const look = S.ayaw ?? yaw, sprint = !!ctl.sprint && amt > 0 && !A.winded, jog = sprint && S.aim; state.run = sprint;      // aiming or firing on the run slows you to a jog for as long as it lasts
     if (sprint) { state.stamina = 1; A.winded = false; }      // sprint never runs out
     else if (!sprint) { state.stamina = Math.min(1, state.stamina + dt / TUNE.refill); if (state.stamina > TUNE.winded) A.winded = false; }
-    const max = state.swim ? (sprint ? 3 : 1.7) : A.limp > 0 ? 1.2 : ctl.crouch > 0.5 ? 1.25 : ctl.slow ? 0.95 : jog ? (Math.cos(Math.atan2(sy * mz - cy * mx, cy * mz + sy * mx) - look) < -0.25 ? WALK : READY) : sprint ? SPRINT : WALK;
+    const max = state.swim ? (sprint ? 3 : 1.7) : A.limp > 0 ? 1.2 : ctl.crouch > 0.5 ? 1.25 : ctl.slow ? 0.95 : jog ? (Math.cos(Math.atan2(sy * mz - cy * mx, cy * mz + sy * mx) - look) < -0.25 ? WALK : READY) : sprint ? SPRINT * (state.boost > 0 ? 1.18 : 1) : WALK;
     const tx = amt ? (sy * mz - cy * mx) * max : 0, tz = amt ? (cy * mz + sy * mx) * max : 0;
 
     const rate = state.grounded ? (amt ? 5.5 : 9) : 1.2, k = 1 - Math.exp(-rate * dt);
@@ -1759,7 +1760,7 @@ export function createPlayer(people) {
     const bed = ground(world, nx, nz), wet = !!(world && world.isWater(nx, nz)), sea = wet ? (world.waveAt ? world.waveAt(nx, nz) : -0.6) : 0, was = state.swim; state.swim = wet && sea - bed > 1.2 && state.y < sea + 0.2;
     A.prone += ((state.swim ? smooth(0.3, 1.2, state.speed) : 0) - A.prone) * (1 - Math.exp(-4 * dt));
     const gy = wet ? Math.max(bed, sea - lerp(1.42, 0.1, A.prone)) : bed; if (state.swim && !was) state.splash = Math.max(1, -state.vy);
-    if (state.grounded && !state.swim && ctl.jump && !A.jumpHeld && A.wind < 0) { A.wind = 0; state.vy = JUMP_V; state.grounded = false; A.airSide = frac(A.phase) < 0.5 ? -1 : 1; }
+    if (state.grounded && !state.swim && ctl.jump && !A.jumpHeld && A.wind < 0) { A.wind = 0; state.vy = JUMP_V * (state.boost > 0 ? 1.12 : 1); state.grounded = false; A.airSide = frac(A.phase) < 0.5 ? -1 : 1; }
     A.jumpHeld = !!ctl.jump;
     if (A.wind >= 0) { A.wind += dt; ease(A, 'crouch', 'crouchV', 1.3, 75, dt); if (A.wind >= TUNE.windUp) A.wind = -1; } else ease(A, 'crouch', 'crouchV', 0, 17, dt);
     if (state.grounded) {
@@ -1841,7 +1842,19 @@ export function createPlayer(people) {
   // new clothes: a colour for the shirt, or null for the ones you came in
   const dye = body.look.uniforms, model = people.models.player, bareHeads = new Map(); let gear = null, dressed = null, coat = null;
   function paint() { const t = coat || dressed?.top; dye.pDye.value.x = t ? 1 : 0; if (t) dye.pTop.value.set(t); dye.pDye.value.y = dressed?.legs ? 1 : 0; if (dressed?.legs) dye.pLegs.value.set(dressed.legs); }
+  let seat = null;
+  const stand = () => { const s = seat; if (!s) return; seat = null; motion.sit = 0; A.low = 0; state.x = s.bx; state.z = s.bz; state.y = s.by; state.speed = 0; A.gy = s.by; s.done?.(); };
+  // held in one place: on a chair, on a running machine, on a training mat. Any move gets you up.
+  function held(dt, c) {
+    const s = seat; s.t += dt; if (s.secs && s.t >= s.secs) { s.finish?.(); return stand(); } if (s.t > .4 && (c && (Math.hypot(c.moveX || 0, c.moveZ || 0) > .3 || c.jump))) return stand();
+    A.vx = A.vz = 0; state.x = s.x; state.z = s.z; state.h = s.h; state.y = s.y; state.grounded = true; state.vy = 0; state.speed = s.run || 0; motion.sit = s.sit; A.low = s.squat ? .45 - .45 * Math.cos(s.t * 3.4) : 0; A.crouch = 0;
+    if (s.run) A.phase = (A.phase + dt * s.run / 2.4) % 1;
+  }
   const api = {
+    /** stay at x, z (facing h, body at height y): sit: 1 on a seat, run: m/s on the spot, squat, secs then finish(); done() when you get up */
+    stay(o) { stand(); seat = { ...o, t: 0, bx: state.x, bz: state.z, by: state.y }; held(0); pose(.001, null); },
+    get seated() { return !!seat; }, stand,
+    hair(c) { dye.pHair.value.setRGB(c[0], c[1], c[2]); },
     wear(hex) { coat = hex || null; paint(); },
     /** a whole outfit (see WARDROBE), or null for the clothes you came in. Cut once on a spare body standing straight, then worn. */
     outfit(x) {
@@ -1864,8 +1877,9 @@ export function createPlayer(people) {
     get feet() { return body.feet; },
     get dead() { return R.dead; },
     update(dt, controls, cameraYaw = 0, world = null) {
-      dt = Math.min(dt, 0.1); state.landed = false; A.world = world; if (world) terrain = world;
-      if (dt > 0 && !R.mode) {
+      dt = Math.min(dt, 0.1); state.landed = false; A.world = world; if (world) terrain = world; if (state.boost > 0) state.boost = Math.max(0, state.boost - dt);
+      if (seat && !R.mode && dt > 0) held(dt, controls);
+      else if (dt > 0 && !R.mode) {
         const n = Math.ceil(dt / (1 / 60) - 1e-6), ctl = controls || {};
         for (let i = 0; i < n; i++) { step(dt / n, ctl, cameraYaw, world); dipSpring(dt / n); }
       } else if (dt > 0) state.stamina = Math.min(1, state.stamina + dt / TUNE.refill);
@@ -1873,7 +1887,7 @@ export function createPlayer(people) {
       state.down = !!R.mode;
     },
     setPose(x, z, h, y) {
-      body.stand(); halt();
+      stand(); body.stand(); halt();
       Object.assign(state, { x, z, h, y: y ?? 0, landed: false, down: false });
       Object.assign(A, { gy: y ?? 0, snap: y === undefined });
       S.twist = 0; S.fresh = true; S.reach = 0;
@@ -1904,6 +1918,12 @@ export const WARDROBE = {
   suit: { key: 'suit', label: 'Good suit', top: '#efece4', jacket: '#2c3444', lapels: true, long: true, trousers: '#2c3444', tie: '#8c2f22' },
   beach: { key: 'beach', label: 'Beach day', top: '#e6cf9c', legs: '#2f7a78', cap: '#e9e1cd', glasses: true },
   storm: { key: 'storm', label: 'Storm shell', top: '#3b4a52', jacket: '#d09a1c', closed: true, long: true, stripe: '#d9d6c8', trousers: '#27323a', boots: '#2f4a3d' },
+  // sold in the clothes shops
+  smart: { key: 'smart', shop: 90, label: 'Smart casual', top: '#dfe3e6', jacket: '#5d6a78', trousers: '#b3a58a', boots: '#4a3524' },
+  rain: { key: 'rain', shop: 70, label: 'Rain coat', top: '#3a4348', jacket: '#d4b21f', closed: true, long: true, trousers: '#2b3340', boots: '#17150f' },
+  sport: { key: 'sport', shop: 55, label: 'Running kit', top: '#c8433a', legs: '#22252b', cap: '#e9e4d6' },
+  linen: { key: 'linen', shop: 65, label: 'Linen set', top: '#efe6d2', legs: '#c2ad8c', glasses: true },
+  dress: { key: 'dress', shop: 180, label: 'Evening suit', top: '#f2f0ea', jacket: '#17181d', lapels: true, long: true, trousers: '#17181d', tie: '#1c1d22' },
   field: { key: 'field', label: 'Field kit', top: '#4d5142', vest: '#54533d', trousers: '#5a563f', boots: '#3d3022', gloves: '#25241d', cap: '#4a4a36' },
 };
 

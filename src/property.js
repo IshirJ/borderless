@@ -1,4 +1,5 @@
 // PROPERTY - what the money is for: a buyer for stolen cars, a board of bounties, three businesses that pay while you play, two better homes.
+import { sleep } from './weather.js';
 import { FLEET } from './fleet.js';
 
 const SELL = { rate: .06, perDay: 4, reach: 4.6 };
@@ -47,7 +48,7 @@ export function createProperty(K) {
       { id: 'fetch', label: held ? `Bring out the ${FLEET[held].name}` : 'The garage is empty', price: 0, disabled: !held, run() { const p = road(d); car.setType(held); car.setPose(p.x, p.z, p.h); g.mended?.(); say(`Your ${FLEET[held].name} is waiting outside.`, 'good'); rooms.menu = null; } }] };
   }
   for (const h of HOMES) {
-    rooms.add('home-' + h.id, { name: h.name, ...crime.heists.homeRoom(h.id), prompt: (s) => (s.id === 'bed' ? 'Sleep and save' : 'Garage'), use(s) { if (s.id === 'garage') return garage(h); places.onFade(() => { g.combat?.heal?.(100); jobs.store(); say(jobs.sandbox ? 'Slept well. Sandbox: nothing saved.' : 'Slept well. Game saved.', 'good'); }); } });
+    rooms.add('home-' + h.id, { name: h.name, ...crime.heists.homeRoom(h.id), prompt: (s) => (s.id === 'bed' ? 'Sleep and save' : 'Garage'), use(s) { if (s.id === 'garage') return garage(h); places.onFade(() => { g.combat?.heal?.(100); sleep(); jobs.store(); say(jobs.sandbox ? 'Slept well. Sandbox: nothing saved.' : 'Slept well. Game saved.', 'good'); }); } });
     site({ ...h, kind: 'house', label: () => (st.homes.includes(h.id) ? `Enter ${h.name}` : `Buy ${h.name}`), use() { if (st.homes.includes(h.id)) { if (g.police?.level) return say('Not with the police on your heels.', 'bad'); return rooms.enter('home-' + h.id, this); }
       rooms.menu = { title: h.name, items: [{ id: 'buy', label: 'Buy it. A bed and a garage slot', price: h.price, disabled: jobs.save.money < h.price, run: () => buy(h, st.homes, `${h.name} is yours. Walk in.`) }] }; } });
   }

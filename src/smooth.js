@@ -116,12 +116,12 @@ export function createViewList(renderer, horizon) {
   const ghosts = []; let sought = 0;
   map.render = function (...a) {
     if (ghosts.length < 2 && map.autoUpdate && sought-- <= 0) { sought = 120; ghosts.length = 0; for (const o of a[1].children) if (o.name === 'traffic shadow' || o.name === 'bike shadow') { o.layers.set(31); ghosts.push(o); } }
-    for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 3]; for (const o of ghosts) o.layers.set(0);
-    try { cast.apply(map, a); } finally { for (const o of ghosts) o.layers.set(31); for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 2]; } };
+    for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 3]; for (const o of ghosts) o.layers.set(0); for (const o of api.aside) o.layers.set(0);
+    try { cast.apply(map, a); } finally { for (const o of ghosts) o.layers.set(31); for (const o of api.aside) o.layers.set(31); for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 2]; } };
   // With four points a pixel Apple's chips work out the paint of a wall even where another one stands before it. Walls that have a bare twin (material.userData.first) are drawn bare first
   const fronts = new WeakMap(), front = (o, m) => { let d = fronts.get(o); if (!d || d.geometry !== o.geometry) { d = new THREE.Mesh(o.geometry, m); d.name = 'first'; d.matrixAutoUpdate = d.matrixWorldAutoUpdate = d.frustumCulled = false; d.renderOrder = -5; fronts.set(o, d); } d.matrixWorld = o.matrixWorld; d.material = m; d.layers.mask = o.layers.mask; return d; };
   const api = {
-    hidden: 0, seen: 0, occlude: true,
+    hidden: 0, seen: 0, occlude: true, aside: [],      // aside: left out of the view for this frame, but not of the shadows (createFewer)
     show(groups, camera, reach) {
       F.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const at = camera.position; api.hidden = api.seen = 0;
       for (const g of groups) { let L = lists.get(g); if (!L) lists.set(g, L = [[], []]); const [V, S] = L; V.length = S.length = 0;
@@ -132,5 +132,31 @@ export function createViewList(renderer, horizon) {
         open.push(g, g.children, V, S); g.children = V; }
     },
     hide() { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 1]; open.length = 0; },
+  }; return api;
+}
+
+/** Phones: leaves out of the view what cannot be seen in it, before three.js gets ready to draw it. An iPhone keeps about a hundred ways of drawing (shader, corners, blending) ready;
+    a frame that needs more prepares all of them again, six milliseconds on an M1 (docs/SMOOTH.md). Pools of a few things (doors, birds, litter, cars far off) are never
+    culled by three.js, since their things move: here each one is asked. Small things inside others are left out where they are under five points wide, and empty clouds of dust always.
+    before(): in front of every picture. after(): puts them back */
+export function createFewer(scene, camera, aside, deep, horizon) {
+  const F = new THREE.Frustum(), pv = new THREE.Matrix4(), pools = [], small = [], folk = [], flats = [], clouds = [], bare = [], S = new THREE.Sphere(), M = new THREE.Matrix4(), HUGE = 1e6; let wait = 0;
+  const seek = () => { pools.length = small.length = folk.length = flats.length = clouds.length = bare.length = 0;
+    const pool = (o) => { if (o.isInstancedMesh && !o.frustumCulled && !o.isSkinnedMesh) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < HUGE) pools.push(o); } };
+    const walk = (o) => { if (o.isSkinnedMesh) { if (o.bindMode !== 'detached') folk.push(o); } else if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) { if (o.material.colorWrite === false && o.castShadow) bare.push(o); else if (o.frustumCulled) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < 40) small.push(o); } } for (const q of o.children) walk(q); };
+    for (const o of scene.children) { if (o.isPoints) { if (o.userData.idle) clouds.push(o); } else if (o.isMesh) pool(o); else if (!deep.includes(o) && !o.isLight) { walk(o); for (const q of o.children) if (q.isPoints && q.userData.idle) clouds.push(q); } }
+    for (const g of deep) for (const o of g.children) if (o.name === 'metro outline') flats.push(o); else if (o.isMesh) pool(o); else if (/^(street|nature)$/.test(o.name)) for (const q of o.children) if (q.isMesh) pool(q); };
+  const away = (o) => { if (o.visible && o.layers.mask === 1) { o.layers.set(31); aside.push(o); } };
+  const api = {
+    on: true, get count() { return aside.length; },
+    before() {
+      if (!api.on) return; if (--wait < 0) { wait = 90; seek(); } F.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const at = camera.position, wide = Math.tan(camera.fov * Math.PI / 360), tiny = .0045 * wide / .5;
+      for (const o of clouds) if (o.userData.idle()) away(o); for (const o of bare) away(o);
+      for (const o of small) { if (!o.visible) continue; const e = o.matrixWorld.elements, r = o.geometry.boundingSphere.radius, d = (e[12] - at.x) ** 2 + (e[13] - at.y) ** 2 + (e[14] - at.z) ** 2; if (d < 900) continue; if (r * r < d * tiny * tiny) { away(o); continue; } S.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if (F.intersectsSphere(S) && horizon.hides(null, S)) away(o); }
+      for (const o of folk) { if (!o.visible) continue; const e = o.matrixWorld.elements; S.center.set(e[12], e[13] + .9, e[14]); S.radius = 1.5; if (S.center.distanceToSquared(at) > 400 && horizon.hides(null, S)) away(o); }
+      if (at.y < 12) for (const o of flats) { const s = o.geometry.boundingSphere; if (s && s.center.distanceTo(at) - s.radius > 400) away(o); }
+      for (const o of pools) { const n = o.count; if (!o.visible || !n || n > 64) continue; const b = o.geometry.boundingSphere; let any = false; for (let i = 0; i < n && !any; i++) { o.getMatrixAt(i, M); S.copy(b).applyMatrix4(M); S.radius *= 1.15; S.radius += .1; if (o.matrixWorld.elements[12] || o.matrixWorld.elements[14]) S.applyMatrix4(o.matrixWorld); any = S.radius > S.center.distanceTo(at) * tiny * .4 && F.intersectsSphere(S) && !horizon.hides(null, S); } if (!any) away(o); }
+    },
+    after() { for (const o of aside) o.layers.set(0); aside.length = 0; },
   }; return api;
 }

@@ -43,6 +43,13 @@ export function paintMaterial(color, normalMap = null) {
   return m;
 }
 
+/** The parts of the cabin differ only in which pictures they have, and each mix is one more shader to keep ready. On a phone the missing ones are filled in with a single
+    plain point, which changes nothing in the paint, so that they all share one */
+function evenMaps(list) {
+  const dot = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; }, flat = dot(128, 128, 255), white = dot(255, 255, 255), tint = white.clone(); tint.colorSpace = THREE.SRGBColorSpace; tint.needsUpdate = true;
+  for (const m of list) { if (m.type !== 'MeshStandardMaterial' || m.transparent || m.envMap || m.aoMap?.channel !== 1) continue; m.normalMap ||= flat; if (m.side === THREE.DoubleSide) m.map ||= tint; else { m.roughnessMap ||= white; m.metalnessMap ||= white; } }
+}
+
 export async function loadCarModel(base = './assets/', { color = '#c23418', mobile = false } = {}) {
   const [hi, lo, tiny] = await Promise.all([load(base + (mobile ? 'car-phone.glb' : 'car.glb')), load(base + (mobile ? 'traffic-near.glb' : 'traffic.glb')), load(base + 'traffic-far.glb')]);
   const M = frame(hi), glass = new THREE.MeshPhysicalMaterial({ color: '#0b1114', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false, clearcoat: 1, side: THREE.DoubleSide });
@@ -58,6 +65,7 @@ export async function loadCarModel(base = './assets/', { color = '#c23418', mobi
     else if (/Mirror/.test(k)) { m.metalness = 1; m.roughness = 0.03; m.color.set('#e8eef0'); }
     else if (/Headlight|Brakelight|Signallight/.test(k)) m.emissiveIntensity = 0.2;
   }
+  if (mobile) evenMaps(Object.values(mats));
   const real = (m) => mats[m.name || 'trim'] || m;
   const isWheel = (o) => up(o, /^Wheel(Front|Rear)/), isSteer = (o) => up(o, /SteeringCylinder|SteeringWheel/);
   const add = (parts, cast) => { const g = new THREE.Group(); for (const [m, geo] of parts) { const k = new THREE.Mesh(geo, real(m)); k.receiveShadow = true; k.castShadow = cast; if (real(m) === glass) k.renderOrder = 5; g.add(k); } return g; };

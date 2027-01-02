@@ -38,7 +38,7 @@ import { createHeroes } from './heroes.js';
 import { createCityPlay } from './cityplay.js';
 import { createRaceIsland } from './raceisland.js';
 import { createWeather, patchWet, HOURS, SKIES } from './weather.js';
-import { createLook, patchFog, airOf, airGLSL, followSun, skyLight, SUN } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, createFence, quietBones, createViewList, createHorizon } from './smooth.js';
+import { createLook, patchFog, airOf, airGLSL, followSun, skyLight, SUN } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, createFence, quietBones, createViewList, createHorizon, createFewer } from './smooth.js';
 import { createNav } from './nav.js';
 import { createGamepad } from './gamepad.js';
 import { createSaveFile } from './savefile.js';
@@ -798,6 +798,14 @@ const bystanders = weather && createBystanders({ scene, life, city, street, hold
 photo = createPhoto({ canvas, camera, game, player, city, places: () => places, fxLook, weather, audio, say, pad: () => pad, may: () => game.started && !sheetOpen() && !resting && !swapping && !wheel && !combat.state.dead, subject: () => { const q = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active.state : player.state; return { x: q.x, y: q.y || 0, z: q.z }; }, changed: () => { releaseAll(); last = performance.now(); } });
 pad.onBack = () => photo.open(); addEventListener('keydown', (e) => { if (e.code === 'KeyI' && !e.repeat) photo.open(); });
 if (weather) weather.onSonic = () => { fx.shake = 1; audio.explosion?.(30); };
+/** the street in the paint of your car. On a phone that is a blurred picture of 128 points: only the large still things are drawn into it. Every other kind of thing there
+    is one more way of drawing for this frame, and Safari keeps fewer than a hundred of them ready (docs/SMOOTH.md) */
+const BIG = /^(wall|ground|hill|water|metro (wall|shell|ground|quay|bridge|landmarks)|wide (ground|far|quay))$/, bigOnes = []; let bigT = 0;
+function mirror() {
+  if (!mobile) return car.reflect(renderer, scene, hideInCube, 256, 420);
+  if (--bigT < 0 || bigOnes.length < 6) { bigT = 20; bigOnes.length = 0; const p = car.state, take = (o) => { if (!o.visible) return; if (BIG.test(o.name) && o.isMesh) { const b = o.boundingSphere || o.geometry.boundingSphere; if (!b || !o.frustumCulled || Math.hypot(b.center.x + o.matrixWorld.elements[12] - p.x, b.center.z + o.matrixWorld.elements[14] - p.z) < 170 + b.radius) bigOnes.push(o); } for (const q of o.children) take(q); }; take(city.group); take(metro.group); for (const o of scene.children) if (o === sky || o.isLight || o === gi) bigOnes.push(o); }
+  const all = scene.children; scene.children = bigOnes; try { car.reflect(renderer, scene, hideInCube, 128, 160); } finally { scene.children = all; }
+}
 const hideInCube = [car.smoke, ...(mobile ? life.walkers.map((k) => k.w.object3D) : [])];
 /** a shot strikes a wall: heard from where it happens, in what it is made of. Returns nothing, so the wall still breaks */
 function wallSound(x, y, z) { const p = player.state, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), now = performance.now(); if (d > 70 || now - (wallSound.t || 0) < 45) return; wallSound.t = now; audio.hit(city.isWater(x, z) ? 'water' : 'stone', d, -(dx * Math.cos(game.yaw) - dz * Math.sin(game.yaw)) / (d + 1)); }
@@ -820,15 +828,17 @@ function farCar() {
   if (!life.own) { const f = wreckage.facts(), F = FLEET[car.type]; if (!F) return; Object.assign(ownCar, { type: car.type, color: car.color, hurt: f.hurt, dirt: f.dirt, len: F.size.z, wid: F.size.x - .04, tall: F.size.y, lod: 1 }); life.own = ownCar; }
   ownCar.x = p.x; ownCar.z = p.z; ownCar.lift = p.y; ownCar.h = car.state.h; ownCar.pose.copy(o.quaternion);
 }
+const fewer = mobile && !params.has('allways') ? createFewer(scene, camera, viewList.aside, [city.group, metro.group], horizon) : null;
 let boneT = 0, ownMs = 0, ownWas = 0, skipped = 0;      // ownMs: our own code in the last frame; when it was a full one the next mirror picture for the car's paint waits
 function draw(dt) {
   turnShadow(photo.on ? null : camera); if (life.own) car.object3D.visible = false; if ((boneT -= dt) < 0) { boneT = 4; quiet(scene, city.group); }
-  still.length = 0; still.push(city.group); for (const o of metro.group.children) if (!o.isMesh && o.visible) still.push(o); camera.updateMatrixWorld(); towns.length = 0; if (camera.position.z < 700) towns.push(city.blds); for (const id in metro.cities) if (metro.cities[id].group.visible) towns.push(metro.cities[id].blds); horizon.look(camera.position, towns); viewList.show(still, camera, sun.shadow.camera.far * 2.2);
+  still.length = 0; still.push(city.group); for (const o of metro.group.children) if (!o.isMesh && o.visible) still.push(o); camera.updateMatrixWorld(); towns.length = 0; if (camera.position.z < 700) towns.push(city.blds); for (const id in metro.cities) if (metro.cities[id].group.visible) towns.push(metro.cities[id].blds); horizon.look(camera.position, towns); viewList.show(still, camera, sun.shadow.camera.far * 2.2); fewer?.before();
   airOf(scene.fog, camera.position.x, camera.position.z, camera.position.z > 11000 && metro.wide.id);
-  try { fxLook.render(dt); } finally { viewList.hide(); if (life.own) car.object3D.visible = true; turnShadow(null); }
+  try { fxLook.render(dt); } finally { viewList.hide(); fewer?.after(); if (life.own) car.object3D.visible = true; turnShadow(null); }
 }
 function frame(now) {
   const began = performance.now();
+  if (pace.skip(now)) { slices.after(began, 5); return; }      // a phone that cannot hold 60 draws every second beat; the city is built in the others
   const raw = Math.min(Math.max((now - last) / 1000, 0), 0.5), dt = Math.min(raw, 0.05) * (photo?.on ? 0 : wheel || heroes.wheelOpen ? .2 : 1) * heroes.slow; last = now;   // the first frame's timestamp can predate the city build
   game.time += dt;
   pad.update(raw); const live = game.started && !sheetOpen();      // a card or the phone holds the whole world still
@@ -837,7 +847,6 @@ function frame(now) {
     if (game.mode === 'car') {
       if (damage > 60) input.throttle = Math.min(input.throttle, 1 - (damage - 60) / 70);      // a hurt engine
       props.strike(car, struck);
-  if (pace.skip(now)) { slices.after(began, 5); return; }      // a phone that cannot hold 60 draws every second beat; the city is built in the others
       if (struck.loss) { car.bump(struck.loss); fx.lastSpeed = car.state.speed - struck.loss * Math.sign(car.state.speed); fx.shake = Math.max(fx.shake, .25 + struck.force * .6); audio.impact(Math.min(1, .3 + struck.force)); buzz(25); hurt(struck.force * .5); }
       boost.fuel = THREE.MathUtils.clamp(boost.fuel + (input.boost ? -dt / 5 : dt / 7), 0, 1); if (boost.fuel <= 0) boost.dry = true; else if (boost.fuel > .25) boost.dry = false; if (input.boost) { fx.shake = Math.max(fx.shake, .12); fx.fov += 9; }
       car.rain = weather?.state.rain || 0; wreckage.update(dt, { driving: true, input }); car.update(dt, input, world); if (car.sirenOn) audio.siren(.7, 0);
@@ -904,7 +913,7 @@ function frame(now) {
   }
   countSpeed(dt); hudT += dt; if (hudT > 0.1) { hudT = 0; syncHud(false); fightHud(); }
   moveWorld();
-  if (!params.has('noreflect') && Math.hypot(car.state.x - camera.position.x, car.state.z - camera.position.z) < 25 && (ownMs < 11 || ++skipped > 7)) skipped = 0, car.reflect(renderer, scene, hideInCube, mobile ? 128 : 256, mobile ? 160 : 420);
+  if (!params.has('noreflect') && Math.hypot(car.state.x - camera.position.x, car.state.z - camera.position.z) < 25 && (ownMs < 11 || ++skipped > 7)) skipped = 0, mirror();
   fxLook.state.inside = !outside; if (weather) {
     const c = camera.position, vx = (c.x - (wind.x ?? c.x) - race.takeHop()) / (dt || 1), vy = (c.y - wind.y) / (dt || 1), vz = (c.z - wind.z) / (dt || 1), jump = Math.hypot(vx, vy, vz) > (race.fast ? 1e5 : suit.flying ? 1e4 : 900); wind.x = c.x; wind.y = c.y; wind.z = c.z; const v = jump ? 0 : suit.flying ? suit.speed : inCar ? Math.abs(sx.speed) : flying ? flying.v.length() : 0;
     const F = fxLook.state; F.dof = aimState.k * .9; F.focusR = v < 9 || !outside ? 0 : game.view === 'first' ? 1.7 : inCar ? 3.4 : suit.flying ? 1.7 : Math.max(5, (flying?.S.nose || 3) + 3); if (game.view === 'first') F.focus.copy(c); else F.focus.set(sx.x, inCar ? world.heightAt(sx.x, sx.z) + .7 : sx.y + 1, sx.z);
@@ -966,13 +975,13 @@ async function warmPhone() {
   { const had = new Set(one.map((o) => o.geometry)); for (const c of craft.list) if (c.type === 'speedboat' || c.type === 'heli') c.object3D.traverse((o) => { if (o.isMesh && !had.has(o.geometry)) { had.add(o.geometry); one.push(o); } }); }
   for (const o of all) o.visible = false;
   canvas.style.visibility = 'hidden'; S.focusR = 1; S.rush = .5; S.inside = false; fxLook.lampK = 1;
-  try { for (let i = 0; i < one.length; i += 20) { const L = one.slice(i, i + 20); for (const o of L) { for (let p = o.parent; p && p !== scene; p = p.parent) p.visible = true; o.visible = true; if (o.isInstancedMesh && o.count !== 1 && o.instanceMatrix.count) o.count = 1; } fxLook.render(.016); car.mirror(renderer, scene, 128, 160); for (const o of L) o.visible = false; if (!i) { car.object3D.traverse((o) => { o.visible = true; }); for (let k = 0; k < 8; k++) car.reflect(renderer, scene, hideInCube, 128, 160); car.object3D.traverse((o) => { o.visible = false; }); } if (i % 40 === 0) $('startLabel').textContent = `Preparing ${Math.round(i / one.length * 100)}%`; await breath(); } } catch (e) { console.warn('warm-up', e.stack); }
+  try { for (let i = 0; i < one.length; i += 20) { const L = one.slice(i, i + 20); for (const o of L) { for (let p = o.parent; p && p !== scene; p = p.parent) p.visible = true; o.visible = true; if (o.isInstancedMesh && o.count !== 1 && o.instanceMatrix.count) o.count = 1; } fxLook.render(.016); if (L.some((o) => BIG.test(o.name))) car.mirror(renderer, scene, 128, 160); for (const o of L) o.visible = false; if (!i) { car.object3D.traverse((o) => { o.visible = true; }); for (let k = 0; k < 8; k++) mirror(); car.object3D.traverse((o) => { o.visible = false; }); } if (i % 40 === 0) $('startLabel').textContent = `Preparing ${Math.round(i / one.length * 100)}%`; await breath(); } } catch (e) { console.warn('warm-up', e.stack); }
   closeUp();
   for (const [o, v, f, n] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; if (o.isLOD) o.autoUpdate = true; } [S.focusR, S.rush, S.inside, fxLook.lampK] = was; canvas.style.visibility = ''; last = performance.now();
 }
 const wildlife = params.has('bake') || /animals/.test(params.get('off')) ? null : createWildlife({ scene, city, metro, life, blast, audio, debris: () => debris, night: () => weather?.state.night || 0 }, { mobile }); await wildlife?.load();
 if (!params.has('bake') && !params.has('cold') && !lite) { $('startLabel').textContent = 'Preparing'; await Promise.race([grab.ready, new Promise((ok) => setTimeout(ok, 8000))]); suit.forge(); await new Promise((ok) => setTimeout(ok, 0)); const release = await dressExtras(); standIns(); const cloth = cityCloth(), away = metro.samples(); fxLook.state.warm = true;      // the sun's rays too, wherever you look
-   await (mobile ? warmPhone() : warm()); release(); cloth(); away(); fxLook.state.warm = false; }
+   await (mobile ? warmPhone() : warm()); release(); cloth(); away(); if (mobile) for (const o of scene.children) if (o.name === 'seed') o.visible = false; fxLook.state.warm = false; }
 if (lite) { fxLook.state.ao = fxLook.state.rays = fxLook.state.blur = false; }
 if (mobile) setTimeout(boot.calm, 40000);
 if (mobile) for (const s of [0, 15, 45, 120]) setTimeout(() => settle(renderer, scene), s * 1000);
@@ -1010,4 +1019,4 @@ function keepCities() {
   metro.load(next.id); coming = { id: next.id, at: performance.now(), fast: sp > 300 };
 }
 setInterval(keepCities, 300); setInterval(() => { const p = game.mode === 'car' ? car.state : game.mode === 'craft' ? craft.active?.state || player.state : player.state; race.near(p.x, p.z, Math.hypot(p.x - (passed.x ?? p.x), p.z - (passed.z ?? p.z))); passed.x = p.x; passed.z = p.z; }, 1000); const passed = {}; if (!mobile) setTimeout(() => { if (!params.has('bake')) metro.loadAll(); }, 1500);
-window.__game = { wildlife, tidy, pace, slices, viewList, horizon, drawOnce: () => draw(0), race, bystanders, pad, photo, saveFile, lives, places, ambient, raceFleet, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };
+window.__game = { wildlife, tidy, pace, slices, viewList, horizon, fewer, drawOnce: (dt = 0) => draw(dt), mirror, race, bystanders, pad, photo, saveFile, lives, places, ambient, raceFleet, heroes, war, tank, ruin, debris, street, wreckage, mended, rider, cullView, set fine(v) { fine = v; }, drift, crime, hold: grab, heights, arsenal, aimState, moves, crew, army, cityplay, races, pickups, jobs, craft, weather, metro, visit, suit, suitUp, input, keys, audio, radio, craft, board, alight, travel, bring, input, keys, nature, chatter, get sparks() { return sparks; }, get rigid() { return rigid; }, menu, tasks, races, pickups, openWheel, blast, hurt, settle: () => { fx.blend = 1; camInit = false; for (let i = 0; i < 90; i++) updateCamera(1 / 30); cullView(); nature?.update(0, camera); life.pack(camera); moveWorld(); syncHud(true); }, resume: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, game, car, player, world, life, props, jobs, city, combat, police, places, missions, fxLook, act, togglePhone, rest, get damage() { return damage; }, renderer, camera, toggleCar, toggleView, input, keys, sun, scene };

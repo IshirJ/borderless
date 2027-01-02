@@ -28,7 +28,7 @@ function makeSmoke() {
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 700 } },
     vertexShader: 'attribute vec2 d;varying float a;uniform float h;void main(){a=d.y;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=d.x*h/-p.z;}',
     fragmentShader: 'varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;float k=smoothstep(1.,0.,r);gl_FragColor=vec4(.74,.68,.62,a*k*k);}' });
-  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 6;
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 6; pts.userData.idle = () => !life.some((v) => v > 0);
   return { pts, update(dt, amount, x, y, z) {
     due += dt * amount * 60;
     while (due > 1) { due--; const i = next = (next + 1) % N; life[i] = 1; pos[i * 3] = x[i % 2]; pos[i * 3 + 1] = y + .1; pos[i * 3 + 2] = z[i % 2]; for (let k = 0; k < 3; k++) vel[i * 3 + k] = (Math.random() - .5) * 1.4; vel[i * 3 + 1] = .7 + Math.random() * .6; }

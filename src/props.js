@@ -17,7 +17,7 @@ export function createProps(scene, city) {
   const N = 90, pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), a = new Float32Array(N); let pi = 0;
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('a', new THREE.BufferAttribute(a, 1));
   const chips = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'attribute float a;varying float f;void main(){f=a;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=a>0.?clamp(46./-p.z,1.5,9.):0.;}', fragmentShader: 'varying float f;void main(){if(length(gl_PointCoord-.5)>.5)discard;gl_FragColor=vec4(mix(vec3(.55,.42,.3),vec3(1.,.78,.4),step(.6,f)),min(1.,f*2.));}' }));
-  chips.frustumCulled = false; scene.add(chips);
+  chips.frustumCulled = false; chips.userData.idle = () => !a.some((v) => v > 0); scene.add(chips);
   function burst(x, y, z, n, speed) { for (let i = 0; i < n; i++) { pi = (pi + 1) % N; a[pi] = 1; pos.set([x, y, z], pi * 3); vel.set([(Math.random() - .5) * speed, Math.random() * speed * .6 + 1, (Math.random() - .5) * speed], pi * 3); } }
 
   const box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3();

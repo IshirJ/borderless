@@ -4,6 +4,7 @@ import { createDecor } from './decor.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPedestrian, WARDROBE, weaponMesh } from './people.js';
+import { sleep } from './weather.js';
 import { FLEET, streetLevels, streetMaterial, contactShadow } from './fleet.js';
 
 const T = {
@@ -399,7 +400,7 @@ const ROOMS = {
 
 export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedestrian : null, random = Math.random } = {}) {
   const say = (...a) => g.say?.(...a);
-  const built = {}, cooldown = {}, stored = { coat: null, garage: null, cars: [], fit: null, stash: [], away: false }, hold = { x: 0, z: 0 };
+  const built = {}, cooldown = {}, stored = { coat: null, garage: null, cars: [], fit: null, stash: [], away: false, own: [] }, hold = { x: 0, z: 0 };
   const me = { x: 0, z: 0, mode: 'foot', yaw: 0, aiming: false };
   const rob = { progress: 0, going: false, door: null };
   let door = null, room = null, at = null, spot = null, menu = null, pending = false, inside = null;
@@ -430,14 +431,14 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
 
   const nameOf = (type) => (FLEET[type]?.name ? `the ${FLEET[type].name}` : type), Cap = (t) => t[0].toUpperCase() + t.slice(1);
   function fit(id) { const w = WARDROBE[id] || null; stored.fit = w ? id : null; g.player?.outfit?.(w); }
-  jobs.extra('places', () => ({ coat: stored.coat, fit: stored.fit, stash: [...stored.stash], cars: stored.cars.map((c) => ({ ...c })), garage: stored.garage, cooldown: { ...cooldown } }), (o) => {
+  jobs.extra('places', () => ({ own: [...stored.own], coat: stored.coat, fit: stored.fit, stash: [...stored.stash], cars: stored.cars.map((c) => ({ ...c })), garage: stored.garage, cooldown: { ...cooldown } }), (o) => {
     if (!o) return;
     stored.garage = typeof o.garage === 'string' && FLEET[o.garage] ? o.garage : null;
     // saves from before the garage had room for more held one name
     stored.cars = (Array.isArray(o.cars) ? o.cars : stored.garage ? [{ type: stored.garage }] : []).filter((c) => c && FLEET[c.type]).slice(0, HOUSE.max).map((c) => ({ type: c.type, color: typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : null, out: false }));
-    stored.stash = Array.isArray(o.stash) ? o.stash.filter((k) => k in HOOKS) : []; if (WARDROBE[o.fit]) fit(o.fit);
+    stored.stash = Array.isArray(o.stash) ? o.stash.filter((k) => k in HOOKS) : []; stored.own = Array.isArray(o.own) ? o.own.filter((k) => WARDROBE[k]?.shop) : []; if (WARDROBE[o.fit]) fit(o.fit);
     for (const k in o.cooldown) if (Number.isFinite(o.cooldown[k])) cooldown[k] = Math.min(T.cooldown, Math.max(0, o.cooldown[k]));
-    if (COATS.some(([c]) => c === o.coat) && o.coat) wear(o.coat);
+    if (/^#[0-9a-f]{6}$/i.test(o.coat)) wear(o.coat);
   });
   const decor = createDecor({ jobs, say, audio: g.audio, trophies: () => g.trophies?.() || [] });
   if (g.combat?.serialize) jobs.extra('combat', g.combat.serialize, g.combat.restore);
@@ -547,6 +548,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     if (!room) {
       const d = me.mode === 'foot' ? findDoor() : null;
       if (!d) return false;
+      const shut = d.live && g.lives.shut?.(d); if (shut) { say(shut); return true; }
       if (d.kind !== 'store' && wanted()) { say('Not with the police on your heels.', 'bad'); return false; }
       enter(d); return true;
     }
@@ -555,7 +557,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     if (!spot) return false;
     if (room.own) { const to = g.lives.use(spot); if (to === 'menu') menu = spot.id; else if (to) { const d = door; fade(() => { eject(); enterNow(to); door = d; }); } return true; }
     if (spot.id === 'bed') {
-      fade(() => { g.combat?.heal?.(100); jobs.store(); say(jobs.sandbox ? 'Slept like a gull on a bollard. Sandbox: nothing saved.' : 'Slept. Game saved.', 'good'); });
+      fade(() => { g.combat?.heal?.(100); const t = sleep(), till = t ? ` until ${t}` : ''; jobs.store(); say(jobs.sandbox ? `Slept${till} like a gull on a bollard. Sandbox: nothing saved.` : `Slept${till}. Game saved.`, 'good'); });
       return true;
     }
     if (spot.id === 'till') return false;
@@ -579,7 +581,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
     if (room?.own) return g.lives.menu(menu);
     if (menu === 'counter') return { title: 'Ballast Arms', items: Object.entries(SHOP).filter(([, v]) => (v.gun ? !v.rounds || !v.gun || !has(v.gun) || !SHOP['ammo-' + v.gun] : !v.ammo || has(v.ammo))).map(([id, v]) => ({ id, label: v.label, price: v.price, disabled: blocked(id) || jobs.save.money < v.price })) };
     if (menu === 'wardrobe') return { title: 'Wardrobe', items: [
-      { id: 'fit:', label: 'What you came in', price: 0, disabled: !stored.fit }, ...Object.entries(WARDROBE).map(([id, w]) => ({ id: 'fit:' + id, label: w.label, price: 0, disabled: stored.fit === id })),
+      { id: 'fit:', label: 'What you came in', price: 0, disabled: !stored.fit }, ...Object.entries(WARDROBE).filter(([id, w]) => !w.shop || stored.own.includes(id)).map(([id, w]) => ({ id: 'fit:' + id, label: w.label, price: 0, disabled: stored.fit === id })),
       ...COATS.map(([c, label]) => ({ id: 'wear:' + (c || ''), label: c ? `Shirt: ${label.toLowerCase()}` : 'Shirt: its own colour', price: 0, disabled: stored.coat === c }))] };
     if (menu === 'arms') { const own = g.combat?.state?.owned || [], L = Object.keys(HOOKS).filter(has), N = g.combat?.WEAPONS || {};
       return { title: 'Weapon wall', items: [...L.map((k) => ({ id: (own.includes(k) ? 'leave:' : 'carry:') + k, label: own.includes(k) ? `${N[k]?.name || k}: with you. Hang it up` : `${N[k]?.name || k}: on the wall. Take it`, price: 0, disabled: false })), { id: 'all', label: 'Take everything', price: 0, disabled: !stored.stash.length }] }; }
@@ -725,7 +727,7 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
 
   function prompt() {
     if (pending || menu) return null;
-    if (!room) { const d = me.mode === 'foot' ? findDoor() : null; return d ? (d.live ? d.ask || `Enter ${d.name}` : `Enter ${d.name}`) : null; }
+    if (!room) { const d = me.mode === 'foot' ? findDoor() : null; return d ? (d.live ? g.lives.shut?.(d) || d.ask || `Enter ${d.name}` : `Enter ${d.name}`) : null; }
     if (spot === 'exit') return 'Leave';
     if (!spot) return null;
     if (spot.id === 'till') return cooldown[door.id] > 0 ? 'The till is empty' : rob.going ? 'Keep aiming at the clerk' : armed() ? 'Aim at the clerk to rob the till' : 'Come back armed, or just browse';
@@ -734,6 +736,8 @@ export function createPlaces(g, jobs, { makePedestrian = g.people ? createPedest
   }
 
   const api = { onRob: () => {},
+    // for the shops in the city: the money, and the wardrobe they add to
+    get jobs() { return jobs; }, get owned() { return stored.own; }, give(id) { if (WARDROBE[id]?.shop && !stored.own.includes(id)) stored.own.push(id); }, putOn: (id) => fit(id), shirt: (hex) => wear(hex),
     update, use, choose, solid, eject,
     close() { menu = null; },
     onFade: (swap) => swap(),

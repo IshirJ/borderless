@@ -37,6 +37,9 @@ export function patchWet(chunks) {
   ` + chunks.lights_physical_fragment;
 }
 
+let bed = null;
+/** sleep: on to the next morning (or eight hours, by day). Gives the time as text, or null when the clock is held at one hour by the player's choice */
+export const sleep = () => bed?.() ?? null;
 export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, metro, life, audio, mobile, aim, store = globalThis.localStorage }) {
   const ask0 = new URLSearchParams(globalThis.location?.search || '');
   const S = { cloud: 0, rain: 0, mist: 0, wet: 0, night: 0, flash: 0, fill: +(ask0.get('nf') ?? .12) }, now = {}, base = { env: +(ask0.get('ei') || 1) }, high = {};
@@ -117,6 +120,7 @@ export function createWeather({ scene, camera, sun, hemi, gi, sky, look, city, m
   /** the world is moved by dx (the endless straight): everything laid in it goes along */
   function shift(dx) { for (const r of [...fire, ...tail]) r.shift(dx); laid.x += dx; dust.material.uniforms.off.value.x += dx; rain.material.uniforms.off.value.x += dx; ring.position.x += dx; }
   const addLamps = (L) => { spots.push(...L); }, dropLamps = (L) => { for (let i = 0; i < spots.length; i += 3) if (spots[i] === L[0] && spots[i + 1] === L[1] && spots[i + 2] === L[2]) { spots.splice(i, L.length); break; } lampT = 0; near.length = 0; };
+  bed = () => { if (timeMode !== 'auto') return null; hour = hour > 5 && hour < 15 ? hour + 8 : 7.5; first = true; return `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`; };
   const api = { /** photo mode: hold the clock at an hour of its own, not saved; null and the old hour lets go */ pin(h, back = hour) { pinned = h; hour = h ?? back; }, state: S, update, shift, addLamps, dropLamps, onSonic() {}, get hour() { return hour; }, get kind() { return kind; }, get time() { return timeMode; }, get sky() { return skyMode; },
     setTime(m, now = false) { timeMode = m; save('lowtide-hour', m); if (now) first = true; }, setSky(m, now = false) { skyMode = m; if (m === 'auto') next = 30; save('lowtide-sky', m); if (now) first = true; } };
   return api;

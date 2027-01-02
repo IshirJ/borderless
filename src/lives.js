@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { build, rng } from './interiors.js';
 import { NAMES } from './cities.js';
+import { createUses } from './uses.js';
+import { smallNormals } from './optimize.js';
 import { KINDS, ROOM, boardOf, frontOf } from './facade.js';
 
 const PI = Math.PI;
@@ -20,6 +22,8 @@ const WANT = { eat: ['eat', 'eat', 'eat', 'order'], cafe: ['eat', 'eat', 'order'
 
 export function createLives(g, { metro, mobile, hour }) {
   const towns = {}, CAP = mobile ? 6 : 10, now = () => ((hour() % 24) + 24) % 24, key = (x, z) => Math.floor(x / 24) * 65536 + Math.floor(z / 24), idOf = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; };
+  const uses = createUses(g, { live: () => live, now: () => now() });
+  uses.wire();      // money in the bank and the colour of your hair, from the save
   const say = (...a) => g.say?.(...a), rest = () => new Promise((r) => setTimeout(r));
 
   /* ================================================================ addresses */
@@ -69,7 +73,11 @@ export function createLives(g, { metro, mobile, hour }) {
 
   /* ================================================================ inside */
   let live = null; const pool = [];
+  const hhmm = (h) => `${String(Math.floor(h % 24)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+  /** why a door stays shut at this hour, or null */
+  const shut = (d, h = now()) => { const o = OPEN[d.kind]; return !o || within(h, ...o) ? null : `Closed. Open ${hhmm(o[0])} to ${hhmm(o[1])}`; };
   function open(d) {
+    uses.wire();
     const T = towns[d.town || d.main?.town], h = now(), dark = h < 6.3 || h > 19.4, info = { name: d.name, level: d.level ?? .5, dark, dusk: h > 17 && h <= 19.4 }; let folk = [];
     if (d.kind === 'flat') { folk = household(T, d.homeOf || d, d.flat); const in_ = folk.map((p) => where(p)); info.sleepers = in_.filter((w) => w.act === 'sleep').length; info.tv = in_.some((w) => w.act === 'tv'); info.hobby = folk[0].hobby; }
     return { spots: [], cameraDist: 2.7, build(group) { const R = build(d.kind, d.seed + (d.flat || 0) * 101, group, info); live = { d, T, R, folk, here: [], queue: [], group, t: 0, fear: 0, told: false }; return R.B; } };
@@ -88,14 +96,14 @@ export function createLives(g, { metro, mobile, hour }) {
     const q = live.queue.shift(); if (!q) return; const s = (q.dos && free(q.dos, q.staff)) || (q.act === 'sleep' ? null : free(null, q.staff)); if (!s || (s.lie && q.act !== 'sleep')) return; const b = body(q.p.look), o = { ...q, b, s, path: [], sit: s.sit ? 1 : 0, y: s.y || 0, wait: 12 + Math.random() * 30, x: s.x, z: s.z, h: s.h || 0 }; s.who = o; live.group.add(b.tilt); b.ped.under = 0;
     if (s.lie) { b.tilt.rotation.set(-PI / 2, PI, 0, 'YXZ'); b.tilt.position.set(s.x, .63, s.z - 1.52); b.ped.setPose(0, 0, 0); b.ped.object3D.position.y = 0; b.ped.sit(0); b.ped.update(.016, 0); } else { b.tilt.rotation.set(0, 0, 0); b.tilt.position.set(0, 0, 0); b.ped.setPose(o.x, o.z, o.h); b.ped.object3D.position.y = o.y; b.ped.sit(o.sit); b.ped.update(.05, 0); } live.here.push(o);
   }
-  function leave() { if (!live) return; for (const o of live.here) { o.b.tilt.removeFromParent(); o.b.ped.sit(0); o.b.ped.hands?.(false); o.b.busy = false; } for (const s of live.R.spots) s.who = null; live = null; }
+  function leave() { if (!live) return; uses.leave(); g.player?.stand?.(); for (const o of live.here) { o.b.tilt.removeFromParent(); o.b.ped.sit(0); o.b.ped.hands?.(false); o.b.busy = false; } for (const s of live.R.spots) s.who = null; live = null; }
 
   const HOMEACTS = ['cook', 'eat', 'tv', 'desk', 'dress', 'phone', 'window'];
   function move(o) {
     const s = free(o.staff ? null : live.d.kind === 'flat' ? HOMEACTS : WANT[live.d.kind], o.staff); if (!s || s.lie) { o.wait = 10; return; } const from = o.s, hub = o.staff && live.R.back ? live.R.back : live.R.hub; o.path = [...(from.via || []), hub, ...[...(s.via || [])].reverse(), [s.x, s.z]]; from.who = null; s.who = o; o.s = s; o.going = true;
   }
   function update(dt, me) {
-    const L = live; if (!L) return; L.t += dt; if (L.queue.length) seat(); const mx = me.x - L.d.x, mz = me.z - L.d.z;
+    const L = live; if (!L) return; L.t += dt; uses.update(dt); if (L.queue.length) seat(); const mx = me.x - L.d.x, mz = me.z - L.d.z;
     if (me.aiming) { L.fear = Math.min(9, L.fear + dt); if (!L.told && L.fear > .3 && L.here.length) { L.told = true; const o = L.here.find((q) => q.act !== 'sleep'); if (o) say(`${o.p.name}: "${['Please. Take whatever you want.', 'Okay! Okay. Nobody move.', 'Not again. Just put it down.'][Math.floor(hash(o.p.k, 9) * 3)]}"`, 'bad'); } if (L.fear > 4 && !L.called && L.here.length) { L.called = true; if (g.police && g.police.level < 1) g.police.set(1); say('Somebody called the police.', 'bad'); } } else L.fear = Math.max(0, L.fear - dt * .5);
     for (const o of L.here) { const ped = o.b.ped, P = ped.object3D; if (o.s.lie) continue; const scared = L.fear > .3; if (scared !== !!o.up) { o.up = scared; ped.hands?.(scared); } let v = 0;
       if (o.path.length && !scared) { const [tx, tz] = o.path[0], dx = tx - o.x, dz = tz - o.z, d = Math.hypot(dx, dz); o.sit = Math.max(0, o.sit - dt * 2.2); o.y += (0 - o.y) * Math.min(1, dt * 6); if (o.sit < .25) { const near = Math.hypot(mx - o.x, mz - o.z) < .75 && (mx - o.x) * dx + (mz - o.z) * dz > 0; v = near ? 0 : 1.15; const step = Math.min(d, v * dt); if (d > .02) { o.x += dx / d * step; o.z += dz / d * step; const w = Math.atan2(dx, dz) - o.h; o.h += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, dt * 7); } if (d < .08) { o.path.shift(); if (!o.path.length) { o.going = false; o.wait = 14 + Math.random() * 34; } } } }
@@ -113,13 +121,13 @@ export function createLives(g, { metro, mobile, hour }) {
   }
   const flatName = (f) => Math.floor(f / 4) + 1 + 'ABCD'[f % 4]; let page = 0;
   function spot(x, z) {
-    if (!live) return null; if (live.R.lift && Math.hypot(x, z - 3.6) < 1.5) return { id: 'lift', label: 'Lift: choose a door' }; let b = null, bd = 1.7; for (const o of live.here) { const px = o.s.lie ? o.s.x : o.x, pz = o.s.lie ? o.s.z - .7 : o.z, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; b = o; } } return b ? { id: 'talk', label: b.s.lie ? `${b.p.name} is asleep` : b.p.met ? `Talk to ${b.p.name}` : 'Say hello', who: b } : null;
+    if (!live) return null; if (live.R.lift && Math.hypot(x, z - 3.6) < 1.5) return { id: 'lift', label: 'Lift: choose a door' }; const u = uses.spot(x, z); if (u) return u; let b = null, bd = 1.7; for (const o of live.here) { const px = o.s.lie ? o.s.x : o.x, pz = o.s.lie ? o.s.z - .7 : o.z, d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; b = o; } } return b ? { id: 'talk', label: b.s.lie ? `${b.p.name} is asleep` : b.p.met ? `Talk to ${b.p.name}` : 'Say hello', who: b } : null;
   }
-  function use(s) { if (s.id === 'lift') { page = 0; return 'menu'; } if (s.who) { if (s.who.s.lie) say(`${s.who.p.name} mumbles something about ${s.who.p.hobby} and turns over.`); else say(line(s.who)); } return null; }
+  function use(s) { if (s.id === 'lift') { page = 0; return 'menu'; } if (s.id.startsWith('do:')) return uses.use(s); if (s.who) { if (s.who.s.lie) say(`${s.who.p.name} mumbles something about ${s.who.p.hobby} and turns over.`); else say(line(s.who)); } return null; }
   function menu(id) {
-    if (id !== 'lift' || !live) return null; const { d, T } = live, L = []; d.up.forEach((u, i) => L.push({ id: 'u' + i, label: `${u.name}` })); for (let f = 0; f < d.flats; f++) L.push({ id: 'f' + f, f }); const N = 7, some = L.slice(page * N, page * N + N).map((o) => (o.f === undefined ? o : { id: o.id, label: `Flat ${flatName(o.f)}: ${[...new Set(household(T, d, o.f).map((p) => p.last))].join(' and ')}` })); if (L.length > N) some.push({ id: 'next', label: `More doors (${page + 1} of ${Math.ceil(L.length / N)})` }); return { title: d.name, items: some };
+    if (id.startsWith?.('do:')) return uses.menu(); if (id !== 'lift' || !live) return null; const { d, T } = live, L = []; d.up.forEach((u, i) => L.push({ id: 'u' + i, label: `${u.name}` })); for (let f = 0; f < d.flats; f++) L.push({ id: 'f' + f, f }); const N = 7, some = L.slice(page * N, page * N + N).map((o) => (o.f === undefined ? o : { id: o.id, label: `Flat ${flatName(o.f)}: ${[...new Set(household(T, d, o.f).map((p) => p.last))].join(' and ')}` })); if (L.length > N) some.push({ id: 'next', label: `More doors (${page + 1} of ${Math.ceil(L.length / N)})` }); return { title: d.name, items: some };
   }
-  function choose(id) { const { d } = live || {}; if (!d) return null; if (id === 'next') { page = (page + 1) % Math.ceil((d.up.length + d.flats) / 7); return 'stay'; } if (id[0] === 'u') { const u = d.up[+id.slice(1)]; return { ...u, x: d.x, z: d.z, h: d.h, town: d.town, live: true }; } const f = +id.slice(1); return { ...d, kind: 'flat', flat: f, homeOf: d, name: `Flat ${flatName(f)}, ${d.name}`, id: d.id + '-f' + f }; }
+  function choose(id) { const { d } = live || {}; if (!d) return null; if (id.startsWith('b:')) return uses.choose(id); if (id === 'next') { page = (page + 1) % Math.ceil((d.up.length + d.flats) / 7); return 'stay'; } if (id[0] === 'u') { const u = d.up[+id.slice(1)], no = shut(u); if (no) { say(`${u.name}. ${no}`); return null; } return { ...u, x: d.x, z: d.z, h: d.h, town: d.town, live: true }; } const f = +id.slice(1); return { ...d, kind: 'flat', flat: f, homeOf: d, name: `Flat ${flatName(f)}, ${d.name}`, id: d.id + '-f' + f }; }
 
   /* ================================================================ doors on the street: the nearest ones, with their names over them */
   const N = mobile ? 36 : 80, SIGNS = mobile ? 16 : 32, shown = [], last = { x: 1e9, z: 1e9 }, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3(), tint = new THREE.Color();
@@ -127,15 +135,23 @@ export function createLives(g, { metro, mobile, hour }) {
   function make() {
     const parts = (L) => { const P = [], C = [], I = [], NN = []; for (const [x, y, z, w, h, d, c] of L) { const b = new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), o = P.length / 3; P.push(...b.attributes.position.array); NN.push(...b.attributes.normal.array); for (let i = 0; i < 24; i++) C.push(...c); I.push(...[...b.index.array].map((i) => i + o)); } const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(NN, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); G.setIndex(I); return G; };
     const S = [.33, .31, .28], K = [.05, .055, .06], M = [.55, .46, .28], mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
-    frame = new THREE.InstancedMesh(parts([[-.72, 0, .14, .2, 2.62, .28, S], [.72, 0, .14, .2, 2.62, .28, S], [0, 2.42, .14, 1.64, .24, .3, S], [0, 0, .3, 1.7, .06, .5, S], [0, 1.2, .2, .66, .9, .03, K], [.4, .95, .24, .04, .34, .05, M], [.94, 1.35, .1, .14, .3, .05, M]]), mat, N); leaf = new THREE.InstancedMesh(parts([[0, .07, .13, 1.24, 2.35, .1, [1, 1, 1]]]), mat, N);
+    frame = new THREE.InstancedMesh(parts([[-.72, 0, .14, .2, 2.62, .28, S], [.72, 0, .14, .2, 2.62, .28, S], [0, 2.42, .14, 1.64, .24, .3, S], [0, 0, .3, 1.7, .06, .5, S], [0, 1.2, .2, .66, .9, .03, K], [.4, .95, .24, .04, .34, .05, M], [.94, 1.35, .1, .14, .3, .05, M]]), mat, N); leaf = new THREE.InstancedMesh(parts([[0, .07, .13, 1.24, 2.35, .1, [1, 1, 1]]]), mat, N); smallNormals(frame.geometry); smallNormals(leaf.geometry);
     cv = document.createElement('canvas'); cv.width = 1024; cv.height = SIGNS / 2 * 64; ctx = cv.getContext('2d'); tex = new THREE.CanvasTexture(cv); tex.userData.live = true; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SIGNS * 12), 3)); G.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(SIGNS * 12), 3)); const uv = new Float32Array(SIGNS * 8), ix = []; for (let i = 0; i < SIGNS; i++) { const u = (i % 2) / 2, v = 1 - Math.floor(i / 2) / (SIGNS / 2), h = 2 / SIGNS; uv.set([u, v - h, u + .5, v - h, u + .5, v, u, v], i * 8); ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); } G.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G.setIndex(ix);
     board = new THREE.Mesh(G, new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffe6bd', emissiveIntensity: .45, roughness: .6 })); for (const m of [frame, leaf, board]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'city doors'; m.receiveShadow = true; g.scene.add(m); } for (let i = 0; i < SIGNS; i++) shown.push({ i, d: null });
   }
   const SKIN = { eat: ['#3a1512', '#f3dfb6'], cafe: ['#2b2018', '#f0e2c8'], bar: ['#15161c', '#ffbf6a'], shop: ['#143029', '#e9f0dc'], wear: ['#1d1d20', '#f2efe8'], hair: ['#33202c', '#f6dfe6'], gym: ['#14181c', '#c9f06a'], office: ['#1c2830', '#dfe8ee'], bank: ['#14243a', '#e6d9a8'], hotel: ['#2a1a30', '#f0d9a0'], gallery: ['#e9e5dc', '#22262a'] }, COL = ['#5a3322', '#24413d', '#6e2620', '#2b3036', '#38496a', '#6a5a2e'];
   function draw(i, d) { const x = i % 2 * 512, y = Math.floor(i / 2) * 64, [b, f] = d.seg ? boardOf(frontOf(d.front), Math.round(d.seg.seed * 256) % 32) : SKIN[d.kind] || SKIN.shop; ctx.fillStyle = b; ctx.fillRect(x, y, 512, 64); ctx.fillStyle = f; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const s = d.name; ctx.font = `${hash(d.seed, 4) < .5 ? '700 36px Georgia, serif' : '700 34px system-ui, sans-serif'}`; const k = d.seg ? Math.max(.62, Math.min(1, 5.6 / (d.seg.w - .3))) : 1; ctx.save(); ctx.translate(x + 256, 0); ctx.scale(k, 1); ctx.fillText(s, 0, y + 34, 480 / k); ctx.restore(); }
+  // a card in the door of every place that is shut, the nearest ones
+  let shutCard = null, stamp = -1;
+  function cards(L) {
+    if (!shutCard) { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#8c2f22'; x.fillRect(0, 0, 256, 96); x.strokeStyle = '#f3ead2'; x.lineWidth = 6; x.strokeRect(9, 9, 238, 78); x.fillStyle = '#f7f0dc'; x.font = '700 50px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('CLOSED', 128, 51);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; shutCard = new THREE.InstancedMesh(new THREE.PlaneGeometry(.62, .23), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#ffffff', emissiveIntensity: .3, roughness: .8 }), SIGNS); shutCard.frustumCulled = false; shutCard.matrixAutoUpdate = false; shutCard.name = 'city doors'; g.scene.add(shutCard); }
+    const h = now(); let n = 0; for (const d of L) { if (n >= SIGNS) break; if (!shut(d, h)) continue; const e = d.drawn ? .17 : .27; shutCard.setMatrixAt(n++, m4.compose(v3.set(d.wx + Math.sin(d.h) * e, 1.5, d.wz + Math.cos(d.h) * e), q4.setFromAxisAngle(UP, d.h), one)); }
+    shutCard.count = n; shutCard.instanceMatrix.needsUpdate = true;
+  }
   function street(px, pz, on = true) {
-    if (!frame) { if (!Object.keys(towns).length) return; make(); } frame.visible = leaf.visible = board.visible = on; if (!on || Math.hypot(px - last.x, pz - last.z) < 7) return; last.x = px; last.z = pz; const L = [], R = mobile ? 3 : 5, a0 = Math.floor(px / 24), c0 = Math.floor(pz / 24); for (const id in towns) { const G = towns[id].grid; for (let a = a0 - R; a <= a0 + R; a++) for (let c = c0 - R; c <= c0 + R; c++) for (const d of G.get(a * 65536 + c) || []) { d.q = (d.x - px) ** 2 + (d.z - pz) ** 2; L.push(d); } }
-    L.sort((a, b) => a.q - b.q); const F = L.filter((d) => !d.drawn), n = Math.min(N, F.length); for (let i = 0; i < n; i++) { const d = F[i]; m4.compose(v3.set(d.wx, 0, d.wz), q4.setFromAxisAngle(UP, d.h), one); frame.setMatrixAt(i, m4); leaf.setMatrixAt(i, m4); leaf.setColorAt(i, tint.set(COL[Math.floor(hash(d.seed, 2) * COL.length)])); } frame.count = leaf.count = n; frame.instanceMatrix.needsUpdate = leaf.instanceMatrix.needsUpdate = true; if (leaf.instanceColor) leaf.instanceColor.needsUpdate = true;
+    if (!frame) { if (!Object.keys(towns).length) return; make(); } frame.visible = leaf.visible = board.visible = on; if (shutCard) shutCard.visible = on; const t = Math.floor(now() * 2); if (!on || (Math.hypot(px - last.x, pz - last.z) < 7 && t === stamp)) return; stamp = t; last.x = px; last.z = pz; const L = [], R = mobile ? 3 : 5, a0 = Math.floor(px / 24), c0 = Math.floor(pz / 24); for (const id in towns) { const G = towns[id].grid; for (let a = a0 - R; a <= a0 + R; a++) for (let c = c0 - R; c <= c0 + R; c++) for (const d of G.get(a * 65536 + c) || []) { d.q = (d.x - px) ** 2 + (d.z - pz) ** 2; L.push(d); } }
+    L.sort((a, b) => a.q - b.q); cards(L); const F = L.filter((d) => !d.drawn), n = Math.min(N, F.length); for (let i = 0; i < n; i++) { const d = F[i]; m4.compose(v3.set(d.wx, 0, d.wz), q4.setFromAxisAngle(UP, d.h), one); frame.setMatrixAt(i, m4); leaf.setMatrixAt(i, m4); leaf.setColorAt(i, tint.set(COL[Math.floor(hash(d.seed, 2) * COL.length)])); } frame.count = leaf.count = n; frame.instanceMatrix.needsUpdate = leaf.instanceMatrix.needsUpdate = true; if (leaf.instanceColor) leaf.instanceColor.needsUpdate = true;
     const want = L.filter((d) => d.kind !== 'flat' && d.kind !== 'hall').slice(0, SIGNS), keep = new Set(want); let fresh = false; for (const s of shown) if (s.d && !keep.has(s.d)) s.d = null; const have = new Set(shown.map((s) => s.d)), P = board.geometry.attributes.position, Q = board.geometry.attributes.normal; for (const d of want) if (!have.has(d)) { const s = shown.find((o) => !o.d); s.d = d; draw(s.i, d); fresh = true; }
     for (const s of shown) { const d = s.d, nx = d ? Math.sin(d.h) : 0, nz = d ? Math.cos(d.h) : 0, tx = nz, tz = -nx; for (let k = 0; k < 4; k++) { const o = s.i * 4 + k, S = d?.seg, lob = S && /office|gym|hotel/.test(d.kind), a = (k === 1 || k === 2 ? 1 : -1) * (S ? Math.min(lob ? 1.7 : 2.9, S.w / 2 - .12) : 1.75) - (S ? S.c : 0), e = S ? .135 : .2; if (d) P.setXYZ(o, d.wx + tx * a + nx * e, S ? (k > 1 ? (lob ? 4.16 : 4.22) : lob ? 3.72 : 3.46) : k > 1 ? 4.0 : 3.52, d.wz + tz * a + nz * e); else P.setXYZ(o, 0, -50, 0); Q.setXYZ(o, nx, 0, nz); } } P.needsUpdate = Q.needsUpdate = true; if (fresh) tex.needsUpdate = true;
   }
@@ -152,6 +168,6 @@ export function createLives(g, { metro, mobile, hour }) {
     const walls = []; for (const b of world.blds || []) { if (b.safe || b.x1 - b.x0 < 5 || b.z1 - b.z0 < 5 || !(b.h > 3)) continue; for (const [x, z, nx, nz, L] of [[(b.x0 + b.x1) / 2, b.z1, 0, 1, b.x1 - b.x0], [(b.x0 + b.x1) / 2, b.z0, 0, -1, b.x1 - b.x0], [b.x1, (b.z0 + b.z1) / 2, 1, 0, b.z1 - b.z0], [b.x0, (b.z0 + b.z1) / 2, -1, 0, b.z1 - b.z0]]) { const s = world.surfaceAt(x + nx * 2, z + nz * 2); if (world.resolveCircle(x + nx * 1.4, z + nz * 1.4, .4).hit || world.isWater(x + nx * 2, z + nz * 2) || s === 'sand' || s === 'grass' || Math.abs(world.heightAt(x + nx * 1.1, z + nz * 1.1)) > .35) continue; walls.push({ x, z, nx, nz, tx: nz, tz: -nx, h: Math.atan2(nx, nz), L, b: Object.assign(Object.create(b), { g: b, use: undefined, cx: b.cx, cz: b.cz }), rd: 2 }); } } return add('calder', walls, [], { x: 0, z: 0 }, null);
   }
 
-  const api = { towns, city, port, forget, near, street, open, enter, leave, update, spot, use, menu, choose, where, household, person, get live() { return live; }, get hour() { return now(); }, names: NAMES };
+  const api = { towns, city, port, forget, near, street, shut, uses, open, enter, leave, update, spot, use, menu, choose, where, household, person, get live() { return live; }, get hour() { return now(); }, names: NAMES };
   return api;
 }

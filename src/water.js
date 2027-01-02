@@ -120,15 +120,21 @@ export function createWater({ waves, mobile = false, random = Math.random, time 
   }
   function setLight(air, glow, sun, k, cloud, night) { uniforms.uAir.value.copy(air); uniforms.uGlow.value = glow; uniforms.uSunC.value.copy(sun).multiplyScalar(k); uniforms.uSunC.value.r /= 1; uniforms.uSunC.value.g /= .67; uniforms.uSunC.value.b /= .41; uniforms.uCloud.value = cloud; uniforms.uNight.value = night; }
   // Just before the sea is drawn, the antialiased picture so far is copied to the plain textures behind it, and the sea reads those.
+  // In the cities the sea mostly lies hidden behind houses. The copy is dear (a phone has to send the whole picture out and fetch it back), so the graphics chip is asked each time
+  // whether a single point of this water was seen; after a few times none it goes without the copy, and gets it back as soon as a point shows.
   function attach(mesh) {
+    let ask = null, asked = false, asking = false, none = 0;
+    mesh.onAfterRender = (renderer) => { if (asking) { asking = false; asked = true; const gl = renderer.getContext(); gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); } };
     mesh.onBeforeRender = (renderer, scene, camera) => {
       const rt = renderer.getRenderTarget(), gl = renderer.getContext(), P = rt && rt.depthTexture && rt.samples && renderer.properties.get(rt), far = camera.position.y < 30 && camera.position.z < 60;
-      if (!P?.__webglMultisampledFramebuffer || far) { uniforms.uOn.value = 0; uniforms.tScene.value = uniforms.tDepth.value = null; return; }
+      if (P && rt.samples) { if (asked && gl.getQueryParameter(ask, gl.QUERY_RESULT_AVAILABLE)) { asked = false; none = gl.getQueryParameter(ask, gl.QUERY_RESULT) ? 0 : none + 1; } if (!asked && !asking && !far) { ask ||= gl.createQuery(); asking = true; } }
+      const begin = () => { if (asking) gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, ask); };
+      if (!P?.__webglMultisampledFramebuffer || far || none > 3) { uniforms.uOn.value = 0; uniforms.tScene.value = uniforms.tDepth.value = null; begin(); return; }
       const { state } = renderer, w = rt.width, h = rt.height;
       state.bindFramebuffer(gl.READ_FRAMEBUFFER, P.__webglMultisampledFramebuffer); state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.__webglFramebuffer);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
       state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); state.bindFramebuffer(gl.FRAMEBUFFER, P.__webglMultisampledFramebuffer);
-      uniforms.uOn.value = 1; uniforms.tScene.value = rt.texture; uniforms.tDepth.value = rt.depthTexture; uniforms.uNF.value.set(camera.near, camera.far); uniforms.uProj.value.copy(camera.projectionMatrix);
+      uniforms.uOn.value = 1; uniforms.tScene.value = rt.texture; uniforms.tDepth.value = rt.depthTexture; uniforms.uNF.value.set(camera.near, camera.far); uniforms.uProj.value.copy(camera.projectionMatrix); begin();
     };
   }
   return { material, texture: tex, setSky, setTurn(t, t2, day) { uniforms.uTurn.value = t; uniforms.uTurn2.value = t2; uniforms.uDay.value = day; }, setLight, attach };
