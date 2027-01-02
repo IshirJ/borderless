@@ -7,15 +7,15 @@ export function shaderKind(o) {
   return [].concat(o.material).map((q) => q.uuid).join() + o.type + !!o.isSkinnedMesh + !!o.isInstancedMesh + !!o.isBatchedMesh + !!o.castShadow + !!o.receiveShadow + !!o.instanceColor + !!o.instancingColor + (o.customDepthMaterial?.uuid || '') + Object.keys(g).sort().join() + (g.color?.itemSize || 0) + (m.position?.length || 0);
 }
 
-/** The sun has two shadow pictures: the ground round you and the ground beyond. The far one covers four times the area, holds most of the work and changes slowly,
-    so it is drawn every second frame; at once after a jump or a quick turn. Returns turn(camera), called once a frame before drawing; turn(null) draws both. */
+/** The sun has two shadow pictures: the ground round you and the ground beyond. The far one covers four times the area, holds most of the work and changes slowly:
+    what stands still stays right in an old one, so it is drawn every third frame; at once after a jump or a quick turn. Returns turn(camera), called once a frame before drawing; turn(null) draws both. */
 export function shareShadow(sun) {
   const s = sun.shadow, both = s.updateMatrices, count = s.getViewportCount, keep = new THREE.Matrix4(), edge = new THREE.Vector4(), at = new THREE.Vector3(1e9, 0, 0), dir = new THREE.Vector3(), d = new THREE.Vector3(); let full = true, age = 0;
   s.getViewportCount = function () { return full ? count.call(s) : 1; };
   s.updateMatrices = function (light, camera) { if (full) return both.call(s, light, camera); keep.copy(s._matrices[1]); edge.copy(s._cascadeData[1]); both.call(s, light, camera); s._matrices[1].copy(keep); s._cascadeData[1].copy(edge); };
   return (camera) => {
     const map = s.map; if (!map) return; if (camera) camera.getWorldDirection(d);
-    full = !camera || ++age > 1 || at.distanceToSquared(camera.position) > 1.5 || d.dot(dir) < .9985;
+    full = !camera || ++age > 2 || at.distanceToSquared(camera.position) > 36 || d.dot(dir) < .9985;
     if (full) { age = 0; if (camera) { at.copy(camera.position); dir.copy(d); } else at.x = 1e9; }
     map.scissorTest = !full; map.scissor.set(0, 0, full ? map.width : map.width / 2, map.height);      // only the near half is wiped
   };
@@ -38,19 +38,19 @@ export function createSlices() {
 /** Sharpness that follows the graphics chip. It drops a little after a tenth of a second of late frames, not after a whole second of them, and only if the picture
     is what was late: our own slow code is not helped by fewer pixels. It rises slowly, and remembers a height it could not hold, so it does not go up and down. */
 export function createPace({ min, max, start, apply }) {
-  let k = start, late = 0, calm = 0, rest = 0, raised = 99, lid = max, lidT = 0, held = false, beat = 1 / 60, quick = 0; const set = (v) => { k = Math.min(max, Math.max(min, v)); apply(k); };
+  let k = start, late = 0, calm = 0, rest = 0, raised = 99, lid = max, lidT = 0, held = false, beat = 1 / 60, quick = 0, even = 0, low = 0; const set = (v) => { k = Math.min(max, Math.max(min, v)); apply(k); };
   return {
     get scale() { return k; }, get beat() { return beat; }, hold(v) { held = false; set(v); held = true; },
     /** raw: seconds since the last frame, own: ms of our code in it. Returns true if it is at its lowest and still late */
     tick(raw, own) {
       if (held || raw > .12 || raw <= 0) return false; rest -= raw; raised += raw; if ((lidT -= raw) < 0) lid = max;
-      quick = raw < .0215 ? quick + 1 : 0; if (beat > .03 && quick > 30) beat = 1 / 60;
+      quick = raw < .0215 ? quick + 1 : 0; even = raw > .03 && raw < .037 ? even + 1 : 0; if (beat > .03 && quick > 30) beat = 1 / 60;
       if (raw > beat * 1.29) { calm = 0; late += own < 12 || own < raw * 650 ? 1 : .15; }      // Safari counts part of the drawing as our time, so long lateness always counts in the end
-      else { calm += raw; late = Math.max(0, late - .2); }
+      else { calm += raw; late = Math.max(0, late - .075); }      // one late frame in fourteen is already too many
       if (late >= 5 && rest <= 0) { late = 0; rest = .6;
-        if (k <= min + .01) { if (raw < .036 && beat < .03) { beat = 1 / 30; lid = max; set(start); return false; } return true; }      // fewer pixels did not help and it runs at an even 30: the device is saving power. Give the sharpness back and keep to that beat
+        if (k <= min + .01) { if (even > 45 && beat < .03) { beat = 1 / 30; lid = max; low = 0; set(start); return false; } return ++low > 6; }      // fewer pixels did not help and every frame for a second and a half came at an even 30: the device is saving power. Give the sharpness back and keep to that beat. A few late frames are no proof: that used to bring back the full sharpness, and with it a real 30
         if (raised < 10) { lid = k - .05; lidT = 90; } set(k - .15); }
-      else if (calm > 4 && k < lid - .01) { calm = 0; raised = 0; set(Math.min(lid, k + .05)); }
+      else if (calm > 4 && k < lid - .01) { calm = 0; raised = 0; low = 0; set(Math.min(lid, k + .05)); }
       return false;
     },
   };
@@ -94,7 +94,12 @@ export function createHorizon() {
     show(groups, camera, reach): before drawing. hide(): gives the groups all their parts back. What the view does not show may still throw a shadow into it, so shadows have a list of their own. */
 export function createViewList(renderer, horizon) {
   const F = new THREE.Frustum(), pv = new THREE.Matrix4(), open = [], lists = new Map(), map = renderer.shadowMap, cast = map.render, box = new THREE.Box3(), still = (o) => { if (o.__still === undefined) { const e = o.matrixWorld.elements; o.__still = !o.matrixAutoUpdate && e[0] === 1 && e[5] === 1 && e[10] === 1 && !e[12] && !e[13] && !e[14] && !e[1] && !e[2]; } return o.__still; };
-  map.render = function (...a) { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 3]; try { cast.apply(map, a); } finally { for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 2]; } };
+  // the shapes that only throw the shadows of cars and bikes paint nothing: they are kept on a layer the view does not draw, and brought out for the shadow pictures
+  const ghosts = []; let sought = 0;
+  map.render = function (...a) {
+    if (ghosts.length < 2 && map.autoUpdate && sought-- <= 0) { sought = 120; ghosts.length = 0; for (const o of a[1].children) if (o.name === 'traffic shadow' || o.name === 'bike shadow') { o.layers.set(31); ghosts.push(o); } }
+    for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 3]; for (const o of ghosts) o.layers.set(0);
+    try { cast.apply(map, a); } finally { for (const o of ghosts) o.layers.set(31); for (let i = 0; i < open.length; i += 4) open[i].children = open[i + 2]; } };
   const api = {
     hidden: 0, seen: 0, occlude: true,
     show(groups, camera, reach) {

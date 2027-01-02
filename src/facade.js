@@ -39,7 +39,7 @@ export function wordSheet() {
 
 /* ---------------------------------------------------------------- helpers, before main() */
 export const WALL_PARS = `
-uniform sampler2D uT; float sunK=1.; const vec3 BOARD[56]=vec3[56](${BOARD.flat().map(lin).join(',')});
+uniform sampler2D uT; float sunK=1.; vec3 strK=vec3(0.); const vec3 BOARD[56]=vec3[56](${BOARD.flat().map(lin).join(',')});
 // how much of the stretch a..b (repeated every T) lies under a pixel of width w: thin things never flicker, however far away
 float pu(float x, float T, float a, float b, float w){ float i=1./T, l=b-a, d=abs(fract((x-.5*(a+b))*i+.5)-.5)*T; return mix(clamp((.5*l-d)/w+.5,0.,1.)*min(1.,l/w),l*i,clamp(w*i*2.-.6,0.,1.)); }
 float sp(float x, float a, float b, float w){ return clamp((min(x+.5*w,b)-max(x-.5*w,a))/w,0.,1.); }
@@ -107,7 +107,7 @@ vec3 shopIn(float k, vec2 q, vec3 R, float cw, float H, float sd, float px){
 
 /* ---------------------------------------------------------------- the wall itself: replaces #include <normal_fragment_maps>. The ru- marks are where ruinshader.js steps in */
 export const WALL = `
-  /*ru-0*/{ vec3 N0=normalize(vWn), V=normalize(cameraPosition-vWp), up=vec3(0.,1.,0.), nn=N0, em=vec3(0.), tone=diffuseColor.rgb, c=tone; float st=vS.x, sd=vS.y, ro=.9, me=0., px=max(length(fwidth(vF.xy)),.0005);
+  /*ru-0*/{ vec3 N0=normalize(vWn), V=normalize(cameraPosition-vWp), up=vec3(0.,1.,0.), nn=N0, em=vec3(0.), tone=diffuseColor.rgb, c=tone; float st=vS.x, sd=vS.y, ro=.9, me=0., px=max(length(fwidth(vF.xy)),.0005); vec3 dc_=vWp-cameraPosition; float near_=clamp((14400.-dot(dc_,dc_))*.0002,0.,1.);
   if(st<-.5){
     float g=fbm(vWp.xz*.23+sd*9.);
     if(st<-5.5){ // a glowing sign: a frame of tube, one word a row, each row another trade
@@ -252,7 +252,7 @@ export const WALL = `
         // panes are never quite flat, and what they mirror is the street opposite as well as the sky
         ng=normalize(N0+T*((r0-.5)*.018+(vn(vF.xy*.55+r1*9.)-.5)*.03)+up*((r2-.5)*.018+(vn(vF.xy*.55+30.)-.5)*.03)); vec3 Rf=reflect(-V,ng); float az=atan(Rf.x,Rf.z)*5.5+floor(vWp.x*.008+vWp.z*.006)*1.7, ih=h1(vec2(floor(az),3.)), e=Rf.y/max(length(Rf.xz),.05), lim=(.18+.95*ih)*clamp(1.25-vWp.y/95.,.03,1.15), bl2=smoothstep(.03,-.03,e-lim)*step(-.02,e);
         float F=clamp(.05+.95*pow(1.-max(dot(V,N0),0.),4.5),0.,1.); vec3 tint=curtain?mix(vec3(.36,.47,.50),mix(vec3(.27,.36,.45),mix(vec3(.50,.43,.34),vec3(.34,.44,.38),step(.5,h2)),step(.66,h4)),step(.33,h4)):vec3(.17,.20,.215)+.45*F;
-        vec3 bcol=mix(vec3(.19,.165,.14),vec3(.13,.145,.16),ih)*(.90+.11*pu(fract(az)*9.,1.,.2,.8,.15+px*2.)*pu(e*34.,1.,.25,.85,.15+px*2.))*(1.-uNight*.93); float mir=curtain?.80:.62;
+        vec3 bcol=mix(vec3(.19,.165,.14),vec3(.13,.145,.16),ih)*(.90+.11*pu(fract(az)*9.,1.,.2,.8,.15+px*2.)*pu(e*34.,1.,.25,.85,.15+px*2.))*(1.-uNight*.93); if(near_>0.){ bcol*=mix(vec3(.62,.70,.84),vec3(1.75,1.55,1.28),clamp(-dot(N0,Lw)*2.+.1,0.,1.)); if(e<.02&&vWp.y<40.){ float s_=clamp((-.02-e)*12.5,0.,1.), car=step(.55,h1(vec2(floor(az*1.7),5.)))*step(-.14,e)*(1.-s_*.3); bcol=mix(mix(bcol,vec3(.24,.22,.18),.6),vec3(.055,.056,.060),s_); bcol=mix(bcol,vec3(.12,.08,.09),car*.7)*(1.-uNight*.9); bl2=max(bl2,clamp((.03-e)*17.,0.,1.)*(1.-vWp.y*.025)); } } float mir=curtain?.80:.62;
         cg=mix(frameC,mix(tint,tint*.18,bl2),gl); meg=mix(.1,mir,gl); rog=mix(.45,curtain?.07:.05,gl); emg=(inside*(curtain?mix(.30,.62,uNight):.80)*(1.-F)+bcol*bl2*(curtain?.55:.20+.5*F)*(.5+.6*max(Lw.y,0.)))*gl; ng=normalize(mix(N0,ng,gl));
         if(st>3.5&&st<4.5){ cg=vec3(.03); emg=vec3(.03,.03,.028)*(1.-uNight)+lit*.25*vec3(1.,.8,.5)*uNight; meg=0.; rog=.9; } }
       // far off the single windows melt together
@@ -271,7 +271,13 @@ export const WALL = `
       if(gh>0.&&!ground){ c*=1.-.25*smoothstep(.35,.0,v-gh); } if(v<.55&&!aloft&&gh>0.){ float pl=sp(v,-1.,.5,fw.y); c=mix(c,mix(trim,mat,.5)*.62*gr,pl*.85); em*=1.-pl; me*=1.-pl; ro=mix(ro,.9,pl); }
       if(H>7.&&B.cor>0.) c*=1.-.45*smoothstep(1.3,0.,H-B.cor-v)*step(v,H-B.cor)*step(.5,st)*(1.-fProud*.5);
       Rg=gl; Rp=r2*.6+r1*.4; Re=min(min(q.x-w0.x,w1.x-q.x),min(q.y-w0.y,w1.y-q.y)); }
-    /*ru-1*/aoK=mix(.46,1.,smoothstep(0.,26.,vWp.y)); sunK=mix(clamp(sunK,0.,1.),1.,uNight*.8); }
+    /*ru-1*/sunK=mix(clamp(sunK,0.,1.),1.,uNight*.8);
+    // in the shade a wall lives on what the street gives it: cool light from the strip of sky above, warm light from the pavement and from the sunny front opposite. Each comes from its own side, so that relief shows without sun.
+    // In full only near by; far off the height and the side of the sky are enough (a laptop has no frames to spare for more)
+    { float y=max(vWp.y,0.), up_=.5+.5*nn.y; aoK=mix(.40,1.,min((y+2.)*.028,1.))*mix(.62,1.28,up_);
+      if(near_>0.){ float over=max(-dot(N0,Lw),0.), lowS=clamp(Lw.y*2.,0.,1.); aoK*=1.+.5*dot(nn-N0,Lw)*near_;
+        strK=(vec3(1.,.93,.82)*(1.-up_)*.17*lowS/(1.+y*.07)+vec3(1.,.90,.76)*over*max(dot(nn,N0),0.)*.15*min(y*.0625+.55*lowS,1.)*(1.-.5*clamp(y*.0125-.375,0.,1.)))*near_;
+        if(y<1.5&&!aloft){ float foot=1.-y*.667; aoK*=1.-.42*foot*foot*near_; strK*=1.-.55*foot*foot*foot; } } } }
   #ifdef PANE
   { float fz=smoothstep(13.,19.,distance(cameraPosition,vWp)), F=.05+.95*pow(1.-clamp(dot(V,N0),0.,1.),5.); em*=fz; diffuseColor.a=mix(.07+.6*F,1.,fz); c*=diffuseColor.a; }
   #endif

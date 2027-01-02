@@ -21,7 +21,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2
 
 export function createRaceIsland({ scene, maps, kits, mobile }) {
   let plan = null, built = null, busy = null, g = null, car = null, racing = null, menu = null, city = null, asked = false, nightWas = -1;
-  const night = { value: 0 }, turnOf = { t: 0 }, breath = () => { const now = performance.now(); if (now - turnOf.t < (going ? 24 : 4)) return Promise.resolve(); return new Promise((r) => { const go = () => { if (!r) return; turnOf.t = performance.now(); r(); r = null; }; if (going || !globalThis.requestAnimationFrame) setTimeout(go, 0); else { requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); } }); },      // while you play it gets one short turn a frame; when you asked to go there it may hurry
+  const night = { value: 0 }, turnOf = { t: 0 }, breath = () => { const now = performance.now(); if (now - turnOf.t < (going ? 24 : 2.5)) return Promise.resolve(); return new Promise((r) => { const go = () => { if (!r) return; turnOf.t = performance.now(); r(); r = null; }; if (going || !globalThis.requestAnimationFrame) setTimeout(go, 0); else { requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); } }); },      // while you play it gets one short turn a frame; when you asked to go there it may hurry
     slabs = [];
   const S = { on: false, shift: 0, off: 0, at: 0, driven: 0, look: 1, v: 0, gain: 1 }, carry = new THREE.Vector3(); let hop = 0, wide = 0, crowd = null, doubles = null, sky = null, pads = null, party = 0, showAt = 70, roar = 0, doneWas = false;
   for (let x = X0 + 25; x < X0 + STRAIGHT.free + 4 * STRAIGHT.period + 2000; x += 50) for (const e of [-1, 1]) slabs.push(x, 7.6, ZS + e * 14.6);

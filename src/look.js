@@ -5,6 +5,12 @@
 // `?nofx` draws straight to the screen instead.
 import * as THREE from 'three';
 import { FLARE_PARS, FLARE_SCENE, FLARE_LIGHT, flareUniforms } from './flare.js';
+import { CITIES } from './cities.js';
+
+// how thick each city's air is (1: an ordinary day in New York)
+const HAZE = { miami: .75, beach: .7, london: 1.15, singapore: 1.35, bangalore: 1.45, la: 1.5, hongkong: 1.5, dubai: 1.7 };
+/** once a picture: the haze of the city the camera is in rides along in the thousands of fogNear (below them: glow and wetness, see weather.js). far: the id of the full-size city if the camera is out there */
+export function airOf(fog, x, z, far) { let k = 1; if (far) k = HAZE[far] || 1; else for (const id in HAZE) if (Math.hypot(x - CITIES[id].x, z - CITIES[id].z) < 2600) { k = HAZE[id]; break; } fog.near = fog.near % 1000 + Math.round(k * 20) * 1000; }
 
 const LOOK = {
   ao: { radius: 1.9, strength: 1.75, taps: { phone: 7, desktop: 10 } },
@@ -25,10 +31,14 @@ export function airGLSL(sunDir, tint = 'vec3(1.)', glow = '1.') {
 export function patchFog(chunks, sunDir) {
   chunks.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogP;\n#endif';
   chunks.fog_vertex = '#ifdef USE_FOG\nvFogP = mvPosition.xyz;\n#endif';
-  chunks.fog_pars_fragment = `#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFogP; uniform float fogNear; uniform float fogFar;\n${airGLSL(sunDir, 'fogColor', '(floor(fogNear)*.01)')}\n#endif`;
+  chunks.fog_pars_fragment = `#ifdef USE_FOG\nuniform vec3 fogColor; varying vec3 vFogP; uniform float fogNear; uniform float fogFar;\n${airGLSL(sunDir, 'fogColor', '(mod(floor(fogNear),1000.)*.01)')}\n#endif`;
+  // haze lies low: a ray is charged for the air it really passes through, so that from a height the city keeps its colour and shadow for kilometres and turns blue only far off.
+  // fogFar is how far the city is drawn (shorter in rain and mist); the last stretch always melts into the air, so that the end never shows
   chunks.fog_fragment = `#ifdef USE_FOG
-    { float d=length(vFogP); float f=max(1.-exp(-d/(fogFar*1.7)), smoothstep(fogFar*.55,fogFar,d));
-      gl_FragColor.rgb=mix(gl_FragColor.rgb, airColor((vec4(vFogP/d,0.)*viewMatrix).xyz), f); }
+    { float d=length(vFogP); vec3 ray=(vec4(vFogP/d,0.)*viewMatrix).xyz; float y0=max(cameraPosition.y,0.), y1=max(y0+ray.y*d,0.), high=smoothstep(40.,260.,y0);
+      float thin=840./(840.+.5*(y0+y1)); thin*=thin;
+      float f=max(1.-exp(-d*thin*(fogNear<1000.?1.:floor(fogNear*.001)*.05)/(fogFar*mix(2.5,4.6,high))), smoothstep(fogFar*mix(.55,.5,high),fogFar*mix(1.,.92,high),d));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb, airColor(ray), f); }
     #endif`;
 }
 

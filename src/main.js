@@ -38,7 +38,7 @@ import { createHeroes } from './heroes.js';
 import { createCityPlay } from './cityplay.js';
 import { createRaceIsland } from './raceisland.js';
 import { createWeather, patchWet, HOURS, SKIES } from './weather.js';
-import { createLook, patchFog, airGLSL } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, quietBones, createViewList, createHorizon } from './smooth.js';
+import { createLook, patchFog, airOf, airGLSL } from './look.js'; import { shaderKind, shareShadow, createSlices, createPace, quietBones, createViewList, createHorizon } from './smooth.js';
 import { createNav } from './nav.js';
 import { createGamepad } from './gamepad.js';
 import { createSaveFile } from './savefile.js';
@@ -736,11 +736,11 @@ function syncHud(force) {
   // what to do next: the story job, the side job, or the way to the next story job
   const next = missions.markers.find((q) => q.kind === 'start'), idle = !jobs.job && next;
   const race = missions.objective ? null : races.objective, way = !missions.objective && !race && !jobs.job && menu.way.on ? menu.way : null, side = race || way;
-  const o = missions.objective || (side ? { text: race ? race.text : `Route to ${way.name}`, dist: Math.hypot(side.x - px, side.z - pz) } : idle ? { text: `Next job: ${next.title}`, dist: Math.hypot(next.x - px, next.z - pz) } : jobs.objective(px, pz, game.mode === 'car')), goal = missions.objective || side || (idle ? next : jobs.target), tone = Number.isFinite(o.time) && o.time < 10 ? 'bad' : '';
-  put('money', jobs.sandbox ? 'Sandbox' : '$' + jobs.save.money.toLocaleString('en-US')); put('goal', o.text); put('dist', police.level && missions.objective && !(o.dist > 1) ? '' : o.dist < 1000 ? Math.round(o.dist / 5) * 5 + ' m' : (o.dist / 1000).toFixed(1) + ' km');
+  const o = missions.objective || (side ? { text: race ? race.text : `Route to ${way.name}`, dist: Math.hypot(side.x - px, side.z - pz) } : idle ? { text: `Next job: ${next.title}`, dist: Math.hypot(next.x - px, next.z - pz) } : jobs.objective(px, pz, game.mode === 'car')), goal = missions.objective || side || (idle ? next : jobs.target), tone = Number.isFinite(o.time) && o.time < 10 ? 'bad' : '', to = goal && metro.wide.way(px, pz, goal), gap = metro.wide.away && to && o.dist > 1 ? to.dist : o.dist;      // in the full-size city the goal may lie in the built middle
+  put('money', jobs.sandbox ? 'Sandbox' : '$' + jobs.save.money.toLocaleString('en-US')); put('goal', o.text); put('dist', police.level && missions.objective && !(o.dist > 1) ? '' : gap < 1000 ? Math.round(gap / 5) * 5 + ' m' : (gap / 1000).toFixed(1) + ' km');
   const timed = Number.isFinite(o.time), cargo = Number.isFinite(o.care), prog = Number.isFinite(o.progress);
   put('left', [timed ? `${Math.floor(o.time / 60)}:${String(Math.floor(o.time % 60)).padStart(2, '0')}` : '', cargo ? `${o.cargo || 'parcel'} ${Math.round(o.care)}%` : '', prog ? `${Math.round(o.progress * 100)}%` : ''].filter(Boolean).join('  ·  ')); $('job').dataset.tone = tone;
-  camera.getWorldDirection(tmpV); $('arrow').style.transform = `rotate(${(Math.atan2(tmpV.x, tmpV.z) - Math.atan2(goal.x - px, goal.z - pz)) * 57.2958}deg)`;
+  camera.getWorldDirection(tmpV); $('arrow').style.transform = `rotate(${(Math.atan2(tmpV.x, tmpV.z) - Math.atan2(to.x, to.z)) * 57.2958}deg)`;
   if (fly) put('health', fly.S.kind === 'boat' ? '' : `${Math.round(fly.state.alt)} m up${fly.S.kind === 'plane' ? `  ·  power ${Math.round(fly.thr * 100)}%` : ''}${fly.stalled && fly.air ? '  ·  STALL, nose down' : ''}`);
   else if (game.mode === 'car' && boost.fuel < .99) put('health', boost.dry ? 'Boost refilling' : `Boost ${Math.round(boost.fuel * 100)}%`);
   else put('health', damage > 25 ? (damage > 75 ? 'Engine failing' : damage > 55 ? 'Engine smoking' : 'Dented') : '');
@@ -805,6 +805,7 @@ let boneT = 0, ownMs = 0, skipped = 0;      // ownMs: our own code in the last f
 function draw(dt) {
   turnShadow(photo.on ? null : camera); if (life.own) car.object3D.visible = false; if ((boneT -= dt) < 0) { boneT = 4; quiet(scene, city.group); }
   still.length = 0; still.push(city.group); for (const o of metro.group.children) if (!o.isMesh && o.visible) still.push(o); camera.updateMatrixWorld(); towns.length = 0; if (camera.position.z < 700) towns.push(city.blds); for (const id in metro.cities) if (metro.cities[id].group.visible) towns.push(metro.cities[id].blds); horizon.look(camera.position, towns); viewList.show(still, camera, sun.shadow.camera.far * 2.2);
+  airOf(scene.fog, camera.position.x, camera.position.z, camera.position.z > 11000 && metro.wide.id);
   try { fxLook.render(dt); } finally { viewList.hide(); if (life.own) car.object3D.visible = true; turnShadow(null); }
 }
 function frame(now) {
@@ -874,7 +875,7 @@ function frame(now) {
   if (live && outside && jobs.update(dt, sx.x, sx.z, car.state.speed, inCar) === 'repaired') { mended(); tasks.add('respray'); }
   if (live && outside) { rigid?.update(dt, inCar && !car.held ? car.state : null); sparks?.update(dt); blast.update(dt, sx.x, sx.z, inCar, sx.y); if (carDead && !inCar && Math.hypot(car.state.x - sx.x, car.state.z - sx.z) > 160) { const q = city.spawn.car; mended(); car.setPose(q.x, q.z, q.h); } }
   car.ail = damage > 55 ? (damage - 55) / 45 : 0;
-  metro.update(camera.position); { const c = camera.position; let far = (mobile ? 900 : 1300) + (mobile ? 900 : 1500) * THREE.MathUtils.clamp(Math.max((c.z - 215) / 120, (c.y - 25) / 60), 0, 1) ; far *= weather?.state.reach ?? 1; scene.fog.far += (far - scene.fog.far) * Math.min(1, dt * 1.5 + (dt ? 0 : 1)); }      // over open water and from the air you see further
+  metro.update(camera.position); { const c = camera.position; let far = (mobile ? 900 : 1300) + (mobile ? 900 : 1500) * THREE.MathUtils.clamp(Math.max((c.z - 215) / 120, (c.y - 25) / 60), 0, 1) + (mobile ? 700 : 1200) * THREE.MathUtils.clamp((c.y - 120) / 200, 0, 1) ; far *= weather?.state.reach ?? 1; scene.fog.far += (far - scene.fog.far) * Math.min(1, dt * 1.5 + (dt ? 0 : 1)); }      // over open water and from the air you see further
   camera.userData.lines = innerHeight * pixelRatio; city.update(dt, game.time, camera.position); street.update(dt, camera); if (game.mode !== 'craft') street.lend(sx.x, sx.z, game.mode === 'car' ? 12 + Math.abs(car.state.speed) * .6 : mobile ? 27 : 31);
   lens.value = photo.on || game.view === 'first' ? 0 : 3; if (photo.on) photo.update(raw); else if (film.on) filmCamera(raw); else updateCamera(dt); if (live) suit.shot(camera, dt); if (outside) { cullView(); nature?.update(dt, camera); farCar(); wildlife?.update(live ? dt : 0, camera, sx, game.mode); life.pack(camera); } else life.own = null;
   if (live && outside) {      // engines close to the ground blow dust, sand or spray away

@@ -42,10 +42,10 @@ const least = (A, w) => { const n = A.length, B = A.slice(); for (let i = 0; i <
 const most = (A, back, on) => { const n = A.length, B = A.slice(); for (let i = 0; i < n; i++) for (let k = -on; k <= back; k++) A[i] = Math.max(A[i], B[(i + k + n * 4) % n]); return A; };      // back: metres before it, on: after it
 
 /** the line that bends least inside the road: small steps down the slope of its total bending */
-function bestLine(T, room) {
+async function bestLine(T, room, breath) {
   const every = 3, m = Math.floor(T.n / every), x = new Float64Array(m), z = new Float64Array(m), o = new Float64Array(m), v = new Float64Array(m), nx = new Float64Array(m), nz = new Float64Array(m), px = new Float64Array(m), pz = new Float64Array(m), ex = new Float64Array(m), ez = new Float64Array(m), at = (i) => (i + m) % m;
   for (let i = 0; i < m; i++) { const k = i * every; x[i] = T.X[k]; z[i] = T.Z[k]; nx[i] = T.C[k]; nz[i] = -T.S[k]; }
-  for (let it = 0; it < 1500; it++) {
+  for (let it = 0; it < 1500; it++) { if (!(it & 15)) await breath();
     for (let i = 0; i < m; i++) { px[i] = x[i] + nx[i] * o[i]; pz[i] = z[i] + nz[i] * o[i]; }
     for (let i = 0; i < m; i++) { const a = at(i - 1), b = at(i + 1); ex[i] = px[a] - 2 * px[i] + px[b]; ez[i] = pz[a] - 2 * pz[i] + pz[b]; }
     for (let i = 0; i < m; i++) { const a = at(i - 1), b = at(i + 1), g = (ex[a] - 2 * ex[i] + ex[b]) * nx[i] + (ez[a] - 2 * ez[i] + ez[b]) * nz[i]; v[i] = v[i] * .97 - g * .055; const w = o[i] + v[i]; o[i] = clamp(w, -room, room); if (w !== o[i]) v[i] = 0; }
@@ -53,22 +53,23 @@ function bestLine(T, room) {
   const O = new Float64Array(T.n); for (let i = 0; i < T.n; i++) { const f = Math.min(i / every, m - 1e-6), k = Math.floor(f); O[i] = mix(o[k], o[at(k + 1)], f - k); } return blur(O, 3, 2);
 }
 
-function circuit(id) {
-  const plan = PLANS[id], T = { id, ...plan, ...even(trace(plan.pts), plan.start) }, n = T.n, W = plan.half; delete T.pts;
+async function circuit(id, breath) {
+  const plan = PLANS[id], Q = trace(plan.pts); await breath();
+  const T = { id, ...plan, ...even(Q, plan.start) }, n = T.n, W = plan.half; delete T.pts;
   T.S = new Float64Array(n); T.C = new Float64Array(n); T.K = new Float64Array(n); T.Y = new Float64Array(n);      // sine and cosine of the heading, bend (+ left), height
   for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = (i + 1) % n, dx = T.X[b] - T.X[a], dz = T.Z[b] - T.Z[a], l = Math.hypot(dx, dz); T.S[i] = dx / l; T.C[i] = dz / l; }
   for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = (i + 1) % n; T.K[i] = Math.asin(clamp(T.S[b] * T.C[a] - T.C[b] * T.S[a], -1, 1)) / (2 * T.ds); } blur(T.K, 2, 2);
   if (plan.rise) { const R = plan.rise; for (let i = 0; i < n; i++) { const f = i / n; let k = 0; while (R[k + 1][0] < f) k++; const t = (f - R[k][0]) / (R[k + 1][0] - R[k][0]); T.Y[i] = mix(R[k][1], R[k + 1][1], t * t * (3 - 2 * t)); } blur(T.Y, 12, 3); for (let i = 0; i < n; i++) if (i * T.ds < 190 || (n - i) * T.ds < 190) T.Y[i] *= smooth(120, 190, Math.min(i, n - i) * T.ds); blur(T.Y, 6, 2); }
-  T.line = bestLine(T, W - 1.7); return T;
+  await breath(); T.line = await bestLine(T, W - 1.7, breath); return T;
 }
 
 /** what stands beside the road, once every circuit is known: how far the ground belongs to it, where the barrier runs, what the run-off is made of */
-function sides(T, all) {
+async function sides(T, all, breath) {
   const n = T.n, W = T.half; T.E = [0, 0]; T.B = [0, 0]; T.G = [0, 0]; T.P = [0, 0]; T.R = [0, 0];      // for [left, right]: ground, barrier, gravel, tarmac, kerb
-  [1, -1].forEach((sd, j) => {
+  for (let j = 0; j < 2; j++) { const sd = j ? -1 : 1;
     const E = new Float64Array(n), out = new Float64Array(n), inn = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      const k = T.K[i] * sd; let e = 40; if (i & 1) { E[i] = Math.min(E[i - 1], k > 1e-4 ? .82 / k : 40); out[i] = clamp((-k - .0022) * 95, 0, 1); inn[i] = clamp((k - .0035) * 160, 0, 1); continue; } if (k > 1e-4) e = Math.min(e, .82 / k); const nx = T.C[i] * sd, nz = -T.S[i] * sd;
+      if (!(i & 31)) await breath(); const k = T.K[i] * sd; let e = 40; if (i & 1) { E[i] = Math.min(E[i - 1], k > 1e-4 ? .82 / k : 40); out[i] = clamp((-k - .0022) * 95, 0, 1); inn[i] = clamp((k - .0035) * 160, 0, 1); continue; } if (k > 1e-4) e = Math.min(e, .82 / k); const nx = T.C[i] * sd, nz = -T.S[i] * sd;
       for (const U of all) for (let q = 0; q < U.n; q += 4) { if (U === T) { const g = Math.abs(q - i), a = Math.min(g, n - g) * T.ds; if (a < 70) continue; } const dx = U.X[q] - T.X[i], dz = U.Z[q] - T.Z[i], d2 = dx * dx + dz * dz; if (d2 > 7000) continue; const l = Math.sqrt(d2); if ((dx * nx + dz * nz) / l > .35) e = Math.min(e, l * .485); }
       E[i] = e; out[i] = clamp((-k - .0022) * 95, 0, 1); inn[i] = clamp((k - .0035) * 160, 0, 1);
     }
@@ -81,15 +82,15 @@ function sides(T, all) {
       if (sd === T.pit) { const a = T.rows[0] - 22, b = T.rows[1] + 22, p = Math.min(smooth(a - 70, a, s), 1 - smooth(b, b + 70, s)); B[i] = mix(B[i], W + 18, p); P[i] = Math.max(P[i], p > .02 ? (W + 18 - W) * p : 0); G[i] *= 1 - smooth(0, .1, p); E[i] = Math.max(E[i], (W + 24) * p); if (p > .1) R[i] = 0; }
     }
     blur(B, 3, 2); blur(R, 1, 1); T.E[j] = E; T.B[j] = B; T.G[j] = G; T.P[j] = P; T.R[j] = R;
-  });
+  }
 }
 
 /* ---------- the island */
 export async function createPlan(breath = async () => {}) {
-  const list = [], first = []; for (const id of ORDER) { list.push(circuit(id)); await breath(); } let total = 0; for (const T of list) { first.push(total); total += T.n; } for (const T of list) { sides(T, list); await breath(); }
+  const list = [], first = []; for (const id of ORDER) { list.push(await circuit(id, breath)); await breath(); } let total = 0; for (const T of list) { first.push(total); total += T.n; } for (const T of list) { await sides(T, list, breath); await breath(); }
   // which piece of road is nearest, for every 10 m of the island
   const near = new Int16Array(N * N).fill(-1), dist = new Float32Array(N * N).fill(1e9), REACH = 70;
-  list.forEach((T, t) => { for (let i = 0; i < T.n; i++) { const cx = (T.X[i] - X0) / CELL, cz = (T.Z[i] - Z0) / CELL, r = REACH / CELL; for (let b = Math.max(0, Math.ceil(cz - r)); b <= Math.min(N - 1, cz + r); b++) for (let a = Math.max(0, Math.ceil(cx - r)); a <= Math.min(N - 1, cx + r); a++) { const d = (a - cx) ** 2 + (b - cz) ** 2, k = b * N + a; if (d < dist[k]) { dist[k] = d; near[k] = first[t] + i; } } } });
+  for (let t = 0; t < list.length; t++) { const T = list[t]; for (let i = 0; i < T.n; i++) { if (!(i & 63)) await breath(); const cx = (T.X[i] - X0) / CELL, cz = (T.Z[i] - Z0) / CELL, r = REACH / CELL; for (let b = Math.max(0, Math.ceil(cz - r)); b <= Math.min(N - 1, cz + r); b++) for (let a = Math.max(0, Math.ceil(cx - r)); a <= Math.min(N - 1, cx + r); a++) { const d = (a - cx) ** 2 + (b - cz) ** 2, k = b * N + a; if (d < dist[k]) { dist[k] = d; near[k] = first[t] + i; } } } }
   /** nearest road: Q.T the circuit (null = none near), i and f where between two samples, s, d */
   const Q = { T: null, i: 0, j: 0, f: 0, s: 0, d: 0 };
   function on(x, z, q = Q) {
@@ -116,8 +117,8 @@ export async function createPlan(breath = async () => {}) {
 
   /* the hill: a grid of heights drawn from the road that climbs it */
   const H = { x0: ISLE.x - 1190, z0: ISLE.z + 120, c: 11, w: 108, h: 98 }; H.y = new Float32Array(H.w * H.h);
-  { const T = list[1]; for (let b = 0; b < H.h; b++) for (let a = 0; a < H.w; a++) { const x = H.x0 + a * H.c, z = H.z0 + b * H.c; let sw = 0, sy = 0; for (let i = 0; i < T.n; i += 5) { const d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2, w = 1 / (d * d + 2e4); sw += w; sy += w * T.Y[i]; }
-    const wild = (Math.sin(x * .021 + 1) * Math.sin(z * .017) + .6 * Math.sin(x * .047 + z * .031)) * 2.4 + 1.5, rim = Math.min(smooth(0, 50, inland(x, z) - 12), smooth(H.x0 + (H.w - 1) * H.c, H.x0 + (H.w - 9) * H.c, x), smooth(H.z0 + 60, H.z0 + 190, z)); H.y[b * H.w + a] = Math.max(0, sy / sw + wild) * rim; } }
+  { const T = list[1]; for (let b = 0; b < H.h; b++) { await breath(); for (let a = 0; a < H.w; a++) { const x = H.x0 + a * H.c, z = H.z0 + b * H.c; let sw = 0, sy = 0; for (let i = 0; i < T.n; i += 5) { const d = (T.X[i] - x) ** 2 + (T.Z[i] - z) ** 2, w = 1 / (d * d + 2e4); sw += w; sy += w * T.Y[i]; }
+    const wild = (Math.sin(x * .021 + 1) * Math.sin(z * .017) + .6 * Math.sin(x * .047 + z * .031)) * 2.4 + 1.5, rim = Math.min(smooth(0, 50, inland(x, z) - 12), smooth(H.x0 + (H.w - 1) * H.c, H.x0 + (H.w - 9) * H.c, x), smooth(H.z0 + 60, H.z0 + 190, z)); H.y[b * H.w + a] = Math.max(0, sy / sw + wild) * rim; } } }
   function hill(x, z) { const a = (x - H.x0) / H.c, b = (z - H.z0) / H.c, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i >= H.w - 1 || j >= H.h - 1) return 0; const f = a - i, g = b - j, k = j * H.w + i, y = H.y; return (y[k] * (1 - f) + y[k + 1] * f) * (1 - g) + (y[k + H.w] * (1 - f) + y[k + H.w + 1] * f) * g; }
   function height(x, z) {
     const e = inland(x, z); if (e < 0) return -5 * smooth(0, 60, -e); if (x > ISLE.x || z < H.z0) return 0; const y = hill(x, z), q = on(x, z); if (!q.T || q.T !== list[1]) return y;
